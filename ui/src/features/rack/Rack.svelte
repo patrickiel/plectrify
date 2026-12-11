@@ -2203,6 +2203,8 @@
               onSetCollapsed={(c) => onSetAppSettings({ drawerCollapsed: c })}
               openSection={appSettings.drawerOpenSection}
               onSetOpenSection={(key) => onSetAppSettings({ drawerOpenSection: key })}
+              pluginSize={appSettings.drawerPluginSize}
+              onSetPluginSize={(size) => onSetAppSettings({ drawerPluginSize: size })}
               maxHeight={drawerMaxHeight}
               lowered={insertDrawerSunk}
               onDragStart={startInsertDrag}

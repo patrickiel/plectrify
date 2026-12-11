@@ -1,13 +1,26 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { CaretRightIcon, DotsSixVerticalIcon } from 'phosphor-svelte';
+  import {
+    CaretRightIcon,
+    DotsNineIcon,
+    DotsSixVerticalIcon,
+    PlugIcon,
+    SquareIcon,
+    SquaresFourIcon,
+  } from 'phosphor-svelte';
   import { slide } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import type { PluginScanState } from '../../lib/engine/EngineBridge';
-  import type { BlacklistedPlugin, HiddenPlugin, Patch, PluginInfo } from '../../lib/engine/types';
+  import type {
+    BlacklistedPlugin,
+    DrawerPluginSize,
+    HiddenPlugin,
+    Patch,
+    PluginInfo,
+  } from '../../lib/engine/types';
   import { pluginIdentityKey } from '../../lib/engine/patches';
   import {
     EMPTY_THUMBNAILS,
@@ -89,6 +102,10 @@
         nothing. */
     openSection: string;
     onSetOpenSection: (key: string) => void;
+    /** How large the Plugins section draws its plugins (persisted app
+        setting): text chips, or tiles led by the plugin's picture. */
+    pluginSize?: DrawerPluginSize;
+    onSetPluginSize?: (size: DrawerPluginSize) => void;
     /** How tall the drawer may grow right now, in the same pre-scale CSS
         pixels — the workspace's measured height, so "fully expanded" means
         exactly that and no further. */
@@ -156,6 +173,8 @@
     onSetCollapsed,
     openSection,
     onSetOpenSection,
+    pluginSize = 'small',
+    onSetPluginSize,
     maxHeight,
     lowered,
     onDragStart,
@@ -435,6 +454,14 @@
     });
   }
 
+  /** The Plugins section's size switch, smallest first: the icon is the
+      density of each — many dots, four squares, one. */
+  const PLUGIN_SIZES = [
+    { size: 'small', label: 'Small', icon: DotsNineIcon },
+    { size: 'medium', label: 'Medium', icon: SquaresFourIcon },
+    { size: 'large', label: 'Large', icon: SquareIcon },
+  ] as const satisfies readonly { size: DrawerPluginSize; label: string; icon: unknown }[];
+
   function startPluginDrag(e: DragEvent, plugin: PluginInfo) {
     if (!e.dataTransfer) return;
     e.dataTransfer.effectAllowed = 'copy';
@@ -606,6 +633,113 @@
       </h4>
     {/snippet}
 
+    {#snippet pluginChip(plugin: PluginInfo, picture: string | undefined)}
+      <span
+        class={[
+          'plugin-chip group flex cursor-grab items-center gap-1 rounded-lg border border-ink/20 bg-panel py-1 pr-2 pl-1 text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
+          revealedIds.has(plugin.id) && 'animate-reveal-pulse',
+        ]}
+        data-reveal-id={plugin.id}
+        role="listitem"
+        draggable="true"
+        ondragstart={(e) => startPluginDrag(e, plugin)}
+        ondragend={onDragEnd}
+        {@attach tooltip('Drag to add or replace', { image: picture })}
+      >
+        <!-- The same grip every draggable thing in the drawer
+               carries (see BrowseTone3000Tile, PatchTile): one
+               mark that means "take hold of this". -->
+        <DotsSixVerticalIcon
+          size={14}
+          weight="bold"
+          class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
+          aria-hidden="true"
+        />
+        {#if picture}
+          <!-- The plugin's own face, at a size that keeps the chip
+               its usual height; the tooltip shows it large. Not
+               draggable and not a hit target: the chip is what is
+               dragged (see PatchTile on <img> drags). -->
+          <img
+            src={picture}
+            alt=""
+            draggable="false"
+            class="pointer-events-none -my-0.5 h-5 w-[30px] flex-none rounded-[3px] object-cover ring-1 ring-ink/15"
+          />
+        {/if}
+        {plugin.name}
+        {#if plugin.format === 'legacy' && legacyExtension}
+          <!-- The one thing that distinguishes a legacy plugin from
+               a VST3 of the same name: what its file is called. -->
+          <span
+            class="ml-auto flex-none rounded-sm border border-ink/15 px-1 font-mono text-[.6rem] leading-[1.3] text-muted"
+            >{legacyExtension}</span
+          >
+        {/if}
+      </span>
+    {/snippet}
+
+    {#snippet pluginTile(plugin: PluginInfo, picture: string | undefined)}
+      <!-- The plugin led by its picture, at one of two sizes; the name goes
+           underneath, cut short rather than wrapped so every tile in a row is
+           one height — the tooltip carries it whole. A plugin with no picture
+           yet keeps the tile's shape with a quiet placeholder, so a grid of
+           them still reads as a grid. -->
+      <span
+        class={[
+          'plugin-chip group flex cursor-grab flex-col overflow-hidden rounded-lg border border-ink/20 bg-panel text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
+          pluginSize === 'large' ? 'w-48' : 'w-28',
+          revealedIds.has(plugin.id) && 'animate-reveal-pulse',
+        ]}
+        data-reveal-id={plugin.id}
+        role="listitem"
+        draggable="true"
+        ondragstart={(e) => startPluginDrag(e, plugin)}
+        ondragend={onDragEnd}
+        {@attach tooltip(
+          plugin.name,
+          pluginSize === 'medium' && picture ? { image: picture } : undefined,
+        )}
+      >
+        <span
+          class={[
+            'flex flex-none items-center justify-center border-b border-ink/10 bg-ink/5',
+            pluginSize === 'large' ? 'h-32' : 'h-[4.67rem]',
+          ]}
+        >
+          {#if picture}
+            <img
+              src={picture}
+              alt=""
+              draggable="false"
+              class="pointer-events-none h-full w-full object-cover"
+            />
+          {:else}
+            <PlugIcon
+              size={pluginSize === 'large' ? 28 : 20}
+              class="text-muted opacity-35"
+              aria-hidden="true"
+            />
+          {/if}
+        </span>
+        <span class="flex min-w-0 items-center gap-1 py-1 pr-2 pl-1">
+          <DotsSixVerticalIcon
+            size={14}
+            weight="bold"
+            class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
+            aria-hidden="true"
+          />
+          <span class="min-w-0 flex-1 truncate">{plugin.name}</span>
+          {#if plugin.format === 'legacy' && legacyExtension}
+            <span
+              class="flex-none rounded-sm border border-ink/15 px-1 font-mono text-[.6rem] leading-[1.3] text-muted"
+              >{legacyExtension}</span
+            >
+          {/if}
+        </span>
+      </span>
+    {/snippet}
+
     {#snippet patchNodeRow(node: PatchNode, depth: number)}
       {@const open = isOpen(node)}
       <!-- Only a top-level row is ruled off: the hairlines divide the drawer's
@@ -649,7 +783,35 @@
       {@const section = tree.pluginsSection}
       {@const open = isOpen(section)}
       <section class="border-t border-[var(--edge-hair)] first:border-t-0">
-        {@render sectionHeader(section, 0, open)}
+        <!-- The size switch sits beside the header rather than in it: the
+             header is one button that opens the section, and a control cannot
+             live inside another. Only while open — sizing a closed list is a
+             choice with nothing to see. -->
+        <div class="flex items-center">
+          <div class="min-w-0 flex-1">{@render sectionHeader(section, 0, open)}</div>
+          {#if open && onSetPluginSize}
+            <div class="mr-2 flex flex-none gap-0.5" role="radiogroup" aria-label="Plugin size">
+              {#each PLUGIN_SIZES as option (option.size)}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={pluginSize === option.size}
+                  aria-label={option.label}
+                  class={[
+                    'cursor-pointer rounded p-1 transition-colors',
+                    pluginSize === option.size
+                      ? 'bg-accent/15 text-accent'
+                      : 'text-muted hover:bg-ink/10 hover:text-ink',
+                  ]}
+                  onclick={() => onSetPluginSize(option.size)}
+                  {@attach tooltip(option.label)}
+                >
+                  <option.icon size={13} weight="bold" aria-hidden="true" />
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
         {#if open}
           <div class="flex flex-col px-3 pt-0.5 pb-2" transition:slide={sectionSlide}>
             <!-- Plain headings, not controls: the one Plugins section opens
@@ -663,49 +825,11 @@
               <div class="flex flex-wrap items-start gap-2" role="list">
                 {#each makerPlugins as plugin (plugin.id)}
                   {@const picture = thumbnailFor(thumbnails, plugin)}
-                  <span
-                    class={[
-                      'plugin-chip group flex cursor-grab items-center gap-1 rounded-lg border border-ink/20 bg-panel py-1 pr-2 pl-1 text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
-                      revealedIds.has(plugin.id) && 'animate-reveal-pulse',
-                    ]}
-                    data-reveal-id={plugin.id}
-                    role="listitem"
-                    draggable="true"
-                    ondragstart={(e) => startPluginDrag(e, plugin)}
-                    ondragend={onDragEnd}
-                    {@attach tooltip('Drag to add or replace', { image: picture })}
-                  >
-                    <!-- The same grip every draggable thing in the drawer
-                           carries (see BrowseTone3000Tile, PatchTile): one
-                           mark that means "take hold of this". -->
-                    <DotsSixVerticalIcon
-                      size={14}
-                      weight="bold"
-                      class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
-                      aria-hidden="true"
-                    />
-                    {#if picture}
-                      <!-- The plugin's own face, at a size that keeps the chip
-                           its usual height; the tooltip shows it large. Not
-                           draggable and not a hit target: the chip is what is
-                           dragged (see PatchTile on <img> drags). -->
-                      <img
-                        src={picture}
-                        alt=""
-                        draggable="false"
-                        class="pointer-events-none -my-0.5 h-5 w-[30px] flex-none rounded-[3px] object-cover ring-1 ring-ink/15"
-                      />
-                    {/if}
-                    {plugin.name}
-                    {#if plugin.format === 'legacy' && legacyExtension}
-                      <!-- The one thing that distinguishes a legacy plugin from
-                           a VST3 of the same name: what its file is called. -->
-                      <span
-                        class="ml-auto flex-none rounded-sm border border-ink/15 px-1 font-mono text-[.6rem] leading-[1.3] text-muted"
-                        >{legacyExtension}</span
-                      >
-                    {/if}
-                  </span>
+                  {#if pluginSize === 'small'}
+                    {@render pluginChip(plugin, picture)}
+                  {:else}
+                    {@render pluginTile(plugin, picture)}
+                  {/if}
                 {/each}
               </div>
             {/each}
