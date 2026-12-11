@@ -337,9 +337,9 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     drawerOpenSection:
       typeof candidate?.drawerOpenSection === 'string' ? candidate.drawerOpenSection : '',
     drawerPluginSize:
-      candidate?.drawerPluginSize === 'medium' || candidate?.drawerPluginSize === 'large'
-        ? candidate.drawerPluginSize
-        : 'small',
+      (['medium', 'large', 'xlarge'] as const).find(
+        (size) => size === candidate?.drawerPluginSize,
+      ) ?? 'small',
     drawerPatchOrder: patchOrderMap(candidate?.drawerPatchOrder),
     hiddenPlugins: normalizeHiddenPlugins(candidate?.hiddenPlugins),
     catalogueHintDismissed: bool(

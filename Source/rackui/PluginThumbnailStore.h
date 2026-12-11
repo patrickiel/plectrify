@@ -59,10 +59,10 @@ public:
 
     // --- Pure rules, pinned by Plectrify.PluginThumbnails ---------------------
 
-    /** The stored size: what the drawer's hover preview needs at 2x, and small
-        enough (~15–30 KB as JPEG) to cross the bridge as one event. */
-    static constexpr int maxWidth = 480;
-    static constexpr int maxHeight = 320;
+    /** The stored size: sharp at 2x on the drawer's largest tiles, and small
+        enough (~25–50 KB as JPEG) to cross the bridge as one event. */
+    static constexpr int maxWidth = 600;
+    static constexpr int maxHeight = 400;
 
     /** The base name both files share: the format, then a stable hash of the
         name, so no plugin name ever has to be a legal or short file name. */

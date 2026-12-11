@@ -99,6 +99,7 @@ describe('normalizeAppSettings', () => {
   it('keeps a known drawer plugin size and reads anything else as small', () => {
     expect(normalizeAppSettings({ drawerPluginSize: 'large' }).drawerPluginSize).toBe('large');
     expect(normalizeAppSettings({ drawerPluginSize: 'medium' }).drawerPluginSize).toBe('medium');
+    expect(normalizeAppSettings({ drawerPluginSize: 'xlarge' }).drawerPluginSize).toBe('xlarge');
     expect(normalizeAppSettings({ drawerPluginSize: 'huge' }).drawerPluginSize).toBe('small');
     expect(normalizeAppSettings({}).drawerPluginSize).toBe('small');
   });

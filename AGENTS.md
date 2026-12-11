@@ -1117,7 +1117,7 @@ the process's own window) with NSView caching as the fallback. Blank captures
 parameter panel is never captured — it looks the same for every plugin. The
 module menu's *Drawer picture* page retakes it, lets the user choose an image
 file (the engine's dialog: the page names no path) or removes it. Pictures are
-keyed by name + format like `hiddenPlugins`, scaled to 480×320 JPEG, and sent
+keyed by name + format like `hiddenPlugins`, scaled to fit 600×400 as JPEG, and sent
 one `pluginThumbnail` event per picture, spaced like a chunked file read.
 
 ### Persistence (all under the per-user data root)

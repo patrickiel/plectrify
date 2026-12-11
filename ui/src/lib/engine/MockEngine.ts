@@ -2906,7 +2906,7 @@ export class MockEngine implements EngineBridge {
       const img = new Image();
       img.onload = () => {
         URL.revokeObjectURL(url);
-        const scale = Math.min(1, 480 / img.naturalWidth, 320 / img.naturalHeight);
+        const scale = Math.min(1, 600 / img.naturalWidth, 400 / img.naturalHeight);
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -3388,8 +3388,8 @@ export class MockEngine implements EngineBridge {
     pictures are told apart at chip size. */
 function mockEditorFace(name: string): string {
   const canvas = document.createElement('canvas');
-  canvas.width = 480;
-  canvas.height = 320;
+  canvas.width = 600;
+  canvas.height = 400;
   const g = canvas.getContext('2d');
   if (!g) return '';
   let hash = 0;

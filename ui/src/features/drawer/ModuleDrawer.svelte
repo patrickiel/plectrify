@@ -4,6 +4,7 @@
     CaretRightIcon,
     DotsNineIcon,
     DotsSixVerticalIcon,
+    GridNineIcon,
     PlugIcon,
     SquareIcon,
     SquaresFourIcon,
@@ -455,12 +456,22 @@
   }
 
   /** The Plugins section's size switch, smallest first: the icon is the
-      density of each — many dots, four squares, one. */
+      density of each — nine dots, nine cells, four squares, one. */
   const PLUGIN_SIZES = [
     { size: 'small', label: 'Small', icon: DotsNineIcon },
-    { size: 'medium', label: 'Medium', icon: SquaresFourIcon },
-    { size: 'large', label: 'Large', icon: SquareIcon },
+    { size: 'medium', label: 'Medium', icon: GridNineIcon },
+    { size: 'large', label: 'Large', icon: SquaresFourIcon },
+    { size: 'xlarge', label: 'Extra large', icon: SquareIcon },
   ] as const satisfies readonly { size: DrawerPluginSize; label: string; icon: unknown }[];
+
+  /** Each tile size: its picture height, the width a picture may take at
+      that height (¾ to 2½ times it — past that the picture is trimmed), the
+      width of a tile with no picture (3:2) and its placeholder icon. */
+  const TILE_SIZES = {
+    medium: { height: 'h-[4.5rem]', width: 'min-w-14 max-w-44', empty: 'w-27', icon: 20 },
+    large: { height: 'h-32', width: 'min-w-24 max-w-80', empty: 'w-48', icon: 28 },
+    xlarge: { height: 'h-48', width: 'min-w-36 max-w-[30rem]', empty: 'w-72', icon: 36 },
+  } as const;
 
   function startPluginDrag(e: DragEvent, plugin: PluginInfo) {
     if (!e.dataTransfer) return;
@@ -680,15 +691,17 @@
     {/snippet}
 
     {#snippet pluginTile(plugin: PluginInfo, picture: string | undefined)}
-      <!-- The plugin led by its picture, at one of two sizes; the name goes
-           underneath, cut short rather than wrapped so every tile in a row is
-           one height — the tooltip carries it whole. A plugin with no picture
-           yet keeps the tile's shape with a quiet placeholder, so a grid of
-           them still reads as a grid. -->
+      {@const tile = TILE_SIZES[pluginSize === 'small' ? 'medium' : pluginSize]}
+      <!-- The plugin led by its picture. Every tile in a size is one height and
+           as wide as its picture is at that height, so a wide equaliser and a
+           narrow pedal both show whole rather than cropped to one frame — only
+           an extreme shape is trimmed, at the size's min and max widths. The
+           name row takes its width from the picture (w-0 min-w-full) and is
+           cut short rather than wrapped; the tooltip carries it whole. A plugin
+           with no picture yet keeps a 3:2 tile with a quiet placeholder. -->
       <span
         class={[
-          'plugin-chip group flex cursor-grab flex-col overflow-hidden rounded-lg border border-ink/20 bg-panel text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
-          pluginSize === 'large' ? 'w-48' : 'w-28',
+          'plugin-chip group inline-flex flex-col overflow-hidden rounded-lg border border-ink/20 bg-panel text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
           revealedIds.has(plugin.id) && 'animate-reveal-pulse',
         ]}
         data-reveal-id={plugin.id}
@@ -704,7 +717,7 @@
         <span
           class={[
             'flex flex-none items-center justify-center border-b border-ink/10 bg-ink/5',
-            pluginSize === 'large' ? 'h-32' : 'h-[4.67rem]',
+            tile.height,
           ]}
         >
           {#if picture}
@@ -712,17 +725,15 @@
               src={picture}
               alt=""
               draggable="false"
-              class="pointer-events-none h-full w-full object-cover"
+              class={['pointer-events-none h-full w-auto object-cover', tile.width]}
             />
           {:else}
-            <PlugIcon
-              size={pluginSize === 'large' ? 28 : 20}
-              class="text-muted opacity-35"
-              aria-hidden="true"
-            />
+            <span class={['flex h-full items-center justify-center', tile.empty]}>
+              <PlugIcon size={tile.icon} class="text-muted opacity-35" aria-hidden="true" />
+            </span>
           {/if}
         </span>
-        <span class="flex min-w-0 items-center gap-1 py-1 pr-2 pl-1">
+        <span class="flex w-0 min-w-full items-center gap-1 py-1 pr-2 pl-1">
           <DotsSixVerticalIcon
             size={14}
             weight="bold"
