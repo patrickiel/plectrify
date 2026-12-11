@@ -232,3 +232,95 @@ juce::String PluginThumbnailStore::dataUrlFor (const juce::File& image)
         return {};
     return "data:image/jpeg;base64," + juce::Base64::toBase64 (bytes.getData(), bytes.getSize());
 }
+
+// ---------------------------------------------------------------------------
+// The batch's crash guard
+// ---------------------------------------------------------------------------
+namespace
+{
+    juce::var identityToVar (const juce::String& name, const juce::String& format)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("name", name);
+        o->setProperty ("format", PluginThumbnailStore::normaliseFormat (format));
+        return juce::var (o);
+    }
+}
+
+void PluginThumbnailStore::markCapturing (const juce::String& name, const juce::String& format)
+{
+    if (! directory.createDirectory())
+        return;
+
+    const auto json = juce::JSON::toString (identityToVar (name, format));
+    // Written straight through rather than swapped: what matters is that it is
+    // on disk before the plugin's editor runs, and a torn marker still names
+    // nobody, which is the safe reading.
+    directory.getChildFile ("capturing.marker").replaceWithText (json);
+}
+
+void PluginThumbnailStore::clearCapturing()
+{
+    directory.getChildFile ("capturing.marker").deleteFile();
+}
+
+std::optional<PluginThumbnailStore::Identity> PluginThumbnailStore::adoptLeftoverMarker()
+{
+    const auto marker = directory.getChildFile ("capturing.marker");
+    if (! marker.existsAsFile())
+        return std::nullopt;
+
+    const auto parsed = juce::JSON::parse (marker.loadFileAsString());
+    marker.deleteFile();
+
+    const auto name = parsed.getProperty ("name", {}).toString();
+    if (name.isEmpty())
+        return std::nullopt;
+
+    const Identity who { name, normaliseFormat (parsed.getProperty ("format", {}).toString()) };
+    if (! hasCrashed (who.name, who.format))
+    {
+        juce::Array<juce::var> list;
+        for (const auto& entry : crashedPlugins())
+            list.add (identityToVar (entry.name, entry.format));
+        list.add (identityToVar (who.name, who.format));
+        const auto json = juce::JSON::toString (juce::var (list));
+        writeAtomically (directory.getChildFile ("crashed.list"), json.toRawUTF8(), json.getNumBytesAsUTF8());
+    }
+    return who;
+}
+
+std::vector<PluginThumbnailStore::Identity> PluginThumbnailStore::crashedPlugins() const
+{
+    std::vector<Identity> result;
+    const auto parsed = juce::JSON::parse (directory.getChildFile ("crashed.list").loadFileAsString());
+    if (const auto* entries = parsed.getArray())
+        for (const auto& entry : *entries)
+            if (const auto name = entry.getProperty ("name", {}).toString(); name.isNotEmpty())
+                result.push_back ({ name, normaliseFormat (entry.getProperty ("format", {}).toString()) });
+    return result;
+}
+
+bool PluginThumbnailStore::hasCrashed (const juce::String& name, const juce::String& format) const
+{
+    const auto f = normaliseFormat (format);
+    for (const auto& entry : crashedPlugins())
+        if (entry.name == name && entry.format == f)
+            return true;
+    return false;
+}
+
+void PluginThumbnailStore::forgetCrashed (const juce::String& name, const juce::String& format)
+{
+    if (! hasCrashed (name, format))
+        return;
+
+    const auto f = normaliseFormat (format);
+    juce::Array<juce::var> list;
+    for (const auto& entry : crashedPlugins())
+        if (! (entry.name == name && entry.format == f))
+            list.add (identityToVar (entry.name, entry.format));
+
+    const auto json = juce::JSON::toString (juce::var (list));
+    writeAtomically (directory.getChildFile ("crashed.list"), json.toRawUTF8(), json.getNumBytesAsUTF8());
+}

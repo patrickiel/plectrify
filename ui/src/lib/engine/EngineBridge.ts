@@ -469,6 +469,13 @@ export interface EngineBridge {
   choosePluginThumbnail(moduleId: string): void;
   /** Forget a plugin's picture; its drawer chip goes back to plain text. */
   removePluginThumbnail(plugin: { name: string; format?: PluginFormat }): void;
+  /** Capture the pictures of many plugins in one run: each is loaded, its
+      editor opened on screen for a moment and read back, then closed, one at
+      a time (HostCapabilities.thumbnailBatch — the standalone only). Progress
+      arrives as `batch` on `subscribePluginThumbnails`. */
+  captureAllPluginThumbnails(pluginIds: string[]): void;
+  /** End a run after the plugin on screen. */
+  stopPluginThumbnailBatch(): void;
 
   /** Subscribe to the plugin catalogue joined with what is installed.
       Replays the last known state. Returns an unsubscribe function. */

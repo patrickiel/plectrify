@@ -1086,6 +1086,10 @@ export interface HostCapabilities {
       installer path and Linux updates through APT — so elsewhere the update
       notice keeps its browser "Download" button. */
   selfUpdate: boolean;
+  /** Capturing every plugin's drawer picture in one run (Settings → Plugin
+      pictures). Declined by the plugin: it opens editors the user never
+      opened inside the process, and in a DAW that process holds the session. */
+  thumbnailBatch: boolean;
 }
 
 /** What absence of the capabilities field means: the standalone, which has it
@@ -1104,6 +1108,8 @@ export const STANDALONE_CAPABILITIES: HostCapabilities = {
   feedbackGuard: true,
   backup: true,
   selfUpdate: false,
+  // False like selfUpdate: an engine older than the field has no handler.
+  thumbnailBatch: false,
 };
 
 /** Facts about the running host only the engine knows — the About dialog and the

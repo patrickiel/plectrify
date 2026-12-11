@@ -570,6 +570,40 @@ private:
     PluginThumbnailStore thumbnails { plectrify::appDataDir().getChildFile ("plugin-thumbnails") };
     std::unique_ptr<juce::FileChooser> thumbnailChooser;
 
+    // --- Capturing many plugins in one run (Settings → Plugin pictures) -----
+    // The page names the plugins (`captureAllThumbnails { ids }`, PluginInfo
+    // ids it has already narrowed to the drawer's, and to the ones without a
+    // picture when it asked for those alone). Each is created off the graph,
+    // its editor opened on screen, read back after a wait, and both destroyed
+    // before the next — one at a time, so at most one editor the user did not
+    // open is ever alive. Progress rides `thumbnailBatch`. A plugin on the
+    // store's crash list is skipped; the marker around each is what puts a
+    // plugin there (PluginThumbnailStore). Standalone only
+    // (HostCapabilities::thumbnailBatch).
+    struct ThumbnailBatch
+    {
+        juce::StringArray ids;
+        int next = 0;
+        int captured = 0;
+        int failed = 0;
+        int skipped = 0;
+        bool stopRequested = false;
+        juce::uint32 item = 0;   ///< bumped per plugin; timers carry it to know they are current
+        juce::String current;
+        std::unique_ptr<juce::AudioPluginInstance> instance;
+        std::unique_ptr<PluginEditorWindow> window;
+    };
+    std::unique_ptr<ThumbnailBatch> thumbnailBatch;
+    /** Who the marker left by the previous launch named — the plugin whose
+        editor was open when it died — reported once to the page. */
+    juce::String crashedLastLaunch;
+
+    void handleCaptureAllThumbnails (const juce::var& payload);
+    void handleStopThumbnailBatch();
+    void runNextBatchItem();
+    void finishBatchItem (juce::uint32 item, bool capture);
+    void emitThumbnailBatch();
+
     /** Names this engine's write-through temporaries apart from every other
         engine's. The data root is shared by construction — the standalone and
         each plugin instance write the same paths — so a fixed ".tmp" is a file

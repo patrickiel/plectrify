@@ -1118,7 +1118,14 @@ parameter panel is never captured — it looks the same for every plugin. The
 module menu's *Drawer picture* page retakes it, lets the user choose an image
 file (the engine's dialog: the page names no path) or removes it. Pictures are
 keyed by name + format like `hiddenPlugins`, scaled to fit 600×400 as JPEG, and sent
-one `pluginThumbnail` event per picture, spaced like a chunked file read.
+one `pluginThumbnail` event per picture, spaced like a chunked file read. Settings →
+**Plugin pictures** takes the missing ones, or retakes all, in one run
+(`captureAllThumbnails`): each plugin is created off the graph, its editor shown
+for two seconds, read back and destroyed before the next. That is the editor
+crash risk a scan avoids, so it is the user's explicit act, standalone only
+(`HostCapabilities::thumbnailBatch`), and guarded: a marker names the plugin on
+screen, and one left by a launch that died puts that plugin on a list later
+runs skip, until a capture by hand succeeds.
 
 ### Persistence (all under the per-user data root)
 

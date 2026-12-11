@@ -147,6 +147,21 @@ namespace
             dir.getChildFile ("vst3-0000000000000000.jpg").replaceWithText ("x");
             check (store.list().size() == 1, "a sidecar under the wrong stem is not listed");
 
+            // The batch's crash guard: a marker left behind joins the crash list.
+            check (! store.adoptLeftoverMarker().has_value(), "no marker, nothing adopted");
+            store.markCapturing ("Crashy", "legacy");
+            check (store.list().size() == 1, "the marker is not listed as a picture");
+            const auto adopted = store.adoptLeftoverMarker();
+            check (adopted && adopted->name == "Crashy" && adopted->format == "legacy", "a leftover marker names its plugin");
+            check (store.hasCrashed ("Crashy", "legacy"), "an adopted plugin is on the crash list");
+            check (! store.hasCrashed ("Crashy", "vst3"), "the crash list keeps formats apart");
+            check (! store.adoptLeftoverMarker().has_value(), "a marker is adopted once");
+            store.markCapturing ("Fine", "vst3");
+            store.clearCapturing();
+            check (! store.adoptLeftoverMarker().has_value(), "a cleared marker blames nobody");
+            store.forgetCrashed ("Crashy", "legacy");
+            check (store.crashedPlugins().empty(), "a plugin can be taken off the crash list");
+
             check (store.remove ("Amp", "vst3"), "removing reports it was there");
             check (! store.has ("Amp", "vst3"), "the picture is gone");
             check (! store.remove ("Amp", "vst3"), "removing twice reports nothing");

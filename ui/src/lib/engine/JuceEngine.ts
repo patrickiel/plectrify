@@ -53,6 +53,7 @@ import {
 import { normalizeAudioDevices } from './audioDevices';
 import { IDLE_BACKUP, reduceBackupState, type BackupState } from './backup';
 import {
+  applyThumbnailBatch,
   applyThumbnailEvent,
   applyThumbnailStatus,
   EMPTY_THUMBNAILS,
@@ -648,6 +649,9 @@ export class JuceEngine implements EngineBridge {
     b?.addEventListener('pluginThumbnailStatus', (data) => {
       this.setPluginThumbnails(applyThumbnailStatus(this.pluginThumbnails, data));
     });
+    b?.addEventListener('thumbnailBatch', (data) => {
+      this.setPluginThumbnails(applyThumbnailBatch(this.pluginThumbnails, data));
+    });
     b?.addEventListener('pluginBlacklistChanged', (data) => {
       this.blacklistedPlugins = Array.isArray(data)
         ? (data as Partial<BlacklistedPlugin>[]).filter(
@@ -830,6 +834,7 @@ export class JuceEngine implements EngineBridge {
     b?.emitEvent('requestPluginBlacklist', {});
     b?.emitEvent('requestPluginFolders', {});
     b?.emitEvent('requestPluginThumbnails', {});
+    b?.emitEvent('requestThumbnailBatch', {});
     b?.emitEvent('requestStatus', {});
     b?.emitEvent('requestAppInfo', {});
     b?.emitEvent('requestMidiDevices', {});
@@ -2451,6 +2456,14 @@ export class JuceEngine implements EngineBridge {
 
   choosePluginThumbnail(moduleId: string): void {
     backend()?.emitEvent('choosePluginThumbnail', { id: moduleId });
+  }
+
+  captureAllPluginThumbnails(pluginIds: string[]): void {
+    backend()?.emitEvent('captureAllThumbnails', { ids: pluginIds });
+  }
+
+  stopPluginThumbnailBatch(): void {
+    backend()?.emitEvent('stopThumbnailBatch', {});
   }
 
   removePluginThumbnail(plugin: { name: string; format?: PluginFormat }): void {

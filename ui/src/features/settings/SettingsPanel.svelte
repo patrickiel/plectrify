@@ -2,6 +2,8 @@
   import {
     ArchiveIcon,
     ArrowCounterClockwiseIcon,
+    CameraIcon,
+    StopIcon,
     CaretLeftIcon,
     EraserIcon,
     EyeSlashIcon,
@@ -32,6 +34,13 @@
     showPlugin,
   } from '../../lib/engine/hiddenPlugins';
   import { pluginIdentityKey } from '../../lib/engine/patches';
+  import type { PluginInfo } from '../../lib/engine/types';
+  import {
+    batchTargets,
+    describeBatchOutcome,
+    EMPTY_THUMBNAILS,
+    type PluginThumbnailState,
+  } from '../../lib/engine/pluginThumbnails';
   import type { HiddenPlugin } from '../../lib/engine/types';
   import {
     MAX_RACK_ZOOM,
@@ -226,6 +235,20 @@
   // folder the engine is searching could be missing from the card for the
   // whole session.
   onMount(() => engine.refreshPluginFolders());
+
+  // Plugin pictures: the card counts what a run would capture, so it needs the
+  // plugin list and the pictures already taken. Both subscriptions replay the
+  // last known state, so subscribing here costs nothing.
+  let plugins = $state.raw<PluginInfo[]>([]);
+  let thumbnails = $state.raw<PluginThumbnailState>(EMPTY_THUMBNAILS);
+  onMount(() => engine.subscribePlugins((list) => (plugins = list)));
+  onMount(() => engine.subscribePluginThumbnails((state) => (thumbnails = state)));
+  const missingPictures = $derived(
+    batchTargets(plugins, appSettings.hiddenPlugins, thumbnails, 'missing'),
+  );
+  const allPictures = $derived(batchTargets(plugins, appSettings.hiddenPlugins, thumbnails, 'all'));
+  const pictureBatch = $derived(thumbnails.batch);
+  let confirmRetakeAll = $state(false);
   onMount(() =>
     engine.subscribeBackup((state) => {
       backup = state;
@@ -441,6 +464,85 @@
         </DropOverlay>
       {/if}
     </div>
+    <!-- Plugin pictures: the drawer's pictures, taken in one run rather than
+         one editor at a time. Each plugin is loaded and its editor shown for a
+         moment, so the card says so before anyone starts it, and a run can be
+         stopped. Standalone only (HostCapabilities.thumbnailBatch): in a DAW a
+         plugin whose editor crashes takes the session with it. -->
+    {#if capabilities.thumbnailBatch}
+      <Card>
+        <p
+          class="px-[.6rem] py-[.35rem] text-[.625rem] font-semibold tracking-[.14em] text-muted uppercase"
+        >
+          Plugin pictures
+        </p>
+        {#if pictureBatch.running}
+          <div class="flex items-center gap-2 py-0.5 pr-1 pl-[.6rem]">
+            <span class="min-w-0 flex-1 truncate text-[.8rem] text-ink/80" role="status">
+              {pictureBatch.stopped
+                ? 'Stopping…'
+                : `${Math.min(
+                    pictureBatch.captured + pictureBatch.failed + pictureBatch.skipped + 1,
+                    pictureBatch.total,
+                  )} of ${pictureBatch.total}${pictureBatch.current ? `: ${pictureBatch.current}` : ''}`}
+            </span>
+            <ToolbarButton
+              size="sm"
+              label="Stop"
+              disabled={pictureBatch.stopped}
+              onclick={() => engine.stopPluginThumbnailBatch()}
+            >
+              <StopIcon size={13} weight="bold" />
+              Stop
+            </ToolbarButton>
+          </div>
+        {:else if confirmRetakeAll}
+          <InlineConfirmRow
+            message={`Retake all ${allPictures.length} pictures? Images you chose are replaced too.`}
+            confirmLabel="Retake"
+            onConfirm={() => {
+              confirmRetakeAll = false;
+              engine.captureAllPluginThumbnails(allPictures);
+            }}
+            onCancel={() => (confirmRetakeAll = false)}
+          />
+        {:else}
+          <RowButton
+            class="gap-2 rounded-none text-[.8rem]"
+            disabled={missingPictures.length === 0}
+            onclick={() => engine.captureAllPluginThumbnails(missingPictures)}
+          >
+            <CameraIcon size={15} aria-hidden="true" />
+            {missingPictures.length === 0
+              ? 'Every plugin has a picture'
+              : `Take missing pictures (${missingPictures.length})`}
+          </RowButton>
+          <RowButton
+            class="gap-2 rounded-none text-[.8rem]"
+            disabled={allPictures.length === 0}
+            onclick={() => (confirmRetakeAll = true)}
+          >
+            <ArrowCounterClockwiseIcon size={15} aria-hidden="true" />
+            Retake all pictures ({allPictures.length})
+          </RowButton>
+        {/if}
+        <p
+          class="px-[.6rem] pb-[.4rem] text-[.7rem] leading-[1.35] text-[color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
+        >
+          {#if pictureBatch.finished && !pictureBatch.running}
+            {describeBatchOutcome(pictureBatch)}
+          {:else}
+            Each plugin opens in its own window for about two seconds. Keep those windows uncovered
+            until the run ends.
+          {/if}
+          {#if pictureBatch.crashed.length > 0}
+            Skipped because Plectrify closed while their editor was open: {pictureBatch.crashed.join(
+              ', ',
+            )}. Taking one's picture from its module brings it back.
+          {/if}
+        </p>
+      </Card>
+    {/if}
     <!-- Still the fused −/readout/+ group, so the readout stays the click
          that returns to 100%. One shape for both scales: the rack's zoom and
          the chrome's (toolbar + sidebar + status bar as one setting). The

@@ -53,6 +53,7 @@ import { resolveInstallIds } from './catalogue';
 import { IDLE_BACKUP, type BackupState } from './backup';
 import type { PluginFormat } from './legacyPlugins';
 import {
+  applyThumbnailBatch,
   applyThumbnailEvent,
   applyThumbnailStatus,
   EMPTY_THUMBNAILS,
@@ -727,6 +728,7 @@ const MOCK_APP_INFO: AppInfo = {
           feedbackGuard: false,
           backup: false,
           selfUpdate: false,
+          thumbnailBatch: false,
         }
       : {
           audioDevices: true,
@@ -740,6 +742,7 @@ const MOCK_APP_INFO: AppInfo = {
           // Offered whatever the browser's OS, so the notice's install path is
           // drivable in `pnpm dev` on a Mac too.
           selfUpdate: true,
+          thumbnailBatch: true,
         },
   juceVersion: '—',
   buildInfo: {
@@ -2929,6 +2932,65 @@ export class MockEngine implements EngineBridge {
 
   removePluginThumbnail(plugin: { name: string; format?: PluginFormat }): void {
     this.storeThumbnail(plugin.name, plugin.format ?? 'vst3', '');
+  }
+
+  // The run walks the mock's plugin list on a timer, a "capture" per plugin,
+  // so the Settings card's progress, Stop and summary are drivable in `pnpm
+  // dev`. A plugin named in `window.plectrifyFailCapture` fails.
+  private mockBatch: { ids: string[]; next: number; captured: number; failed: number } | null =
+    null;
+  private mockBatchStop = false;
+
+  private pushMockBatch(running: boolean, current = '', finished = false): void {
+    const b = this.mockBatch;
+    this.setPluginThumbnails(
+      applyThumbnailBatch(this.pluginThumbnails, {
+        running,
+        finished,
+        stopped: this.mockBatchStop,
+        total: b?.ids.length ?? 0,
+        captured: b?.captured ?? 0,
+        failed: b?.failed ?? 0,
+        skipped: 0,
+        current,
+        crashed: [],
+        crashedLastLaunch: '',
+      }),
+    );
+  }
+
+  captureAllPluginThumbnails(pluginIds: string[]): void {
+    if (this.mockBatch || pluginIds.length === 0) return;
+    this.mockBatch = { ids: [...pluginIds], next: 0, captured: 0, failed: 0 };
+    this.mockBatchStop = false;
+    const step = () => {
+      const b = this.mockBatch;
+      if (!b) return;
+      if (this.mockBatchStop || b.next >= b.ids.length) {
+        this.pushMockBatch(false, '', true);
+        this.mockBatch = null;
+        return;
+      }
+      const plugin = MOCK_PLUGINS.find((p) => p.id === b.ids[b.next++]);
+      this.pushMockBatch(true, plugin?.name ?? '');
+      window.setTimeout(() => {
+        if (!this.mockBatch) return;
+        const fail = (window as { plectrifyFailCapture?: string }).plectrifyFailCapture;
+        if (!plugin || plugin.name === fail) b.failed++;
+        else {
+          this.storeThumbnail(plugin.name, plugin.format ?? 'vst3', mockEditorFace(plugin.name));
+          b.captured++;
+        }
+        step();
+      }, 500);
+    };
+    step();
+  }
+
+  stopPluginThumbnailBatch(): void {
+    if (!this.mockBatch) return;
+    this.mockBatchStop = true;
+    this.pushMockBatch(true);
   }
 
   // --- Plugin catalogue -----------------------------------------------------

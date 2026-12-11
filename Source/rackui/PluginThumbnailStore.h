@@ -54,6 +54,30 @@ public:
     /** True when this plugin had a picture and it is gone now. */
     bool remove (const juce::String& name, const juce::String& format);
 
+    // --- The batch's crash guard -------------------------------------------
+    // Capturing every plugin opens editors the user never opened, and one may
+    // take the process down. Before each, its identity is written to a marker
+    // (`capturing.marker`); after it, the marker goes. A marker found at the
+    // next launch names the plugin that was open when the app died, and it
+    // joins `crashed.list`, which later batches skip. A capture the user asks
+    // for by hand, of a plugin on that list, takes it off again on success.
+
+    struct Identity
+    {
+        juce::String name, format;
+    };
+
+    void markCapturing (const juce::String& name, const juce::String& format);
+    void clearCapturing();
+
+    /** Moves a leftover marker onto the crash list. Returns the plugin it
+        named, if there was one. Call once, at startup. */
+    std::optional<Identity> adoptLeftoverMarker();
+
+    std::vector<Identity> crashedPlugins() const;
+    bool hasCrashed (const juce::String& name, const juce::String& format) const;
+    void forgetCrashed (const juce::String& name, const juce::String& format);
+
     /** `data:image/jpeg;base64,…` for a stored image file, empty if unreadable. */
     static juce::String dataUrlFor (const juce::File& image);
 

@@ -74,7 +74,8 @@ bring it back; a rescan does not, and a rig or patch that uses a hidden plugin k
 The first time you open a plugin's editor, Plectrify takes a picture of it for the drawer, so
 the plugin is easier to spot next time; hover it for a larger view. To retake the picture, or
 to choose an image file for a plugin whose editor cannot be captured, open a module's menu
-and pick **Drawer picture**.
+and pick **Drawer picture**. **Settings → Plugin pictures** takes the pictures of every plugin
+in one go: each opens in its own window for a couple of seconds.
 
 ## 4. Add your first module
 

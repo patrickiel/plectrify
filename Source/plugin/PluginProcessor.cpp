@@ -232,6 +232,12 @@ plectrify::HostCapabilities PlectrifyAudioProcessor::capabilities() const
     // "Download" button, which opens the release page in the browser.
     caps.selfUpdate = false;
 
+    // Capturing every plugin's picture opens editors one after another inside
+    // this process, and a plugin whose editor crashes takes the DAW and the
+    // unsaved session with it. A picture a user takes by opening an editor
+    // themselves is still offered.
+    caps.thumbnailBatch = false;
+
     return caps;
 }
 

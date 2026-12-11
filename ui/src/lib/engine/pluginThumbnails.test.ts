@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyThumbnailBatch,
+  batchTargets,
+  describeBatchOutcome,
   applyThumbnailEvent,
   applyThumbnailStatus,
   describeThumbnailFailure,
@@ -104,5 +107,74 @@ describe('describeThumbnailFailure', () => {
   it('never names the older plugin format', () => {
     for (const reason of ['blank', 'noEditor', 'unavailable', undefined] as const)
       expect(describeThumbnailFailure(reason).toLowerCase()).not.toContain('vst');
+  });
+});
+
+describe('applyThumbnailBatch', () => {
+  it('tracks a run and keeps its summary once idle pushes arrive', () => {
+    let state = applyThumbnailBatch(EMPTY_THUMBNAILS, {
+      running: true,
+      total: 4,
+      captured: 1,
+      failed: 0,
+      skipped: 0,
+      current: 'Nova',
+      crashed: [],
+    });
+    expect(state.batch).toMatchObject({ running: true, total: 4, captured: 1, current: 'Nova' });
+
+    state = applyThumbnailBatch(state, {
+      running: false,
+      finished: true,
+      total: 4,
+      captured: 3,
+      failed: 1,
+      skipped: 0,
+      crashed: ['Crashy'],
+      crashedLastLaunch: '',
+    });
+    expect(state.batch).toMatchObject({ running: false, finished: true, captured: 3, current: '' });
+
+    state = applyThumbnailBatch(state, { running: false, crashed: [], crashedLastLaunch: '' });
+    expect(state.batch).toMatchObject({ finished: true, captured: 3, crashed: [] });
+  });
+
+  it('ignores a malformed push', () => {
+    expect(applyThumbnailBatch(EMPTY_THUMBNAILS, null)).toBe(EMPTY_THUMBNAILS);
+  });
+});
+
+describe('batchTargets', () => {
+  const plugins = [
+    { id: 'a', name: 'Amp', format: 'vst3' },
+    { id: 'b', name: 'Box', format: 'vst3' },
+    { id: 'c', name: 'Cab', format: 'legacy' },
+  ] as never[];
+  const pictured = applyThumbnailEvent(EMPTY_THUMBNAILS, {
+    name: 'Amp',
+    format: 'vst3',
+    image: PNG,
+  });
+
+  it('takes the drawer plugins without a picture, or all of them', () => {
+    expect(batchTargets(plugins, [], pictured, 'missing')).toEqual(['b', 'c']);
+    expect(batchTargets(plugins, [], pictured, 'all')).toEqual(['a', 'b', 'c']);
+  });
+
+  it('leaves hidden plugins out', () => {
+    expect(batchTargets(plugins, [{ name: 'Box', format: 'vst3' }], pictured, 'all')).toEqual([
+      'a',
+      'c',
+    ]);
+  });
+});
+
+describe('describeBatchOutcome', () => {
+  it('says what was taken and what was not', () => {
+    const base = EMPTY_THUMBNAILS.batch;
+    expect(describeBatchOutcome({ ...base, captured: 1 })).toBe('1 picture taken.');
+    expect(describeBatchOutcome({ ...base, captured: 3, failed: 2, stopped: true })).toBe(
+      'Stopped. 3 pictures taken, 2 could not be captured.',
+    );
   });
 });
