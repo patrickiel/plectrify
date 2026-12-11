@@ -1,0 +1,168 @@
+#include <JuceHeader.h>
+
+#include "PluginThumbnailStore.h"
+
+#include <iostream>
+
+/*
+    The drawer's plugin thumbnails: what a stored picture is called on disk,
+    which captures are thrown away as blank, how a picture is scaled, and the
+    store/list/remove round trip. The screen read-back needs a window on
+    screen and is not exercised here.
+*/
+
+namespace
+{
+    int failures = 0;
+
+    void check (bool condition, const char* what)
+    {
+        if (! condition)
+        {
+            ++failures;
+            std::cerr << "FAIL " << what << "\n";
+        }
+    }
+
+    juce::Image solid (juce::Colour colour, int w = 400, int h = 300)
+    {
+        juce::Image image (juce::Image::ARGB, w, h, false);
+        juce::Graphics g (image);
+        g.fillAll (colour);
+        return image;
+    }
+
+    /** Something with the parts a plugin face has: a panel, knobs, a label. */
+    juce::Image pluginFace()
+    {
+        auto image = solid (juce::Colour (0xff2a2a30));
+        juce::Graphics g (image);
+        for (int i = 0; i < 5; ++i)
+        {
+            g.setColour (juce::Colour (0xffd0a040));
+            g.fillEllipse ((float) (30 + i * 70), 120.0f, 50.0f, 50.0f);
+            g.setColour (juce::Colours::black);
+            g.drawLine ((float) (55 + i * 70), 145.0f, (float) (55 + i * 70), 122.0f, 3.0f);
+        }
+        g.setColour (juce::Colours::white);
+        g.fillRect (20, 20, 360, 40);
+        return image;
+    }
+
+    void testFileStem()
+    {
+        using S = PluginThumbnailStore;
+        check (S::fileStemFor ("Neural Amp Modeler", "vst3") == S::fileStemFor ("Neural Amp Modeler", "vst3"),
+               "a stem is stable");
+        check (S::fileStemFor ("Neural Amp Modeler", "vst3") != S::fileStemFor ("Neural Amp Modeler", "legacy"),
+               "the format is part of the stem");
+        check (S::fileStemFor ("A", "vst3") != S::fileStemFor ("B", "vst3"), "the name is part of the stem");
+        check (S::fileStemFor ("X", "") == S::fileStemFor ("X", "vst3"), "a missing format reads as VST3");
+        check (S::fileStemFor ("X", "VST") == S::fileStemFor ("X", "vst3"), "only 'legacy' is the older format");
+
+        const auto stem = S::fileStemFor ("Some/Plugin: \"Name\" <x>?", "legacy");
+        check (stem.startsWith ("legacy-"), "the stem starts with the format");
+        check (stem.length() == 7 + 16, "the stem has a fixed length");
+        check (stem.containsOnly ("legacy-0123456789abcdef"), "the stem is safe on every file system");
+    }
+
+    void testFit()
+    {
+        using S = PluginThumbnailStore;
+        check (S::fitWithin (960, 640, 480, 320) == juce::Rectangle<int> (480, 320), "scales down to the bounds");
+        check (S::fitWithin (1000, 300, 480, 320) == juce::Rectangle<int> (480, 144), "keeps a wide aspect");
+        check (S::fitWithin (300, 1000, 480, 320) == juce::Rectangle<int> (96, 320), "keeps a tall aspect");
+        check (S::fitWithin (200, 100, 480, 320) == juce::Rectangle<int> (200, 100), "never enlarges");
+        check (S::fitWithin (0, 0, 480, 320) == juce::Rectangle<int> (1, 1), "a degenerate size stays valid");
+    }
+
+    void testBlank()
+    {
+        using S = PluginThumbnailStore;
+        check (S::looksBlank (solid (juce::Colours::black)), "solid black is blank");
+        check (S::looksBlank (solid (juce::Colours::white)), "solid white is blank");
+        check (S::looksBlank ({}), "no image is blank");
+        check (S::looksBlank (solid (juce::Colours::red, 4, 4)), "a few pixels are blank");
+
+        // A gentle gradient is still one flat panel to the eye.
+        juce::Image gradient (juce::Image::ARGB, 400, 300, false);
+        {
+            juce::Graphics g (gradient);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff303030), 0, 0,
+                                                     juce::Colour (0xff383838), 400, 300, false));
+            g.fillAll();
+        }
+        check (S::looksBlank (gradient), "a near-flat gradient is blank");
+
+        // One tiny speck on black is what a half-painted GPU editor looks like.
+        auto speck = solid (juce::Colours::black);
+        {
+            juce::Graphics g (speck);
+            g.setColour (juce::Colours::white);
+            g.fillRect (10, 10, 6, 6);
+        }
+        check (S::looksBlank (speck), "a speck on black is blank");
+
+        check (! S::looksBlank (pluginFace()), "a plugin face is not blank");
+    }
+
+    void testRoundTrip()
+    {
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                             .getChildFile ("plectrify-thumbnail-test-" + juce::Uuid().toDashedString());
+        {
+            PluginThumbnailStore store (dir);
+            check (store.list().empty(), "a missing folder lists nothing");
+            check (! store.has ("Amp", "vst3"), "nothing is stored yet");
+
+            juce::Image big (juce::Image::ARGB, 1200, 800, true);   // transparent: flattened
+            {
+                juce::Graphics g (big);
+                g.drawImage (pluginFace(), big.getBounds().toFloat());
+            }
+            const auto url = store.store ("Amp", "vst3", big);
+            check (url.has_value() && url->startsWith ("data:image/jpeg;base64,"), "storing returns a data URL");
+            check (store.has ("Amp", "vst3"), "the picture is stored");
+            check (! store.has ("Amp", "legacy"), "the other format has no picture");
+
+            const auto entries = store.list();
+            check (entries.size() == 1, "one entry is listed");
+            if (entries.size() == 1)
+            {
+                check (entries[0].name == "Amp" && entries[0].format == "vst3", "the entry names its plugin");
+                auto loaded = juce::ImageFileFormat::loadFrom (entries[0].image);
+                check (loaded.getWidth() == PluginThumbnailStore::maxWidth
+                           && loaded.getHeight() == PluginThumbnailStore::maxHeight,
+                       "the stored picture is scaled to fit");
+                check (PluginThumbnailStore::dataUrlFor (entries[0].image) == *url,
+                       "the listed data URL is the stored one");
+            }
+
+            // Replacing keeps one entry.
+            check (store.store ("Amp", "vst3", pluginFace()).has_value(), "a picture can be replaced");
+            check (store.list().size() == 1, "replacing keeps one entry");
+
+            // A stray sidecar naming another plugin than its stem is ignored.
+            dir.getChildFile ("vst3-0000000000000000.json").replaceWithText ("{\"name\":\"Other\"}");
+            dir.getChildFile ("vst3-0000000000000000.jpg").replaceWithText ("x");
+            check (store.list().size() == 1, "a sidecar under the wrong stem is not listed");
+
+            check (store.remove ("Amp", "vst3"), "removing reports it was there");
+            check (! store.has ("Amp", "vst3"), "the picture is gone");
+            check (! store.remove ("Amp", "vst3"), "removing twice reports nothing");
+        }
+        dir.deleteRecursively();
+    }
+}
+
+int main()
+{
+    testFileStem();
+    testFit();
+    testBlank();
+    testRoundTrip();
+
+    if (failures == 0)
+        std::cout << "All plugin thumbnail tests passed\n";
+    return failures == 0 ? 0 : 1;
+}

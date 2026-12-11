@@ -19,6 +19,8 @@ import type {
   TemplateParamValue,
 } from './types';
 import type { BackupState } from './backup';
+import type { PluginThumbnailState } from './pluginThumbnails';
+import type { PluginFormat } from './legacyPlugins';
 import type { UpdateInstallState } from './updateInstall';
 import type { InstallFinished, InstallProgress, CatalogueState } from './catalogue';
 import type { Tone3000InstallEvent, Tone3000State } from './tone3000';
@@ -451,6 +453,22 @@ export interface EngineBridge {
   /** Stop searching `path` and forget the plugins found under it. Refused
       (with a corrective push of the unchanged list) while a scan is running. */
   removePluginFolder(path: string): void;
+
+  /** Subscribe to the module drawer's pictures of plugins and to how the
+      last capture or choice the user asked for went (see
+      pluginThumbnails.ts). Replays the last known state. The engine takes the
+      first picture by itself the first time a plugin's own editor is opened.
+      Returns an unsubscribe function. */
+  subscribePluginThumbnails(listener: (state: PluginThumbnailState) => void): () => void;
+  /** Capture the editor of the plugin `moduleId` hosts as its picture,
+      replacing any it had. Opens the editor if it is closed — a capture
+      reads back what is on screen. The outcome arrives as a status. */
+  capturePluginThumbnail(moduleId: string): void;
+  /** Let the user pick an image file for the plugin `moduleId` hosts. No
+      path crosses the bridge: the engine opens the OS file dialog. */
+  choosePluginThumbnail(moduleId: string): void;
+  /** Forget a plugin's picture; its drawer chip goes back to plain text. */
+  removePluginThumbnail(plugin: { name: string; format?: PluginFormat }): void;
 
   /** Subscribe to the plugin catalogue joined with what is installed.
       Replays the last known state. Returns an unsubscribe function. */

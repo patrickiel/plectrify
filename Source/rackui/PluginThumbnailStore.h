@@ -1,0 +1,90 @@
+#pragma once
+
+#include <JuceHeader.h>
+
+#include <optional>
+#include <vector>
+
+/**
+    The pictures the module drawer shows beside a plugin's name (issue #26):
+    a capture of the plugin's own editor, taken the first time it is opened,
+    or an image the user chose for a plugin that cannot be captured.
+
+    One directory, `plugin-thumbnails/` under the per-user data root, holding
+    two files per plugin: `<key>.jpg` and `<key>.json`, the latter naming the
+    plugin the picture belongs to. There is deliberately **no index** — the
+    standalone and every plugin instance in a DAW share this folder, and a
+    shared index is a file two writers lose each other's entries in. Listing
+    reads the directory, as the patch list does; every write goes through a
+    temporary file and a swap.
+
+    Entries are keyed by the plugin's identity (name + format, the page's
+    `pluginIdentityKey`), never by its file path: a plugin moved or updated
+    into another folder is the same plugin and keeps its picture.
+
+    Not in backups (`writeArchive` names its sources, and a capture can be
+    taken again), removed by a reset (a fresh installation has none).
+
+    Message thread only; nothing here is called from audio.
+*/
+class PluginThumbnailStore
+{
+public:
+    explicit PluginThumbnailStore (juce::File directory);
+
+    struct Entry
+    {
+        juce::String name;
+        juce::String format;   ///< "vst3" or "legacy", as the page names it
+        juce::File image;
+    };
+
+    /** Every stored picture, in no particular order. Entries whose image is
+        missing, or whose sidecar does not parse, are skipped. */
+    std::vector<Entry> list() const;
+
+    bool has (const juce::String& name, const juce::String& format) const;
+
+    /** Scales the picture to fit `maxWidth`×`maxHeight` and writes it as a
+        JPEG, replacing whatever this plugin had. The data URL the page is sent
+        is returned, or nothing when the write failed. */
+    std::optional<juce::String> store (const juce::String& name, const juce::String& format,
+                                       const juce::Image& picture);
+
+    /** True when this plugin had a picture and it is gone now. */
+    bool remove (const juce::String& name, const juce::String& format);
+
+    /** `data:image/jpeg;base64,…` for a stored image file, empty if unreadable. */
+    static juce::String dataUrlFor (const juce::File& image);
+
+    // --- Pure rules, pinned by Plectrify.PluginThumbnails ---------------------
+
+    /** The stored size: what the drawer's hover preview needs at 2x, and small
+        enough (~15–30 KB as JPEG) to cross the bridge as one event. */
+    static constexpr int maxWidth = 480;
+    static constexpr int maxHeight = 320;
+
+    /** The base name both files share: the format, then a stable hash of the
+        name, so no plugin name ever has to be a legal or short file name. */
+    static juce::String fileStemFor (const juce::String& name, const juce::String& format);
+
+    /** The one format names the page knows; anything but "legacy" is VST3,
+        as everywhere else a document omits it. */
+    static juce::String normaliseFormat (const juce::String& format);
+
+    /** Fits `width`×`height` inside the bounds, keeping the aspect ratio and
+        never enlarging. Both sides stay at least 1. */
+    static juce::Rectangle<int> fitWithin (int width, int height, int boundsWidth, int boundsHeight);
+
+    /** Whether a capture shows nothing worth keeping: an editor that had not
+        painted yet, a GPU surface that read back black, a window that was
+        covered by a single-coloured one. A picture is blank when nearly every
+        sampled pixel is within a small distance of its most common colour —
+        a real plugin face has knobs, labels and edges well past that. */
+    static bool looksBlank (const juce::Image& picture);
+
+private:
+    juce::File directory;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginThumbnailStore)
+};

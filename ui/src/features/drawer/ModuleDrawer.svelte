@@ -10,6 +10,11 @@
   import type { BlacklistedPlugin, HiddenPlugin, Patch, PluginInfo } from '../../lib/engine/types';
   import { pluginIdentityKey } from '../../lib/engine/patches';
   import {
+    EMPTY_THUMBNAILS,
+    thumbnailFor,
+    type PluginThumbnailState,
+  } from '../../lib/engine/pluginThumbnails';
+  import {
     HIDE_PLUGIN_DRAG_TYPE,
     hidePluginDragData,
     visiblePlugins,
@@ -59,6 +64,9 @@
     catalogue: CatalogueState;
     pluginScan: PluginScanState;
     blacklisted: BlacklistedPlugin[];
+    /** Pictures of plugins (pluginThumbnails.ts): a chip with one carries it
+        small, and its tooltip shows it large. Chips without stay text. */
+    thumbnails?: PluginThumbnailState;
     /** Plugins the user left out of the Plugins section (persisted app
         setting). Nothing else here is narrowed by it: `plugins` stays the whole
         library, so a patch tile for a hidden plugin still drags. */
@@ -140,6 +148,7 @@
     catalogue,
     pluginScan,
     blacklisted,
+    thumbnails = EMPTY_THUMBNAILS,
     hiddenPlugins,
     height,
     onSetHeight,
@@ -653,6 +662,7 @@
               </h5>
               <div class="flex flex-wrap items-start gap-2" role="list">
                 {#each makerPlugins as plugin (plugin.id)}
+                  {@const picture = thumbnailFor(thumbnails, plugin)}
                   <span
                     class={[
                       'plugin-chip group flex cursor-grab items-center gap-1 rounded-lg border border-ink/20 bg-panel py-1 pr-2 pl-1 text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
@@ -663,7 +673,7 @@
                     draggable="true"
                     ondragstart={(e) => startPluginDrag(e, plugin)}
                     ondragend={onDragEnd}
-                    {@attach tooltip('Drag to add or replace')}
+                    {@attach tooltip('Drag to add or replace', { image: picture })}
                   >
                     <!-- The same grip every draggable thing in the drawer
                            carries (see BrowseTone3000Tile, PatchTile): one
@@ -674,6 +684,18 @@
                       class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
                       aria-hidden="true"
                     />
+                    {#if picture}
+                      <!-- The plugin's own face, at a size that keeps the chip
+                           its usual height; the tooltip shows it large. Not
+                           draggable and not a hit target: the chip is what is
+                           dragged (see PatchTile on <img> drags). -->
+                      <img
+                        src={picture}
+                        alt=""
+                        draggable="false"
+                        class="pointer-events-none -my-0.5 h-5 w-[30px] flex-none rounded-[3px] object-cover ring-1 ring-ink/15"
+                      />
+                    {/if}
                     {plugin.name}
                     {#if plugin.format === 'legacy' && legacyExtension}
                       <!-- The one thing that distinguishes a legacy plugin from

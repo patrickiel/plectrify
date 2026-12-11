@@ -16,8 +16,15 @@
     CaretLeftIcon,
     DotsThreeVerticalIcon,
     WarningIcon,
+    ImageIcon,
+    CameraIcon,
+    FolderOpenIcon,
   } from 'phosphor-svelte';
   import type { RackModule } from '../../lib/engine/types';
+  import {
+    describeThumbnailFailure,
+    type ThumbnailStatus,
+  } from '../../lib/engine/pluginThumbnails';
   import type { PatchGroup } from '../../lib/engine/drawerGroups';
   import type { ModuleStyleUpdate } from '../../lib/engine/EngineBridge';
   import {
@@ -122,6 +129,17 @@
         which is where the row lives. NAM modules only, like onBrowseTone3000. */
     onSetTone3000Template?: () => void;
     onOpen: () => void;
+    /** The drawer's picture of the plugin this module hosts, if it has one
+        (pluginThumbnails.ts). Shared by every module hosting that plugin. */
+    thumbnail?: string;
+    /** How the last capture or choice asked for that plugin went. */
+    thumbnailStatus?: ThumbnailStatus;
+    /** Capture the plugin's editor as its drawer picture (opens the editor). */
+    onCaptureThumbnail?: () => void;
+    /** Pick an image file as its drawer picture. */
+    onChooseThumbnail?: () => void;
+    /** Forget its drawer picture. */
+    onRemoveThumbnail?: () => void;
     /** Remove this module from the rack — the menu's counterpart to dragging
         the card onto the Remove pill, for when the pointer is already here. */
     onRemove: () => void;
@@ -171,6 +189,11 @@
     onBrowseTone3000,
     onSetTone3000Template,
     onOpen,
+    thumbnail,
+    thumbnailStatus,
+    onCaptureThumbnail,
+    onChooseThumbnail,
+    onRemoveThumbnail,
     onRemove,
     onOpenTone,
     onSelectTone3000Model,
@@ -237,9 +260,23 @@
       past its own height — see the markup. Reset to the list when the menu
       closes: a page is somewhere you navigated to, and the kebab should always
       open on the same thing. */
-  let menuPage = $derived.by((): 'main' | 'appearance' => {
+  let menuPage = $derived.by((): 'main' | 'appearance' | 'picture' => {
     void menuOpen;
     return 'main';
+  });
+  /** Whether a capture or choice was asked for since the menu opened. The
+      status it reports is the plugin's last one, which may be a failure from
+      an hour ago on another module; it is only this menu's news once asked
+      here. Writable derived, reset when the menu closes. */
+  let pictureAsked = $derived.by(() => {
+    void menuOpen;
+    return false;
+  });
+  const pictureLine = $derived.by(() => {
+    if (!pictureAsked || !thumbnailStatus) return null;
+    if (thumbnailStatus.phase === 'capturing') return 'Capturing the editor…';
+    if (thumbnailStatus.phase === 'failed') return describeThumbnailFailure(thumbnailStatus.reason);
+    return null;
   });
   // The kebab itself, so the card's right-click can open the menu through it.
   let moreBtnEl = $state<HTMLButtonElement>();
@@ -1335,6 +1372,22 @@
                   ></span>
                   <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
                 </button>
+                {#if onCaptureThumbnail && !module.missing}
+                  <!-- The drawer's picture of this plugin: a page of its own,
+                       like Appearance, since it holds a preview and three
+                       verbs. A thumbnail of the picture rides on the row the
+                       way the colour swatch rides on Appearance's. -->
+                  <button class="menu-row nav-row" onclick={() => (menuPage = 'picture')}>
+                    <ImageIcon size={15} weight="regular" aria-hidden="true" />
+                    <span class="menu-row-label">Drawer picture</span>
+                    {#if thumbnail}
+                      <img src={thumbnail} alt="" class="menu-row-thumb" />
+                    {:else}
+                      <span class="menu-row-hint">none</span>
+                    {/if}
+                    <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
+                  </button>
+                {/if}
                 <!-- Remove, last: the menu counterpart of dragging the card
                      onto the Remove pill, quiet at rest and red on hover the
                      way a patch tile's delete is. Last because it is the one
@@ -1349,6 +1402,56 @@
                   <TrashIcon size={15} weight="regular" aria-hidden="true" />
                   <span class="menu-row-label">Remove module</span>
                 </button>
+              </div>
+            {:else if menuPage === 'picture'}
+              <button class="menu-back" onclick={() => (menuPage = 'main')}>
+                <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
+                <span>Drawer picture</span>
+              </button>
+              <div class="picture-page">
+                <!-- What the drawer chip shows, large, so the choice between
+                     keeping it and recapturing is made looking at it. -->
+                <div class="picture-preview">
+                  {#if thumbnail}
+                    <img src={thumbnail} alt={`Picture of ${module.name}`} />
+                  {:else}
+                    <span>No picture yet. One is taken the first time the editor opens.</span>
+                  {/if}
+                </div>
+                <div class="menu-rows">
+                  <button
+                    class="menu-row"
+                    disabled={thumbnailStatus?.phase === 'capturing' && pictureAsked}
+                    onclick={() => {
+                      pictureAsked = true;
+                      onCaptureThumbnail?.();
+                    }}
+                  >
+                    <CameraIcon size={15} weight="regular" aria-hidden="true" />
+                    <span class="menu-row-label">Capture from editor</span>
+                    <span class="menu-row-hint">{thumbnail ? 'retake' : 'capture'}</span>
+                  </button>
+                  <button
+                    class="menu-row"
+                    onclick={() => {
+                      pictureAsked = true;
+                      onChooseThumbnail?.();
+                    }}
+                  >
+                    <FolderOpenIcon size={15} weight="regular" aria-hidden="true" />
+                    <span class="menu-row-label">Choose image…</span>
+                    <span class="menu-row-hint">file</span>
+                  </button>
+                  {#if thumbnail}
+                    <button class="menu-row danger-row" onclick={() => onRemoveThumbnail?.()}>
+                      <TrashIcon size={15} weight="regular" aria-hidden="true" />
+                      <span class="menu-row-label">Remove picture</span>
+                    </button>
+                  {/if}
+                </div>
+                {#if pictureLine}
+                  <p class="picture-status" role="status">{pictureLine}</p>
+                {/if}
               </div>
             {:else}
               <!-- The back button carries the page's title rather than
@@ -2448,6 +2551,49 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+  /* The drawer picture page: a preview the width of the panel at the stored
+     picture's 3:2, then the rows, then one line of news. */
+  .picture-page {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .picture-preview {
+    display: flex;
+    aspect-ratio: 3 / 2;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+    border-radius: var(--dock-radius, 8px);
+    background: color-mix(in srgb, var(--color-void) 35%, transparent);
+    color: var(--color-muted);
+    font-size: 11px;
+    text-align: center;
+    padding: 0;
+  }
+  .picture-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .picture-preview span {
+    padding: 0 16px;
+  }
+  .picture-status {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .menu-row-thumb {
+    flex: none;
+    width: 24px;
+    height: 16px;
+    border-radius: 2px;
+    object-fit: cover;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-ink) 15%, transparent);
   }
   .menu-row-dot {
     flex: none;

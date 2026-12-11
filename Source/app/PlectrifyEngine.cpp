@@ -322,6 +322,13 @@ juce::WebBrowserComponent::Options PlectrifyEngine::registerEventListeners (juce
         .withEventListener ("setEditorSize",    [this] (juce::var v) { host.handleSetEditorSize (v); })
         .withEventListener ("scanPlugins",      onActivity ([this] (juce::var)   { scanForPlugins(); }))
         .withEventListener ("requestPluginFolders", [this] (juce::var) { emitPluginFolders(); })
+        // Drawer thumbnails. Listing and removing read no plugin; capturing
+        // opens an editor and choosing names the module's plugin, so those two
+        // wake a parked rack like any other edit of it.
+        .withEventListener ("requestPluginThumbnails", [this] (juce::var) { handleRequestPluginThumbnails(); })
+        .withEventListener ("capturePluginThumbnail", onRackEdit (&PlectrifyEngine::handleCapturePluginThumbnail))
+        .withEventListener ("choosePluginThumbnail", onRackEdit (&PlectrifyEngine::handleChoosePluginThumbnail))
+        .withEventListener ("removePluginThumbnail", onActivity ([this] (juce::var v) { handleRemovePluginThumbnail (v); }))
         .withEventListener ("addPluginFolder",  onActivity ([this] (juce::var v) { handleAddPluginFolder (v); }))
         .withEventListener ("removePluginFolder", onActivity ([this] (juce::var v) { handleRemovePluginFolder (v); }))
         // Reads a list the scan thread owns while it runs, so it is answered
@@ -3326,7 +3333,7 @@ bool PlectrifyEngine::startScan (const juce::FileSearchPath& paths)
     return true;
 }
 
-void PlectrifyEngine::openEditorFor (juce::AudioProcessorGraph::NodeID nodeID)
+void PlectrifyEngine::openEditorFor (juce::AudioProcessorGraph::NodeID nodeID, bool captureIfUnpictured)
 {
     if (auto it = editorWindows.find (nodeID.uid); it != editorWindows.end())
     {
@@ -3337,7 +3344,7 @@ void PlectrifyEngine::openEditorFor (juce::AudioProcessorGraph::NodeID nodeID)
     if (auto* instance = rack.getPluginInstance (nodeID))
     {
         juce::WeakReference<PlectrifyEngine> safeOwner (this);
-        editorWindows[nodeID.uid] = std::make_unique<PluginEditorWindow> (
+        auto window = std::make_unique<PluginEditorWindow> (
             *instance, [safeOwner, nodeID]
             {
                 // PluginEditorWindow is executing closeButtonPressed() while
@@ -3350,7 +3357,215 @@ void PlectrifyEngine::openEditorFor (juce::AudioProcessorGraph::NodeID nodeID)
                         safeOwner->editorWindows.erase (nodeID.uid);
                 });
             });
+
+        // The first time a plugin's own editor is on screen, it becomes the
+        // drawer's picture of that plugin. Never during a scan: a scan has no
+        // crash guard around editors and nothing on screen to read back.
+        const bool capture = captureIfUnpictured && window->hostsPluginsOwnEditor();
+        editorWindows[nodeID.uid] = std::move (window);
+
+        if (capture)
+            if (auto who = pluginIdentityOf (nodeID); who && ! thumbnails.has (who->name, who->format))
+                scheduleThumbnailCapture (nodeID.uid, 1500, false);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Drawer thumbnails
+// ---------------------------------------------------------------------------
+std::optional<PlectrifyEngine::PluginIdentity>
+    PlectrifyEngine::pluginIdentityOf (juce::AudioProcessorGraph::NodeID nodeID) const
+{
+    if (auto* instance = rack.getPluginInstance (nodeID))
+    {
+        const auto desc = instance->getPluginDescription();
+        if (desc.name.isNotEmpty())
+            return PluginIdentity { desc.name, pluginFormatTag (desc) };
+    }
+    return std::nullopt;
+}
+
+void PlectrifyEngine::scheduleThumbnailCapture (juce::uint32 nodeUid, int delayMs, bool requested)
+{
+    juce::WeakReference<PlectrifyEngine> safe (this);
+    juce::Timer::callAfterDelay (delayMs, [safe, nodeUid, requested]
+    {
+        if (safe != nullptr)
+            safe->captureThumbnail (nodeUid, requested);
+    });
+}
+
+void PlectrifyEngine::captureThumbnail (juce::uint32 nodeUid, bool requested)
+{
+    const auto who = pluginIdentityOf (juce::AudioProcessorGraph::NodeID { nodeUid });
+    if (! who)
+        return;
+
+    const auto fail = [this, &who, requested] (const char* reason)
+    {
+        if (requested)
+            emitThumbnailStatus (*who, "failed", reason);
+    };
+
+    const auto it = editorWindows.find (nodeUid);
+    if (it == editorWindows.end())
+        return fail ("closed");
+
+    // A first-open capture that lost a race with the user's own (or another
+    // Plectrify's) keeps the picture already there.
+    if (! requested && thumbnails.has (who->name, who->format))
+        return;
+
+    if (! it->second->hostsPluginsOwnEditor())
+        return fail ("noEditor");
+
+    const auto picture = it->second->captureEditor();
+    if (! picture.isValid())
+        return fail ("unavailable");
+
+    if (PluginThumbnailStore::looksBlank (picture))
+        return fail ("blank");
+
+    const auto url = thumbnails.store (who->name, who->format, picture);
+    if (! url)
+        return fail ("writeFailed");
+
+    emitPluginThumbnail (who->name, who->format, *url);
+    if (requested)
+        emitThumbnailStatus (*who, "done");
+}
+
+void PlectrifyEngine::handleRequestPluginThumbnails()
+{
+    emitThumbnailsFrom (std::make_shared<std::vector<PluginThumbnailStore::Entry>> (thumbnails.list()), 0);
+}
+
+void PlectrifyEngine::emitThumbnailsFrom (std::shared_ptr<std::vector<PluginThumbnailStore::Entry>> entries,
+                                          size_t index)
+{
+    // One picture per message-loop turn, the way a chunked file read is sent:
+    // a drawer of fifty pictures is a megabyte, and one event that size holds
+    // the page's main thread for as long as it takes to parse.
+    if (index >= entries->size())
+        return;
+
+    const auto& entry = (*entries)[index];
+    if (const auto url = PluginThumbnailStore::dataUrlFor (entry.image); url.isNotEmpty())
+        emitPluginThumbnail (entry.name, entry.format, url);
+
+    juce::WeakReference<PlectrifyEngine> safe (this);
+    juce::Timer::callAfterDelay (1, [safe, entries = std::move (entries), index]
+    {
+        if (safe != nullptr)
+            safe->emitThumbnailsFrom (entries, index + 1);
+    });
+}
+
+void PlectrifyEngine::handleCapturePluginThumbnail (const juce::var& payload)
+{
+    const auto node = findNode (payload["id"].toString());
+    if (! node)
+        return;
+
+    const auto who = pluginIdentityOf (*node);
+    if (! who)
+        return;
+
+    emitThumbnailStatus (*who, "capturing");
+
+    // An editor already open is brought forward and read a moment later, once
+    // it is in front; a closed one is opened and given the time a first frame
+    // takes — and not a first-open capture of its own on top of this one.
+    const bool wasOpen = editorWindows.count (node->uid) != 0;
+    openEditorFor (*node, false);
+    scheduleThumbnailCapture (node->uid, wasOpen ? 400 : 1500, true);
+}
+
+void PlectrifyEngine::handleChoosePluginThumbnail (const juce::var& payload)
+{
+    // One dialog at a time, for the reason handleAddPluginFolder gives.
+    if (thumbnailChooser != nullptr)
+        return;
+
+    const auto node = findNode (payload["id"].toString());
+    if (! node)
+        return;
+
+    const auto who = pluginIdentityOf (*node);
+    if (! who)
+        return;
+
+    // The page names no path: the user does, in the OS's own dialog — the
+    // promise the backup and plugin-folder dialogs keep too. JUCE reads PNG,
+    // JPEG and GIF, so those are what is offered.
+    thumbnailChooser = std::make_unique<juce::FileChooser> (
+        "Choose a picture for " + who->name,
+        juce::File::getSpecialLocation (juce::File::userPicturesDirectory),
+        "*.png;*.jpg;*.jpeg;*.gif");
+
+    juce::WeakReference<PlectrifyEngine> safe (this);
+    thumbnailChooser->launchAsync (juce::FileBrowserComponent::openMode
+                                       | juce::FileBrowserComponent::canSelectFiles,
+                                   [safe, who = *who] (const juce::FileChooser& chooser)
+    {
+        if (safe == nullptr)
+            return;
+
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe != nullptr)
+                safe->thumbnailChooser.reset();
+        });
+
+        const auto file = chooser.getResult();
+        if (file == juce::File() || ! file.existsAsFile())
+            return;   // Cancel
+
+        const auto picture = juce::ImageFileFormat::loadFrom (file);
+        if (! picture.isValid())
+            return safe->emitThumbnailStatus (who, "failed", "unreadable");
+
+        const auto url = safe->thumbnails.store (who.name, who.format, picture);
+        if (! url)
+            return safe->emitThumbnailStatus (who, "failed", "writeFailed");
+
+        safe->emitPluginThumbnail (who.name, who.format, *url);
+        safe->emitThumbnailStatus (who, "done");
+    });
+}
+
+void PlectrifyEngine::handleRemovePluginThumbnail (const juce::var& payload)
+{
+    const auto name = payload.getProperty ("name", {}).toString();
+    const auto format = PluginThumbnailStore::normaliseFormat (payload.getProperty ("format", {}).toString());
+    if (name.isEmpty())
+        return;
+
+    thumbnails.remove (name, format);
+    // Always, so a page that thought there was a picture stops showing one.
+    emitPluginThumbnail (name, format, {});
+}
+
+void PlectrifyEngine::emitPluginThumbnail (const juce::String& name, const juce::String& format,
+                                           const juce::var& image)
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("name", name);
+    o->setProperty ("format", format);
+    o->setProperty ("image", image.isVoid() ? juce::var (juce::String()) : image);
+    emit ("pluginThumbnail", juce::var (o));
+}
+
+void PlectrifyEngine::emitThumbnailStatus (const PluginIdentity& who, const juce::String& phase,
+                                           const juce::String& reason)
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("name", who.name);
+    o->setProperty ("format", who.format);
+    o->setProperty ("phase", phase);
+    if (reason.isNotEmpty())
+        o->setProperty ("reason", reason);
+    emit ("pluginThumbnailStatus", juce::var (o));
 }
 
 // ---------------------------------------------------------------------------

@@ -91,6 +91,16 @@
     class="tooltip pointer-events-none fixed z-[100] max-w-72 scale-[.96] rounded-control-sm border border-accent bg-menu px-[.6rem] py-[.3rem] text-center text-[length:var(--ctl-text)] leading-[1.35] font-semibold tracking-[.01em] text-balance text-ink opacity-0 shadow-[0_6px_18px_color-mix(in_srgb,var(--color-void)_70%,transparent),var(--shadow-glow-accent-sm)] [--arrow-x:50%] [--arrow-y:50%] [transition:opacity_110ms_ease,scale_110ms_ease] motion-reduce:scale-100 motion-reduce:transition-none [&.ready]:scale-100 [&.ready]:opacity-100"
     {@attach place(active)}
   >
+    {#if active.image}
+      <!-- A fixed box, contained: `place` measures the panel the moment it
+           mounts, before a data URL has decoded, so the image must not be
+           what gives the panel its size. -->
+      <img
+        src={active.image}
+        alt=""
+        class="mx-auto mt-[.15rem] mb-[.3rem] block h-40 w-60 rounded-[3px] object-contain"
+      />
+    {/if}
     {active.text}
   </div>
 {/if}

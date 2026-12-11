@@ -16,8 +16,19 @@ public:
 
     void closeButtonPressed() override;
 
+    /** False when the window fell back to JUCE's generic parameter panel: a
+        column of sliders looks the same for every plugin, so it is never
+        worth a drawer thumbnail. */
+    bool hostsPluginsOwnEditor() const noexcept { return ownEditor; }
+
+    /** What the plugin's editor is showing right now, read back from the
+        screen (NativeWindowCapture) and cut to the editor's own area. Invalid
+        when the window is not on screen or the read failed. */
+    juce::Image captureEditor();
+
 private:
     std::function<void()> onClose;
+    bool ownEditor = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginEditorWindow)
 };

@@ -53,6 +53,12 @@ import {
 import { normalizeAudioDevices } from './audioDevices';
 import { IDLE_BACKUP, reduceBackupState, type BackupState } from './backup';
 import {
+  applyThumbnailEvent,
+  applyThumbnailStatus,
+  EMPTY_THUMBNAILS,
+  type PluginThumbnailState,
+} from './pluginThumbnails';
+import {
   IDLE_UPDATE_INSTALL,
   reduceUpdateInstallState,
   type UpdateInstallState,
@@ -523,6 +529,8 @@ export class JuceEngine implements EngineBridge {
   private blacklistListeners = new Set<(entries: BlacklistedPlugin[]) => void>();
   private pluginFolders: string[] = [];
   private pluginFolderListeners = new Set<(folders: string[]) => void>();
+  private pluginThumbnails: PluginThumbnailState = EMPTY_THUMBNAILS;
+  private pluginThumbnailListeners = new Set<(state: PluginThumbnailState) => void>();
 
   private catalogue: CatalogueState = EMPTY_CATALOGUE_STATE;
   private catalogueListeners = new Set<(state: CatalogueState) => void>();
@@ -633,6 +641,12 @@ export class JuceEngine implements EngineBridge {
         ? (data as unknown[]).filter((f): f is string => typeof f === 'string')
         : [];
       for (const listener of this.pluginFolderListeners) listener(this.pluginFolders);
+    });
+    b?.addEventListener('pluginThumbnail', (data) => {
+      this.setPluginThumbnails(applyThumbnailEvent(this.pluginThumbnails, data));
+    });
+    b?.addEventListener('pluginThumbnailStatus', (data) => {
+      this.setPluginThumbnails(applyThumbnailStatus(this.pluginThumbnails, data));
     });
     b?.addEventListener('pluginBlacklistChanged', (data) => {
       this.blacklistedPlugins = Array.isArray(data)
@@ -815,6 +829,7 @@ export class JuceEngine implements EngineBridge {
     b?.emitEvent('requestPlugins', {});
     b?.emitEvent('requestPluginBlacklist', {});
     b?.emitEvent('requestPluginFolders', {});
+    b?.emitEvent('requestPluginThumbnails', {});
     b?.emitEvent('requestStatus', {});
     b?.emitEvent('requestAppInfo', {});
     b?.emitEvent('requestMidiDevices', {});
@@ -2416,6 +2431,34 @@ export class JuceEngine implements EngineBridge {
     // Same shape as the blacklist retry: no optimistic removal, the engine
     // pushes the list it holds — unchanged if a running scan refused.
     backend()?.emitEvent('removePluginFolder', { path });
+  }
+
+  subscribePluginThumbnails(listener: (state: PluginThumbnailState) => void): () => void {
+    this.pluginThumbnailListeners.add(listener);
+    listener(this.pluginThumbnails);
+    return () => this.pluginThumbnailListeners.delete(listener);
+  }
+
+  private setPluginThumbnails(next: PluginThumbnailState): void {
+    if (next === this.pluginThumbnails) return;
+    this.pluginThumbnails = next;
+    for (const listener of this.pluginThumbnailListeners) listener(next);
+  }
+
+  capturePluginThumbnail(moduleId: string): void {
+    backend()?.emitEvent('capturePluginThumbnail', { id: moduleId });
+  }
+
+  choosePluginThumbnail(moduleId: string): void {
+    backend()?.emitEvent('choosePluginThumbnail', { id: moduleId });
+  }
+
+  removePluginThumbnail(plugin: { name: string; format?: PluginFormat }): void {
+    // No optimistic removal: the engine answers with an empty picture.
+    backend()?.emitEvent('removePluginThumbnail', {
+      name: plugin.name,
+      format: plugin.format ?? 'vst3',
+    });
   }
 
   private emitBlacklistedPlugins(): void {

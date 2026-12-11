@@ -51,6 +51,13 @@ import {
 } from './patches';
 import { resolveInstallIds } from './catalogue';
 import { IDLE_BACKUP, type BackupState } from './backup';
+import type { PluginFormat } from './legacyPlugins';
+import {
+  applyThumbnailEvent,
+  applyThumbnailStatus,
+  EMPTY_THUMBNAILS,
+  type PluginThumbnailState,
+} from './pluginThumbnails';
 import { IDLE_UPDATE_INSTALL, type UpdateInstallState } from './updateInstall';
 import { decideStarterAutoInstall, STARTER_BUNDLE_ID } from './starterBundle';
 import type {
@@ -80,6 +87,15 @@ import { uid } from './ids';
     the real base64 blob, and enough to make a patch load audibly change the
     rack in browser development. */
 const PATCHES_KEY = 'plectrify.patches';
+
+/** Stands in for the engine's plugin-thumbnails folder: one entry per picture,
+    named the way the engine's sidecar names it. */
+const THUMBNAILS_KEY = 'plectrify.pluginThumbnails';
+interface StoredThumbnail {
+  name: string;
+  format: PluginFormat;
+  image: string;
+}
 
 /** Stands in for a patch pack installed under the shared package root, which
     the browser has no equivalent of. Fixed rather than stored: a pack is not
@@ -833,6 +849,8 @@ export class MockEngine implements EngineBridge {
   // one invents a path, since a browser has no folder picker to offer.
   private pluginFolders: string[] = ['D:\\Audio\\Plugins'];
   private pluginFolderListeners = new Set<(folders: string[]) => void>();
+  private pluginThumbnails: PluginThumbnailState = MockEngine.loadThumbnails();
+  private pluginThumbnailListeners = new Set<(state: PluginThumbnailState) => void>();
 
   private catalogue: CatalogueState = {
     items: MOCK_CATALOGUE.map((item) => ({ ...item })),
@@ -2809,6 +2827,110 @@ export class MockEngine implements EngineBridge {
     this.refreshPluginFolders();
   }
 
+  // --- Drawer thumbnails ------------------------------------------------------
+  // No plugin editor to read back here: a "capture" paints a stand-in face
+  // for the plugin, and "choose" uses the browser's own file input, so every
+  // state the module menu can show is reachable in `pnpm dev`.
+
+  private static loadThumbnails(): PluginThumbnailState {
+    let state = EMPTY_THUMBNAILS;
+    try {
+      const stored = JSON.parse(localStorage.getItem(THUMBNAILS_KEY) ?? '[]') as unknown;
+      if (Array.isArray(stored))
+        for (const entry of stored) state = applyThumbnailEvent(state, entry);
+    } catch {
+      // A damaged entry is no picture, nothing worse.
+    }
+    return state;
+  }
+
+  subscribePluginThumbnails(listener: (state: PluginThumbnailState) => void): () => void {
+    this.pluginThumbnailListeners.add(listener);
+    listener(this.pluginThumbnails);
+    return () => this.pluginThumbnailListeners.delete(listener);
+  }
+
+  private setPluginThumbnails(next: PluginThumbnailState): void {
+    if (next === this.pluginThumbnails) return;
+    this.pluginThumbnails = next;
+    for (const listener of this.pluginThumbnailListeners) listener(next);
+  }
+
+  private storeThumbnail(name: string, format: PluginFormat, image: string): void {
+    const stored = (() => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(THUMBNAILS_KEY) ?? '[]') as unknown;
+        return Array.isArray(parsed) ? (parsed as StoredThumbnail[]) : [];
+      } catch {
+        return [];
+      }
+    })().filter((e) => !(e.name === name && (e.format ?? 'vst3') === format));
+    if (image) stored.push({ name, format, image });
+    this.persist(THUMBNAILS_KEY, stored);
+    this.setPluginThumbnails(applyThumbnailEvent(this.pluginThumbnails, { name, format, image }));
+  }
+
+  private thumbnailStatus(name: string, format: PluginFormat, phase: string, reason?: string) {
+    this.setPluginThumbnails(
+      applyThumbnailStatus(this.pluginThumbnails, { name, format, phase, reason }),
+    );
+  }
+
+  capturePluginThumbnail(moduleId: string): void {
+    const module = this.rack.find((m) => m.id === moduleId);
+    if (!module || module.missing) return;
+    const format = module.format ?? 'vst3';
+    this.thumbnailStatus(module.name, format, 'capturing');
+    window.setTimeout(() => {
+      // `plectrifyBlankCapture = true` in the console shows the failure line.
+      if ((window as { plectrifyBlankCapture?: boolean }).plectrifyBlankCapture) {
+        this.thumbnailStatus(module.name, format, 'failed', 'blank');
+        return;
+      }
+      this.storeThumbnail(module.name, format, mockEditorFace(module.name));
+      this.thumbnailStatus(module.name, format, 'done');
+    }, 700);
+  }
+
+  choosePluginThumbnail(moduleId: string): void {
+    const module = this.rack.find((m) => m.id === moduleId);
+    if (!module || module.missing) return;
+    const format = module.format ?? 'vst3';
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/png,image/jpeg,image/gif';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const scale = Math.min(1, 480 / img.naturalWidth, 320 / img.naturalHeight);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const g = canvas.getContext('2d');
+        if (!g) return;
+        g.fillStyle = '#1c1c1f';
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        g.drawImage(img, 0, 0, canvas.width, canvas.height);
+        this.storeThumbnail(module.name, format, canvas.toDataURL('image/jpeg', 0.85));
+        this.thumbnailStatus(module.name, format, 'done');
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        this.thumbnailStatus(module.name, format, 'failed', 'unreadable');
+      };
+      img.src = url;
+    };
+    input.click();
+  }
+
+  removePluginThumbnail(plugin: { name: string; format?: PluginFormat }): void {
+    this.storeThumbnail(plugin.name, plugin.format ?? 'vst3', '');
+  }
+
   // --- Plugin catalogue -----------------------------------------------------
   // A believable fake so the Packages panel is fully developable in the browser:
   // real-looking sizes, a package already installed, one with an update
@@ -3259,4 +3381,40 @@ export class MockEngine implements EngineBridge {
   private persistWorking(): void {
     this.persist(WORKING_KEY, this.snapshot());
   }
+}
+
+/** A stand-in plugin face for the mock's "capture": a panel in a colour drawn
+    from the name, a row of knobs and the name across the top, so two plugins'
+    pictures are told apart at chip size. */
+function mockEditorFace(name: string): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = 480;
+  canvas.height = 320;
+  const g = canvas.getContext('2d');
+  if (!g) return '';
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = hash % 360;
+  const panel = g.createLinearGradient(0, 0, 0, 320);
+  panel.addColorStop(0, `hsl(${hue} 35% 32%)`);
+  panel.addColorStop(1, `hsl(${hue} 40% 16%)`);
+  g.fillStyle = panel;
+  g.fillRect(0, 0, 480, 320);
+  g.fillStyle = `hsl(${(hue + 40) % 360} 70% 70%)`;
+  g.font = 'bold 34px sans-serif';
+  g.fillText(name, 28, 64);
+  for (let i = 0; i < 5; i++) {
+    const x = 64 + i * 88;
+    g.beginPath();
+    g.arc(x, 200, 30, 0, Math.PI * 2);
+    g.fillStyle = '#e8e2d0';
+    g.fill();
+    g.strokeStyle = '#222';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(x, 200);
+    g.lineTo(x + 20 * Math.cos(-2 + i), 200 + 20 * Math.sin(-2 + i));
+    g.stroke();
+  }
+  return canvas.toDataURL('image/jpeg', 0.85);
 }

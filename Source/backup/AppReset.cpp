@@ -37,6 +37,10 @@ const juce::StringArray& targets()
         // Recordings.
         "looper-sessions",
 
+        // The module drawer's pictures of plugins. A fresh installation has
+        // none; captures come back as editors are opened again.
+        "plugin-thumbnails",
+
         // The TONE3000 account: token, window state, and the browser profile
         // that keeps TONE3000's own sign-in — WebView2's on Windows, the
         // WebKitGTK cookie store on Linux. macOS has no such folder: WKWebView

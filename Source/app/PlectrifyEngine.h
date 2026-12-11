@@ -1,11 +1,13 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "AppPaths.h"
 #include "CatalogueInstaller.h"
 #include "HostServices.h"
 #include "LooperSessionStore.h"
 #include "PluginEditorWindow.h"
 #include "PluginManager.h"
+#include "PluginThumbnailStore.h"
 #include "RackProcessor.h"
 #include "StandbyController.h"
 #include "Tone3000Service.h"
@@ -526,7 +528,47 @@ private:
     void runQueuedScan();
     std::unique_ptr<juce::FileChooser> folderChooser;
 
-    void openEditorFor (juce::AudioProcessorGraph::NodeID nodeID);
+    /** Opens (or fronts) a module's plugin editor. `captureIfUnpictured`
+        schedules the drawer thumbnail's first capture when the plugin has
+        none yet — the one moment the editor is on screen because the user
+        asked for it, so no plugin code runs that they did not start. */
+    void openEditorFor (juce::AudioProcessorGraph::NodeID nodeID, bool captureIfUnpictured = true);
+
+    // --- Drawer thumbnails (issue #26) --------------------------------------
+    // Pictures of plugins for the module drawer, keyed by plugin name + format
+    // (PluginThumbnailStore). The page asks once at boot
+    // (`requestPluginThumbnails`) and is sent one `pluginThumbnail` event per
+    // picture, spaced like a chunked file read so no single event is large;
+    // every later change is one more such event (image null when removed).
+    // `pluginThumbnailStatus` reports a capture or choice the user asked for —
+    // capturing, done, or failed with a reason token whose wording is the
+    // page's (pluginThumbnails.ts). Automatic captures fail silently.
+    void handleRequestPluginThumbnails();
+    void handleCapturePluginThumbnail (const juce::var& payload);
+    void handleChoosePluginThumbnail (const juce::var& payload);
+    void handleRemovePluginThumbnail (const juce::var& payload);
+
+    /** Name and page format of the plugin a module hosts, or nothing for a
+        missing module (there is no plugin to picture). */
+    struct PluginIdentity
+    {
+        juce::String name, format;
+    };
+    std::optional<PluginIdentity> pluginIdentityOf (juce::AudioProcessorGraph::NodeID nodeID) const;
+
+    /** Captures the open editor of `nodeUid` after `delayMs` — long enough for
+        a plugin to paint its first frame. `requested` is the user's Capture,
+        which replaces a picture and reports its outcome; otherwise it is the
+        first-open capture, which never replaces and never reports. */
+    void scheduleThumbnailCapture (juce::uint32 nodeUid, int delayMs, bool requested);
+    void captureThumbnail (juce::uint32 nodeUid, bool requested);
+    void emitPluginThumbnail (const juce::String& name, const juce::String& format, const juce::var& image);
+    void emitThumbnailStatus (const PluginIdentity& who, const juce::String& phase,
+                              const juce::String& reason = {});
+    void emitThumbnailsFrom (std::shared_ptr<std::vector<PluginThumbnailStore::Entry>> entries, size_t index);
+
+    PluginThumbnailStore thumbnails { plectrify::appDataDir().getChildFile ("plugin-thumbnails") };
+    std::unique_ptr<juce::FileChooser> thumbnailChooser;
 
     /** Names this engine's write-through temporaries apart from every other
         engine's. The data root is shared by construction — the standalone and

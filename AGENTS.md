@@ -1101,6 +1101,25 @@ plugin, so a hidden plugin's patches still drag onto the rack. Entries are the
 plugin's identity (name + format), not `PluginInfo.id`, which hashes the file's
 path and would bring a plugin back the day it moved.
 
+**Drawer thumbnails** (issue #26). A drawer plugin chip carries a small
+picture of the plugin's editor, and its tooltip a large one. The engine takes it
+itself the **first time the plugin's own editor is opened** (1.5 s after the
+window shows, `PlectrifyEngine::openEditorFor`), never during a scan: a scan has
+no crash guard around editors, a licence dialog per plugin, and nothing on
+screen to read back. JUCE's `createComponentSnapshot` cannot take it — a hosted
+editor draws into a native child window that JUCE's wrapper paints black over —
+so `Source/rackui/NativeWindowCapture*` reads the screen per OS: `PrintWindow`
+with `PW_RENDERFULLCONTENT` on Windows, `XGetImage` on Linux, and on macOS
+`CGWindowListCreateImage` resolved by `dlsym` (deprecated, gone from recent
+SDK headers, still in the OS, and needing no Screen Recording permission for
+the process's own window) with NSView caching as the fallback. Blank captures
+(`PluginThumbnailStore::looksBlank`) are discarded, and JUCE's generic
+parameter panel is never captured — it looks the same for every plugin. The
+module menu's *Drawer picture* page retakes it, lets the user choose an image
+file (the engine's dialog: the page names no path) or removes it. Pictures are
+keyed by name + format like `hiddenPlugins`, scaled to 480×320 JPEG, and sent
+one `pluginThumbnail` event per picture, spaced like a chunked file read.
+
 ### Persistence (all under the per-user data root)
 
 The per-user root is `%APPDATA%/Plectrify/` on Windows,
@@ -1169,6 +1188,10 @@ OS.
   (Settings → Plugin folders), a JSON array of absolute paths. Machine state
   like `known_plugins.xml`: left out of backups, and kept by a reset for the
   same reason as that cache, whose entries from those folders it accounts for.
+- `plugin-thumbnails/` — the module drawer's pictures of plugins: `<stem>.jpg`
+  plus a `<stem>.json` naming the plugin (name + format), no index, since
+  every Plectrify on the machine writes here. Left out of backups (a capture can
+  be taken again), removed by a reset. See *Drawer thumbnails*.
 - `tone3000/credentials.json` + `state.json` — the connected TONE3000 account,
   and the browser window's size, position, monitor, page and scroll offset.
   **The one path `resolveAppFile` refuses to hand the web page**: everything else

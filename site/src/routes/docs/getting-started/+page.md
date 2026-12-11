@@ -71,6 +71,11 @@ Everything the scan finds is offered in the drawer, drum machines included. To l
 open **Settings** and drag it from the drawer onto **Hidden plugins**. That list is also how to
 bring it back; a rescan does not, and a rig or patch that uses a hidden plugin keeps working.
 
+The first time you open a plugin's editor, Plectrify takes a picture of it for the drawer, so
+the plugin is easier to spot next time; hover it for a larger view. To retake the picture, or
+to choose an image file for a plugin whose editor cannot be captured, open a module's menu
+and pick **Drawer picture**.
+
 ## 4. Add your first module
 
 A **module** is one hosted plugin sitting in one slot of the rack. Add one from the picker and
