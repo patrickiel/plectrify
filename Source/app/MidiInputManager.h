@@ -21,7 +21,9 @@
     the MIDI note in CMakeLists.txt). Hot-plug is a ~2 s poll of
     getAvailableDevices() rather than MidiDeviceListConnection: the poll is
     cheap and works identically on every backend, including the legacy winmm
-    one this app is pinned to.
+    one this app is pinned to. The poll also reopens an input whose device
+    dropped out and came back under the same identifier, as a Bluetooth
+    controller does when it reconnects (MidiInput::isConnected, a JUCE patch).
 
     Threading: construction, destruction, openDeviceNames() and the two UI
     callbacks are message-thread only; onRawMessage is the exception and runs
@@ -53,7 +55,8 @@ public:
     juce::StringArray openDeviceNames() const;
 
     /** Diffs available devices against the open set; opens the new, drops the
-        vanished, reports when anything changed. The hot-plug timer calls this
+        vanished, reopens the disconnected, reports when the set of open
+        inputs changed. The hot-plug timer calls this
         every ~2 s; the UI's manual refresh calls it directly so the reply
         reflects this instant, not the last poll. Message thread only. */
     void refreshDevices();

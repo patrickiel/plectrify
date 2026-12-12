@@ -578,6 +578,9 @@ changing the tooling itself. Two rules hold wherever the catalogue is touched:
     `juce-vst3-scale-before-attach` and `juce-graph-host-owned-bypass` (a
     host-requested bypass is enforced by the graph, pinned by
     `testBypassIsHostOwned`).
+  - **MIDI input** — `juce-midi-input-connected` and its `-decl` half
+    (issue #71: `MidiInput::isConnected()`, so a Bluetooth controller that
+    reconnects at the same identifier is reopened).
   - **Linux audio** — `juce-linux-alsa-duplex-prefill`,
     `juce-jack-buffer-size` and `juce-no-zero-block-spin`.
   - **Linux MIDI** — `juce-linux-alsa-midi1-client` (issue #70: as a MIDI
