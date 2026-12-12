@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { createSubscriber } from 'svelte/reactivity';
   import { slide } from 'svelte/transition';
   import { PauseIcon, PlayIcon } from 'phosphor-svelte';
   import type { EngineBridge } from '../../lib/engine/EngineBridge';
@@ -100,17 +100,27 @@
     beatPhase: status.metronomeBeatPhase,
     receivedAtMs: performance.now(),
   });
-  let frameNow = $state(0);
-  onMount(() => {
+  // A frame clock that only ticks while something reads it, as in LooperTool:
+  // `display` reads it only while the metronome runs, so a stopped metronome
+  // asks the browser for no frames at all. A clock that is behind the latest
+  // snapshot holds it (extrapolateBeat clamps), for the one frame it takes to
+  // catch up.
+  let now = 0;
+  const subscribeToFrames = createSubscriber((update) => {
     let raf = requestAnimationFrame(function tick() {
-      frameNow = performance.now();
+      now = performance.now();
+      update();
       raf = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(raf);
   });
+  function frameNow(): number {
+    subscribeToFrames();
+    return now;
+  }
   const display = $derived(
     status.metronomeEnabled
-      ? extrapolateBeat(snapshot, frameNow)
+      ? extrapolateBeat(snapshot, frameNow())
       : { beat: snapshot.beat, phase: snapshot.beatPhase },
   );
 

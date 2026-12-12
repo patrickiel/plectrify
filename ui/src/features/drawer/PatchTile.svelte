@@ -287,7 +287,8 @@
         <!-- Same floating hover reveal as the edit cluster below: the badge
              answers "why can't I edit this?", a question only asked once the
              pointer is on the tile — holding width for it all the time is
-             what it costs, not what it earns. -->
+             what it costs, not what it earns. Like that cluster, it blurs
+             what is behind it only while it is shown (see there). -->
         {#if onShowPackage}
           <!-- The badge is also the way back to what installed this. It
                already says "a package put me here"; the only question it
@@ -295,7 +296,7 @@
                that answers. -->
           <button
             type="button"
-            class="absolute inset-y-0.5 right-1 flex cursor-pointer items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 backdrop-blur-[2px] transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:text-accent focus-visible:opacity-100"
+            class="absolute inset-y-0.5 right-1 flex cursor-pointer items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px] hover:text-accent focus-visible:opacity-100 focus-visible:backdrop-blur-[2px]"
             onclick={(e) => {
               // The tile is a drag source and, in the plugin list, a click
               // target of its own; neither should fire because the badge was
@@ -309,7 +310,7 @@
           >
         {:else}
           <span
-            class="absolute inset-y-0.5 right-1 flex items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 backdrop-blur-[2px] transition-opacity group-hover:opacity-100"
+            class="absolute inset-y-0.5 right-1 flex items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-hover:opacity-100 group-hover:backdrop-blur-[2px]"
             {@attach tooltip('Installed with a package')}>Pack</span
           >
         {/if}
@@ -322,9 +323,16 @@
              share of it: these are the tile's only click targets other than the
              drag, and a 13 px glyph in half a pixel of padding was a dot to aim
              at. Sized so the three still float clear of the title's last
-             letters at the drawer's smallest zoom. -->
+             letters at the drawer's smallest zoom.
+
+             The blur behind the backing is on only while the row is shown,
+             and fades out with it. A backdrop filter gives an element a
+             compositor layer of its own even at opacity 0, so one per tile
+             made every repaint anywhere in the window re-layer the whole
+             library: with 500 patches the app ran at 15 frames a second
+             while the tuner's needle moved. -->
         <span
-          class="absolute inset-y-0 right-1 flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 opacity-0 backdrop-blur-[2px] transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+          class="absolute inset-y-0 right-1 flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px]"
         >
           <button
             type="button"

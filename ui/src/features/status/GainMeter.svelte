@@ -41,8 +41,8 @@
   const dragThresholdPx = 3;
 
   const db = (value: number) => (value > 0.00001 ? Math.max(-60, 20 * Math.log10(value)) : -60);
-  const meterFill = (value: number) =>
-    `${Math.max(0, Math.min(100, ((db(value) + 60) / 60) * 100))}%`;
+  const meterLevel = (value: number) => Math.max(0, Math.min(1, (db(value) + 60) / 60));
+  const meterFill = (value: number) => `${meterLevel(value) * 100}%`;
   const gainPosition = (gain: number) => `${((gain + 24) / 48) * 100}%`;
   const peakDb = $derived(db(peak));
   const hot = $derived(peakDb >= -3);
@@ -205,16 +205,34 @@
   >
   <div
     class="relative h-[.4rem] rounded-full bg-ink/10"
-    style={`--fill:${meterFill(peak)}; --gain:${gainPosition(gainDb)}`}
+    style={`--fill:${meterFill(peak)}; --level:${meterLevel(peak)}; --gain:${gainPosition(gainDb)}`}
   >
-    <span
-      class={cn(
-        'absolute inset-y-0 left-0 w-(--fill) rounded-[inherit] bg-ink/58 [transition:width_70ms_linear,background-color_90ms_ease]',
-        hot && 'bg-hot shadow-[0_0_5px_color-mix(in_srgb,var(--color-hot)_35%,transparent)]',
-        clipping &&
-          'bg-danger shadow-[0_0_6px_color-mix(in_srgb,var(--color-danger)_55%,transparent)]',
-      )}
-    ></span><span
+    <!-- The fill is a full-length bar slid in from the left, inside a clip the
+         shape of the track, rather than a bar whose width changes: a transform
+         animates on the compositor, while a width transition re-ran layout and
+         paint on every frame for as long as there was signal. The look is the
+         same — the clip rounds the left end, the bar its own right end. -->
+    <span class="absolute inset-0 overflow-hidden rounded-[inherit]">
+      <span
+        class={cn(
+          'absolute inset-0 [transform:translateX(calc(var(--fill)-100%))] rounded-[inherit] bg-ink/58 will-change-transform [transition:transform_70ms_linear,background-color_90ms_ease]',
+          hot && 'bg-hot',
+          clipping && 'bg-danger',
+        )}
+      ></span>
+    </span>
+    <!-- The hot glow would be cut by that clip, so it is a layer of its own:
+         a shadow with nothing inside it, scaled to the level. Only while hot,
+         when the level is close enough to full that the scaling is invisible. -->
+    {#if hot}
+      <span
+        class={cn(
+          'pointer-events-none absolute inset-0 origin-left [transform:scaleX(var(--level))] rounded-[inherit] shadow-[0_0_5px_color-mix(in_srgb,var(--color-hot)_35%,transparent)] [transition:transform_70ms_linear]',
+          clipping && 'shadow-[0_0_6px_color-mix(in_srgb,var(--color-danger)_55%,transparent)]',
+        )}
+        aria-hidden="true"
+      ></span>
+    {/if}<span
       class={cn(
         'pointer-events-none absolute top-1/2 left-(--gain) z-[1] h-[.85rem] w-[.14rem] -translate-1/2 rounded-full bg-ink shadow-[0_0_5px_color-mix(in_srgb,var(--color-ink)_45%,transparent)]',
         clipping && 'bg-[#fff0f2]',

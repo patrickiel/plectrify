@@ -53,8 +53,14 @@
   const nativeHost = juceAvailable();
   const engine: EngineBridge = nativeHost ? new JuceEngine() : new MockEngine();
 
-  let rack = $state<RackModule[]>([]);
-  let patches = $state<Patch[]>([]);
+  // Engine-pushed state is `$state.raw`: every push replaces the value whole
+  // and nothing on the page mutates it, so a deep proxy would only add cost —
+  // a fresh proxy for every object on every push, which made every reader
+  // re-run whether its part changed or not. Raw state is compared by identity
+  // instead, and the engines keep the objects of whatever did not change (see
+  // `shareStructure`), so a knob's value moving redraws that knob alone.
+  let rack = $state.raw<RackModule[]>([]);
+  let patches = $state.raw<Patch[]>([]);
   // The TONE3000 session, and which module (if any) the browser was opened
   // for. `undefined` vs a module id is the whole difference between "replace
   // this module's tone" and "make me a patch in the drawer".
@@ -81,16 +87,16 @@
       *what*, and the module cannot exist until both are answered. */
   let tone3000InsertAt = $state<ModuleMoveTarget | undefined>(undefined);
   let rigs = $state<Rig[]>([]);
-  let plugins = $state<PluginInfo[]>([]);
-  let routing = $state<RoutingState>({ groups: [] });
+  let plugins = $state.raw<PluginInfo[]>([]);
+  let routing = $state.raw<RoutingState>({ groups: [] });
   let busy = $state<EngineBusyState>({ isBusy: true });
-  let status = $state<StatusState>({ ...DEFAULT_STATUS_STATE });
+  let status = $state.raw<StatusState>({ ...DEFAULT_STATUS_STATE });
   // Theme is seeded from the boot mirror rather than the plain defaults:
   // subscribeAppSettings emits synchronously with the defaults before the
   // engine's stored copy has been read, and a dark default here would flash
   // over the page index.html already painted light.
   let appSettings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS, theme: bootTheme() });
-  let sceneState = $state<SceneState>({ scenes: [], activeSceneId: null });
+  let sceneState = $state.raw<SceneState>({ scenes: [], activeSceneId: null });
   // Plugin-internal drift: a plugin changed its own state (native editor edit,
   // program switch) — invisible to the rack signature but part of a rig save.
   let toneDirty = $state(false);

@@ -703,7 +703,30 @@ const MOCK_PLUGINS: PluginInfo[] = [
   // name+format patch matching can be exercised in the browser. Same name as
   // the VST3 above on purpose: that collision is the case the matching exists for.
   { id: 'VST-Mock Drive', name: 'Mock Drive', manufacturer: 'Plectrify Labs', format: 'legacy' },
+  ...generatedMockPlugins(),
 ];
+
+/** `?plugins=N` adds N made-up plugins to the library (up to 2000), so the
+    drawer and everything else that lists plugins can be tried, and profiled,
+    at the size of a real collection rather than at five entries. Spread over
+    a few vendors, one with no vendor string, and every ninth one in the
+    legacy format, like a real scan. */
+function generatedMockPlugins(): PluginInfo[] {
+  if (typeof location === 'undefined') return [];
+  const requested = Number(new URLSearchParams(location.search).get('plugins'));
+  const count = Number.isFinite(requested) ? Math.max(0, Math.min(2000, Math.floor(requested))) : 0;
+  const vendors = ['Acme Audio', 'Bluefin', 'Copperline', 'Driftwood DSP', 'Emberlight', ''];
+  const kinds = ['Amp', 'Drive', 'Fuzz', 'Delay', 'Reverb', 'Chorus', 'Comp', 'EQ', 'Cab', 'Trem'];
+  return Array.from({ length: count }, (_, i): PluginInfo => {
+    const name = `${kinds[i % kinds.length]} ${String(i + 1).padStart(4, '0')}`;
+    return {
+      id: `Generated ${name}`,
+      name,
+      manufacturer: vendors[i % vendors.length],
+      format: i % 9 === 8 ? 'legacy' : undefined,
+    };
+  });
+}
 
 // One skipped file so the drawer's blacklist notice and its dialog can be
 // exercised in the browser; retrying it clears the list, as a real retry that
