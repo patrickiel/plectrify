@@ -115,6 +115,7 @@ import {
 } from './scenes';
 import { uid } from './ids';
 import { repairJsonDocument } from './mojibake';
+import { shareStructure } from './structuralShare';
 
 interface JuceBackend {
   emitEvent(id: string, payload: unknown): void;
@@ -2960,9 +2961,16 @@ export class JuceEngine implements EngineBridge {
 
   // --- Join: audio truth + metadata truth -> RackModule[] -----------------
 
-  /** Rebuilds `this.rack` from the current nodes + metadata + values. */
+  /** Rebuilds `this.rack` from the current nodes + metadata + values.
+
+      Every module, and every knob in it, that comes out equal to the last
+      rebuild keeps its previous object (and the array itself when nothing
+      changed at all). The page compares rack state by identity, so a 15 Hz
+      value tick or a knob drag then re-renders the one knob that moved rather
+      than every card in the rack. See `shareStructure`. */
   private rebuild(): void {
-    this.rack = this.nodes.map((n) => {
+    const previous = new Map(this.rack.map((m) => [m.id, m]));
+    const rack = this.nodes.map((n): RackModule => {
       const meta = this.meta.get(n.id) ?? { knobs: [] };
       const vals = this.values.get(n.id);
       const params: MappedParam[] = normalizePositions(meta.knobs).map((k) => {
@@ -2983,7 +2991,7 @@ export class JuceEngine implements EngineBridge {
           midi: k.midi,
         };
       });
-      return {
+      const module: RackModule = {
         id: n.id,
         name: n.name,
         pluginVersion: n.pluginVersion,
@@ -3002,7 +3010,10 @@ export class JuceEngine implements EngineBridge {
         laneId: n.laneId,
         midi: meta.midi,
       };
+      return shareStructure(previous.get(n.id), module);
     });
+    const unchanged = rack.length === this.rack.length && rack.every((m, i) => m === this.rack[i]);
+    if (!unchanged) this.rack = rack;
     this.emit();
   }
 

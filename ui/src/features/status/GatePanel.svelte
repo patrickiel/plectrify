@@ -116,9 +116,12 @@
   <label class={rowClass}>
     <span class={captionClass}>Threshold</span>
     <span class={sliderTrack} style={`--fill:${levelFill}; --mark:${thresholdPosition}`}>
+      <!-- Slid in rather than widened, so the live level animates on the
+           compositor instead of re-running layout every frame (see GainMeter);
+           the track's own overflow clip hides the part still outside. -->
       <span
         class={cn(
-          'absolute inset-y-0 left-0 w-(--fill) bg-[color:color-mix(in_srgb,var(--color-ink)_38%,transparent)] [transition:width_70ms_linear]',
+          'absolute inset-0 [transform:translateX(calc(var(--fill)-100%))] bg-[color:color-mix(in_srgb,var(--color-ink)_38%,transparent)] will-change-transform [transition:transform_70ms_linear]',
           closed && 'bg-[color:color-mix(in_srgb,var(--color-ink)_20%,transparent)]',
         )}
       ></span>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import type {
     NeedlePrecision,
     StrobePrecision,
@@ -33,7 +33,7 @@
   }: Props = $props();
 
   type DetectedReading = Extract<TunerReading, { detected: true }>;
-  let heldReading = $state<DetectedReading | undefined>();
+  let heldReading = $state.raw<DetectedReading | undefined>();
   let readingVisible = $state(false);
   let displayedCents = $state(0);
   let targetCents = 0;
@@ -87,35 +87,47 @@
         heldReading = undefined;
         targetCents = 0;
         resetTimer = undefined;
+        easeToTarget();
       }, 150);
     }, 300);
   }
 
-  onMount(() => {
-    let previousTime = performance.now();
-    const animate = (time: number) => {
-      const elapsed = Math.min(50, time - previousTime);
-      previousTime = time;
-      const difference = targetCents - displayedCents;
+  // The needle's easing loop runs only while there is somewhere to ease to: a
+  // new target wakes it and it stops once the needle has arrived. Left running,
+  // it asked the browser for a frame sixty times a second for as long as the
+  // status bar was on screen, tuner on or off.
+  let previousTime = 0;
+  function animate(time: number) {
+    const elapsed = Math.max(0, Math.min(50, time - previousTime));
+    previousTime = time;
+    const difference = targetCents - displayedCents;
 
-      // StrobeDisplay owns its compositor loop. The needle either follows the
-      // reading directly for reduced motion or eases just enough to reject DSP
-      // scatter without lagging behind a player's adjustment.
-      if (!strobeMode) {
-        if (reduceMotion) {
-          if (displayedCents !== targetCents) displayedCents = targetCents;
-        } else if (Math.abs(difference) > 0.25) {
-          const alpha = 1 - Math.exp(-elapsed / 85);
-          displayedCents += difference * alpha;
-        } else if (displayedCents !== targetCents) {
-          displayedCents = targetCents;
-        }
-      }
+    // StrobeDisplay owns its compositor loop, and wakes itself. The needle
+    // either follows the reading directly for reduced motion or eases just
+    // enough to reject DSP scatter without lagging behind a player's adjustment.
+    if (strobeMode) {
+      animationFrame = undefined;
+      return;
+    }
+    if (reduceMotion) {
+      if (displayedCents !== targetCents) displayedCents = targetCents;
+    } else if (Math.abs(difference) > 0.25) {
+      const alpha = 1 - Math.exp(-elapsed / 85);
+      displayedCents += difference * alpha;
+    } else if (displayedCents !== targetCents) {
+      displayedCents = targetCents;
+    }
 
-      animationFrame = requestAnimationFrame(animate);
-    };
+    animationFrame = displayedCents === targetCents ? undefined : requestAnimationFrame(animate);
+  }
+
+  // Reads nothing reactive, so calling it from the reading effect below adds
+  // no dependency: a needle already on target costs one empty frame.
+  function easeToTarget() {
+    if (animationFrame !== undefined) return;
+    previousTime = performance.now();
     animationFrame = requestAnimationFrame(animate);
-  });
+  }
 
   onDestroy(() => {
     clearTimers();
@@ -123,7 +135,7 @@
   });
 
   // Effect: readings are a stream with no event of its own; holding and fading
-  // them out is timer work.
+  // them out, and waking the needle's easing loop, is timer work.
   $effect(() => {
     const current = reading;
     if (!active) {
@@ -133,6 +145,7 @@
       heldReading = current;
       targetCents = Math.max(-50, Math.min(50, current.cents));
       readingVisible = true;
+      easeToTarget();
     } else if (heldReading !== undefined && fadeTimer === undefined && resetTimer === undefined) {
       hideReading(false);
     }
