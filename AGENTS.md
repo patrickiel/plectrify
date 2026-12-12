@@ -1125,7 +1125,12 @@ for two seconds, read back and destroyed before the next. That is the editor
 crash risk a scan avoids, so it is the user's explicit act, standalone only
 (`HostCapabilities::thumbnailBatch`), and guarded: a marker names the plugin on
 screen, and one left by a launch that died puts that plugin on a list later
-runs skip, until a capture by hand succeeds.
+runs skip, until a capture by hand succeeds. The drawer never shows the stored
+picture itself (`features/drawer/drawerPicture.ts`): a browser decodes an image
+at its own size however small it is drawn, which with 300 plugins came to about
+200 MB. Each tile shows a copy scaled to the device pixels it covers, and lets
+go of it more than a screen away from view; the tile's width comes from the
+picture's header (`pictureSize`), so neither moves the layout.
 
 ### Persistence (all under the per-user data root)
 

@@ -2204,6 +2204,7 @@
               openSection={appSettings.drawerOpenSection}
               onSetOpenSection={(key) => onSetAppSettings({ drawerOpenSection: key })}
               pluginSize={appSettings.drawerPluginSize}
+              uiScale={appSettings.uiScale}
               onSetPluginSize={(size) => onSetAppSettings({ drawerPluginSize: size })}
               maxHeight={drawerMaxHeight}
               lowered={insertDrawerSunk}

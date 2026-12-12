@@ -3454,6 +3454,8 @@ function mockEditorFace(name: string): string {
   canvas.height = 400;
   const g = canvas.getContext('2d');
   if (!g) return '';
+  // Drawn on a 480×320 grid, filling the 600×400 a capture is scaled to.
+  g.scale(1.25, 1.25);
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   const hue = hash % 360;

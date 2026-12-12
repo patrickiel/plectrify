@@ -26,8 +26,12 @@
   import {
     EMPTY_THUMBNAILS,
     thumbnailFor,
+    thumbnailSizeFor,
+    type PictureSize,
     type PluginThumbnailState,
   } from '../../lib/engine/pluginThumbnails';
+  import { drawerPicture, drawnPictureHeight, type PictureBox } from './drawerPicture';
+  import { devicePixelRatio } from '../../lib/devicePixels.svelte';
   import {
     HIDE_PLUGIN_DRAG_TYPE,
     hidePluginDragData,
@@ -107,6 +111,9 @@
         setting): text chips, or tiles led by the plugin's picture. */
     pluginSize?: DrawerPluginSize;
     onSetPluginSize?: (size: DrawerPluginSize) => void;
+    /** The chrome's zoom (`AppSettings.uiScale`), which the drawer is drawn
+        at: part of how many pixels a plugin picture covers. */
+    uiScale?: number;
     /** How tall the drawer may grow right now, in the same pre-scale CSS
         pixels — the workspace's measured height, so "fully expanded" means
         exactly that and no further. */
@@ -174,7 +181,8 @@
     onSetCollapsed,
     openSection,
     onSetOpenSection,
-    pluginSize = 'small',
+    pluginSize = 'medium',
+    uiScale = 1,
     onSetPluginSize,
     maxHeight,
     lowered,
@@ -466,12 +474,44 @@
 
   /** Each tile size: its picture height, the width a picture may take at
       that height (¾ to 2½ times it — past that the picture is trimmed), the
-      width of a tile with no picture (3:2) and its placeholder icon. */
+      width of a tile with no picture (3:2), its placeholder icon, and the
+      same height and minimum width in CSS pixels (`box`) for scaling the
+      picture to what is drawn. */
   const TILE_SIZES = {
-    medium: { height: 'h-[4.5rem]', width: 'min-w-14 max-w-44', empty: 'w-27', icon: 20 },
-    large: { height: 'h-32', width: 'min-w-24 max-w-80', empty: 'w-48', icon: 28 },
-    xlarge: { height: 'h-48', width: 'min-w-36 max-w-[30rem]', empty: 'w-72', icon: 36 },
+    medium: {
+      height: 'h-[4.5rem]',
+      width: 'min-w-14 max-w-44',
+      empty: 'w-27',
+      icon: 20,
+      box: { height: 72, minWidth: 56 },
+    },
+    large: {
+      height: 'h-32',
+      width: 'min-w-24 max-w-80',
+      empty: 'w-48',
+      icon: 28,
+      box: { height: 128, minWidth: 96 },
+    },
+    xlarge: {
+      height: 'h-48',
+      width: 'min-w-36 max-w-[30rem]',
+      empty: 'w-72',
+      icon: 36,
+      box: { height: 192, minWidth: 144 },
+    },
   } as const;
+
+  /** The small chip's picture: h-5 by 30px. */
+  const CHIP_PICTURE: PictureBox = { height: 20, minWidth: 30 };
+
+  /** Device pixels per CSS pixel inside the drawer. */
+  const pictureScale = $derived(devicePixelRatio() * (uiScale || 1));
+
+  /** The height of the drawer's copy of a picture in `box`. A picture whose
+      header could not be read is taken for the engine's own 600×400. */
+  function copyHeight(size: PictureSize | undefined, box: PictureBox): number {
+    return drawnPictureHeight(size ?? { width: 600, height: 400 }, box, pictureScale);
+  }
 
   function startPluginDrag(e: DragEvent, plugin: PluginInfo) {
     if (!e.dataTransfer) return;
@@ -644,7 +684,11 @@
       </h4>
     {/snippet}
 
-    {#snippet pluginChip(plugin: PluginInfo, picture: string | undefined)}
+    {#snippet pluginChip(
+      plugin: PluginInfo,
+      picture: string | undefined,
+      size: PictureSize | undefined,
+    )}
       <span
         class={[
           'plugin-chip group flex cursor-grab items-center gap-1 rounded-lg border border-ink/20 bg-panel py-1 pr-2 pl-1 text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
@@ -672,10 +716,11 @@
                draggable and not a hit target: the chip is what is
                dragged (see PatchTile on <img> drags). -->
           <img
-            src={picture}
             alt=""
             draggable="false"
+            decoding="async"
             class="pointer-events-none -my-0.5 h-5 w-[30px] flex-none rounded-[3px] object-cover ring-1 ring-ink/15"
+            {@attach drawerPicture(picture, copyHeight(size, CHIP_PICTURE), listEl)}
           />
         {/if}
         {plugin.name}
@@ -690,7 +735,11 @@
       </span>
     {/snippet}
 
-    {#snippet pluginTile(plugin: PluginInfo, picture: string | undefined)}
+    {#snippet pluginTile(
+      plugin: PluginInfo,
+      picture: string | undefined,
+      size: PictureSize | undefined,
+    )}
       {@const tile = TILE_SIZES[pluginSize === 'small' ? 'medium' : pluginSize]}
       <!-- The plugin led by its picture. Every tile in a size is one height and
            as wide as its picture is at that height, so a wide equaliser and a
@@ -721,11 +770,15 @@
           ]}
         >
           {#if picture}
+            <!-- Its width is reserved from the header size, so the tile keeps
+                 its place while the picture is loading or let go of. -->
             <img
-              src={picture}
               alt=""
               draggable="false"
+              decoding="async"
+              style:aspect-ratio={size ? `${size.width} / ${size.height}` : '3 / 2'}
               class={['pointer-events-none h-full w-auto object-cover', tile.width]}
+              {@attach drawerPicture(picture, copyHeight(size, tile.box), listEl)}
             />
           {:else}
             <span class={['flex h-full items-center justify-center', tile.empty]}>
@@ -836,10 +889,11 @@
               <div class="flex flex-wrap items-start gap-2" role="list">
                 {#each makerPlugins as plugin (plugin.id)}
                   {@const picture = thumbnailFor(thumbnails, plugin)}
+                  {@const size = thumbnailSizeFor(thumbnails, plugin)}
                   {#if pluginSize === 'small'}
-                    {@render pluginChip(plugin, picture)}
+                    {@render pluginChip(plugin, picture, size)}
                   {:else}
-                    {@render pluginTile(plugin, picture)}
+                    {@render pluginTile(plugin, picture, size)}
                   {/if}
                 {/each}
               </div>

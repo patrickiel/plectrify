@@ -7,7 +7,9 @@ import {
   applyThumbnailStatus,
   describeThumbnailFailure,
   EMPTY_THUMBNAILS,
+  pictureSize,
   thumbnailFor,
+  thumbnailSizeFor,
   thumbnailStatusFor,
 } from './pluginThumbnails';
 
@@ -176,5 +178,50 @@ describe('describeBatchOutcome', () => {
     expect(describeBatchOutcome({ ...base, captured: 3, failed: 2, stopped: true })).toBe(
       'Stopped. 3 pictures taken, 2 could not be captured.',
     );
+  });
+});
+
+describe('pictureSize', () => {
+  const dataUrl = (bytes: number[], type = 'image/jpeg') =>
+    `data:${type};base64,${btoa(String.fromCharCode(...bytes))}`;
+  // SOI, an APP0 segment, then a baseline frame header: 400 high, 600 wide.
+  const jfif = [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, ...new Array<number>(14).fill(0)];
+  const frame = [0xff, 0xc0, 0x00, 0x11, 0x08, 0x01, 0x90, 0x02, 0x58, 0x03];
+
+  it('reads a JPEG frame header', () => {
+    expect(pictureSize(dataUrl([...jfif, ...frame]))).toEqual({ width: 600, height: 400 });
+  });
+
+  it('reads past a metadata block larger than the first slice decoded', () => {
+    const big = 20000;
+    const app1 = [0xff, 0xe1, big >> 8, big & 0xff, ...new Array<number>(big - 2).fill(7)];
+    expect(pictureSize(dataUrl([0xff, 0xd8, ...app1, ...frame]))).toEqual({
+      width: 600,
+      height: 400,
+    });
+  });
+
+  it('reads a PNG header', () => {
+    const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13];
+    const ihdr = [0x49, 0x48, 0x44, 0x52, 0, 0, 0x01, 0x2c, 0, 0, 0, 0xc8];
+    expect(pictureSize(dataUrl([...png, ...ihdr], 'image/png'))).toEqual({
+      width: 300,
+      height: 200,
+    });
+  });
+
+  it('gives null for anything else', () => {
+    expect(pictureSize('data:image/jpeg;base64,AAAA')).toBeNull();
+    expect(pictureSize(dataUrl([0xff, 0xd8, 0xff, 0xda, 0, 2]))).toBeNull();
+    expect(pictureSize(dataUrl([0xff, 0xd8, 0xff, 0xe0]))).toBeNull();
+    expect(pictureSize('data:image/jpeg,not-base64')).toBeNull();
+  });
+
+  it('is kept beside the picture and goes with it', () => {
+    const image = dataUrl([...jfif, ...frame]);
+    const added = applyThumbnailEvent(EMPTY_THUMBNAILS, { name: 'Amp', image });
+    expect(thumbnailSizeFor(added, { name: 'Amp' })).toEqual({ width: 600, height: 400 });
+    const removed = applyThumbnailEvent(added, { name: 'Amp', image: '' });
+    expect(thumbnailSizeFor(removed, { name: 'Amp' })).toBeUndefined();
   });
 });
