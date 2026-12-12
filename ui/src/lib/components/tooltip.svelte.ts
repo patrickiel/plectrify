@@ -29,10 +29,15 @@ export interface TooltipOptions {
       module title hovers, but its tooltip hangs off the card's own border
       rather than floating inside the header. */
   positionFrom?: string;
+  /** A picture shown above the text — the drawer's preview of a plugin's
+      editor on its chip. A `data:` or same-origin URL; it is laid out in a
+      fixed box so the panel can be placed before it has decoded. */
+  image?: string;
 }
 
 export interface ActiveTooltip {
   text: string;
+  image?: string;
   /** The hovered element; also the identity behind "is this tooltip mine?". */
   anchor: HTMLElement;
   /** What the panel is placed against — the anchor unless `positionFrom`
@@ -84,6 +89,7 @@ export function tooltip(
     // anchor itself stays put.
     const describe = (): ActiveTooltip => ({
       text: label,
+      image: options.image,
       anchor: node,
       positionAnchor:
         (options.positionFrom ? node.closest<HTMLElement>(options.positionFrom) : null) ?? node,

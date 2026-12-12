@@ -96,6 +96,15 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({}).drawerOpenSection).toBe('');
   });
 
+  it('keeps a known drawer plugin size and reads anything else as small', () => {
+    expect(normalizeAppSettings({ drawerPluginSize: 'large' }).drawerPluginSize).toBe('large');
+    expect(normalizeAppSettings({ drawerPluginSize: 'medium' }).drawerPluginSize).toBe('medium');
+    expect(normalizeAppSettings({ drawerPluginSize: 'small' }).drawerPluginSize).toBe('small');
+    expect(normalizeAppSettings({ drawerPluginSize: 'xlarge' }).drawerPluginSize).toBe('xlarge');
+    expect(normalizeAppSettings({ drawerPluginSize: 'huge' }).drawerPluginSize).toBe('medium');
+    expect(normalizeAppSettings({}).drawerPluginSize).toBe('medium');
+  });
+
   it('keeps well-formed drawer patch orders and drops malformed entries', () => {
     expect(
       normalizeAppSettings({ drawerPatchOrder: { 'patches:Pedal': ['b', 'a'] } }).drawerPatchOrder,

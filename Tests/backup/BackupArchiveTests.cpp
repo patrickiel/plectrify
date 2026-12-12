@@ -395,6 +395,7 @@ void testResetRemovesTargetsAndSparesTheRest()
     write (root.getChildFile ("patches/p.patch"), "{}");
     write (root.getChildFile ("presets/p.preset"), "{}");
     write (root.getChildFile ("looper-sessions/take.wav"), "RIFF");
+    write (root.getChildFile ("plugin-thumbnails/vst3-0123456789abcdef.jpg"), "jpg");
     write (root.getChildFile ("tone3000/credentials.json"), "{\"token\":\"t\"}");
     write (root.getChildFile ("WebView2-Tone3000/EBWebView/Cookies"), "c");
     write (root.getChildFile ("WebKit-Tone3000/cookies.sqlite"), "c");

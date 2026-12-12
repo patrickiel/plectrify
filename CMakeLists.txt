@@ -348,7 +348,10 @@ set(PLECTRIFY_ENGINE_SOURCES
     Source/plugins/PluginScanWorker.cpp
     Source/plugins/Catalogue.cpp
     Source/plugins/CatalogueInstaller.cpp
+    Source/rackui/NativeWindowCaptureLinux.cpp
+    Source/rackui/NativeWindowCaptureWindows.cpp
     Source/rackui/PluginEditorWindow.cpp
+    Source/rackui/PluginThumbnailStore.cpp
     Source/tone3000/NamStateCodec.cpp
     Source/tone3000/Tone3000Auth.cpp
     Source/tone3000/Tone3000BrowserWindow.cpp
@@ -357,6 +360,13 @@ set(PLECTRIFY_ENGINE_SOURCES
     Source/tone3000/Tone3000SelectUrl.cpp
     Source/tone3000/Tone3000Service.cpp
     Source/tone3000/Tone3000WindowState.cpp)
+
+# The drawer thumbnails' screen read-back on macOS is Objective-C++; the other
+# two are guarded .cpp files that compile to nothing elsewhere. Clang takes the
+# language from the extension, so this needs no OBJCXX language of its own.
+if(APPLE)
+    list(APPEND PLECTRIFY_ENGINE_SOURCES Source/rackui/NativeWindowCaptureMac.mm)
+endif()
 
 # Deliberately not in PLECTRIFY_ENGINE_SOURCES: backing up and resetting the
 # per-user data root (HostCapabilities::backup) and installing an update from
@@ -1246,6 +1256,26 @@ if (BUILD_TESTING)
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
     add_test(NAME Plectrify.PluginScanWorker COMMAND PlectrifyPluginScanWorkerTests)
+
+    # The drawer's plugin thumbnails (Source/rackui/PluginThumbnailStore.h):
+    # file naming, the blank-capture rule, scaling and a store/list/remove round
+    # trip in a temporary folder. The screen read-back itself needs a window
+    # on screen and is exercised by opening an editor in the app.
+    juce_add_console_app(PlectrifyPluginThumbnailTests PRODUCT_NAME "Plectrify Plugin Thumbnail Tests")
+    juce_generate_juce_header(PlectrifyPluginThumbnailTests)
+    target_sources(PlectrifyPluginThumbnailTests PRIVATE
+        Source/rackui/PluginThumbnailStore.cpp
+        Tests/rackui/PluginThumbnailTests.cpp)
+    target_include_directories(PlectrifyPluginThumbnailTests PRIVATE Source/rackui)
+    target_compile_definitions(PlectrifyPluginThumbnailTests PRIVATE
+        JUCE_USE_CURL=0
+        JUCE_WEB_BROWSER=0)
+    target_link_libraries(PlectrifyPluginThumbnailTests PRIVATE
+        juce::juce_graphics
+        PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    add_test(NAME Plectrify.PluginThumbnails COMMAND PlectrifyPluginThumbnailTests)
 
     # The rules behind installing an update from inside the app: what a release
     # manifest must say before its installer is downloaded, which version

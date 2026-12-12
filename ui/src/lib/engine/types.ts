@@ -458,6 +458,9 @@ export type Tone3000Architecture = (typeof TONE3000_ARCHITECTURES)[number];
 
 /** User preferences for the application itself. These survive restarts but are
     deliberately excluded from saved rigs and the working session. */
+/** The drawer's four plugin sizes, smallest first. */
+export type DrawerPluginSize = 'small' | 'medium' | 'large' | 'xlarge';
+
 export interface AppSettings {
   /** Visual scale applied to the rack workspace (0.5 to 1.5). */
   rackZoom: number;
@@ -482,6 +485,11 @@ export interface AppSettings {
       render time, so a rescan or a renamed category never needs a
       migration. */
   drawerOpenSection: string;
+  /** How large the drawer draws its plugins: `small` is the text chip (with
+      the plugin's picture beside the name when it has one), `medium`,
+      `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.
+      See pluginThumbnails.ts. */
+  drawerPluginSize: DrawerPluginSize;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in
       display order (a Shift-drag inside the drawer writes it). Patches a
       section holds that are not listed follow the ordered ones in the default
@@ -1078,6 +1086,10 @@ export interface HostCapabilities {
       installer path and Linux updates through APT — so elsewhere the update
       notice keeps its browser "Download" button. */
   selfUpdate: boolean;
+  /** Capturing every plugin's drawer picture in one run (Settings → Plugin
+      pictures). Declined by the plugin: it opens editors the user never
+      opened inside the process, and in a DAW that process holds the session. */
+  thumbnailBatch: boolean;
 }
 
 /** What absence of the capabilities field means: the standalone, which has it
@@ -1096,6 +1108,8 @@ export const STANDALONE_CAPABILITIES: HostCapabilities = {
   feedbackGuard: true,
   backup: true,
   selfUpdate: false,
+  // False like selfUpdate: an engine older than the field has no handler.
+  thumbnailBatch: false,
 };
 
 /** Facts about the running host only the engine knows — the About dialog and the

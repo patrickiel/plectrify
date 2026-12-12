@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EMPTY_THUMBNAILS, type PluginThumbnailState } from './lib/engine/pluginThumbnails';
   import PartnershipSplash from './features/tone3000/PartnershipSplash.svelte';
   import Tone3000InstallStatus from './features/tone3000/Tone3000InstallStatus.svelte';
   import { isNamPlugin, type Tone3000State } from './lib/engine/tone3000';
@@ -110,6 +111,9 @@
   let pluginScan = $state<PluginScanState>({ status: 'idle', pluginCount: 0 });
   let blacklistedPlugins = $state<BlacklistedPlugin[]>([]);
   let pluginFolders = $state<string[]>([]);
+  // The drawer's pictures of plugins, shown on its chips and offered from a
+  // module's menu (see pluginThumbnails.ts).
+  let pluginThumbnails = $state.raw<PluginThumbnailState>(EMPTY_THUMBNAILS);
   // The catalogue is owned here for the rack's module drawer, which files
   // patches under their package's category. The Packages panel keeps its own
   // subscription — subscribeCatalogue replays the last known state, so two
@@ -268,6 +272,7 @@
       engine.subscribeAppSettings((settings) => (appSettings = settings)),
       engine.subscribeBlacklistedPlugins((entries) => (blacklistedPlugins = entries)),
       engine.subscribePluginFolders((folders) => (pluginFolders = folders)),
+      engine.subscribePluginThumbnails((state) => (pluginThumbnails = state)),
       engine.subscribeAppInfo((info) => (appInfo = info)),
       engine.subscribePluginScan((state) => (pluginScan = state)),
       engine.subscribeCatalogue((state) => (catalogue = state)),
@@ -460,6 +465,7 @@
       {toneDirty}
       {pluginScan}
       {blacklistedPlugins}
+      {pluginThumbnails}
       legacyExtension={appInfo.buildInfo?.legacyPlugins === true
         ? legacyPluginExtension(appInfo.platform)
         : undefined}
