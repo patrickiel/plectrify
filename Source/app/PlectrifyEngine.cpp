@@ -30,6 +30,15 @@ namespace
         return desc.pluginFormatName == "VST3" ? "vst3" : "legacy";
     }
 
+    // A stored module's "Receive MIDI" switch. Absent — every rig, session
+    // and host document written before the switch existed — means on, the
+    // default a freshly inserted module gets.
+    bool entryReceivesMidi (const juce::var& entry)
+    {
+        const auto value = entry["receiveMidi"];
+        return value.isVoid() || (bool) value;
+    }
+
     // Every parameter the plugin exposes — the palette the user maps knobs from.
     // isBoolean is a property of the parameter (not the knob), so it lives here.
     juce::var availableParamsToVar (juce::AudioPluginInstance& inst)
@@ -313,6 +322,7 @@ juce::WebBrowserComponent::Options PlectrifyEngine::registerEventListeners (juce
         .withEventListener ("moveModule",       onRackEdit (&PlectrifyEngine::handleMoveModule))
         .withEventListener ("swapModules",      onRackEdit (&PlectrifyEngine::handleSwapModules))
         .withEventListener ("setBypass",        onRackEdit (&PlectrifyEngine::handleSetBypass))
+        .withEventListener ("setReceiveMidi",   onRackEdit (&PlectrifyEngine::handleSetReceiveMidi))
         .withEventListener ("setParam",         onRackEdit (&PlectrifyEngine::handleSetParam))
         // Batched variants used by scene switches (one bridge hop per switch).
         .withEventListener ("setParams",        onRackEdit (&PlectrifyEngine::handleSetParams))
@@ -450,6 +460,12 @@ juce::var PlectrifyEngine::buildRackState() const
             mod->setProperty ("laneId", slot.laneId);
         if (slot.missing)
             mod->setProperty ("missing", true);
+        // Only a plugin that takes MIDI gets the card's "Receive MIDI" row;
+        // the switch itself is reported for every slot, so a missing plugin's
+        // choice survives the round trip to its reinstall.
+        if (rack.acceptsMidi (slot.nodeID))
+            mod->setProperty ("acceptsMidi", true);
+        mod->setProperty ("receiveMidi", slot.receiveMidi);
 
         if (auto* inst = rack.getPluginInstance (slot.nodeID))
         {
@@ -1597,6 +1613,12 @@ void PlectrifyEngine::handleSetBypass (const juce::var& payload)
     }
 }
 
+void PlectrifyEngine::handleSetReceiveMidi (const juce::var& payload)
+{
+    if (rack.setReceiveMidi (payload["id"].toString(), (bool) payload["receive"]))
+        emitRackChanged();
+}
+
 void PlectrifyEngine::handleSetParam (const juce::var& payload)
 {
     auto node = findNode (payload["moduleId"].toString());
@@ -2067,6 +2089,7 @@ juce::Array<juce::var> PlectrifyEngine::captureRackEntries() const
         }
 
         e->setProperty ("bypassed", slot.bypassed);
+        e->setProperty ("receiveMidi", slot.receiveMidi);
 
         entries.add (juce::var (e));
     }
@@ -2699,6 +2722,7 @@ void PlectrifyEngine::applyRigEntries (std::shared_ptr<juce::Array<juce::var>> e
                                                    entry["state"].toString(),
                                                    (int) rack.getSlots().size());
         rack.setBypassed (nodeID, (bool) entry["bypassed"]);
+        rack.setReceiveMidi (entry["clientId"].toString(), entryReceivesMidi (entry));
         juce::WeakReference<PlectrifyEngine> safe (this);
         juce::Timer::callAfterDelay (25, [safe, entries, routing, index, requestId, failures, loadGeneration, onFinished]
         {
@@ -2747,6 +2771,7 @@ void PlectrifyEngine::applyRigEntries (std::shared_ptr<juce::Array<juce::var>> e
                                                                  entry["state"].toString(),
                                                                  (int) safe->rack.getSlots().size());
                 safe->rack.setBypassed (nodeID, (bool) entry["bypassed"]);
+                safe->rack.setReceiveMidi (entry["clientId"].toString(), entryReceivesMidi (entry));
             }
             else
             {
@@ -2764,6 +2789,7 @@ void PlectrifyEngine::applyRigEntries (std::shared_ptr<juce::Array<juce::var>> e
                 if (auto* added = safe->rack.getPluginInstance (nodeID))
                     added->addListener (safe.get());
                 safe->rack.setBypassed (nodeID, (bool) entry["bypassed"]);
+                safe->rack.setReceiveMidi (entry["clientId"].toString(), entryReceivesMidi (entry));
             }
 
             // Continue in order regardless of this slot's success. Yield a

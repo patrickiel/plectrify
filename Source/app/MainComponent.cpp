@@ -168,6 +168,12 @@ MainComponent::MainComponent()
         // clicking merely because it was running when the app last closed.
     }
     player.setProcessor (&rack.getGraph());
+    // The collector that carries controller MIDI into the rack (see the MIDI
+    // inputs below) is only reset by the player when a device starts. Reset it
+    // once here too, so a pedal pressed while no device could open is queued
+    // and aged out rather than tripping its "reset() first" assertion; the
+    // device start re-stamps it with the real rate.
+    player.getMidiMessageCollector().reset (44100.0);
     deviceManager.addAudioCallback (&player);
     // After the player, so the probe is one of the callbacks whose output is
     // summed rather than the one that writes the device buffer. Either order
@@ -194,7 +200,16 @@ MainComponent::MainComponent()
             engine->noteStandbyActivity();
             engine->emit ("midiEvents", events);
         },
-        [this] (const juce::StringArray&) { engine->emitMidiDevices(); });
+        [this] (const juce::StringArray&) { engine->emitMidiDevices(); },
+        // And raw, into the rack: the player's collector turns each message's
+        // timestamp into a sample offset within the next block, and the graph's
+        // MIDI input node hands the block to every module receiving MIDI (see
+        // RackProcessor::setReceiveMidi). Runs on the MIDI thread; the
+        // collector is the player's own, locked against its audio callback.
+        [this] (const juce::MidiMessage& message)
+        {
+            player.getMidiMessageCollector().addMessageToQueue (message);
+        });
 
     // Navigation is deferred to parentHierarchyChanged(): WebView2 needs a real
     // window peer, which this component doesn't have until it's added to the

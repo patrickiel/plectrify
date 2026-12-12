@@ -8,10 +8,13 @@
 
 /**
     Opens every MIDI input on the machine — hot-plug included — and forwards
-    the stream to the web UI, reduced to the three trigger-capable kinds:
-    controller changes, program changes and note-ons. The UI owns what the
-    messages mean (rig/scene switching, tuner toggle, MIDI learn); this class
-    is transport only.
+    the stream two ways. The web UI gets it reduced to the three
+    trigger-capable kinds: controller changes, program changes and note-ons.
+    The UI owns what those mean (rig/scene switching, tuner toggle, MIDI
+    learn); this class is transport only. The rack gets every message raw,
+    through onRawMessage, so a hosted plugin whose MIDI handling is the
+    feature (a wah following an expression pedal, issue #67) hears the
+    controller exactly as a DAW would have routed it.
 
     Devices are opened directly via juce::MidiInput, never through
     AudioDeviceManager, whose MIDI restore path is deliberately bypassed (see
@@ -20,8 +23,10 @@
     cheap and works identically on every backend, including the legacy winmm
     one this app is pinned to.
 
-    Threading: construction, destruction, openDeviceNames() and both callbacks
-    are message-thread only. handleIncomingMidiMessage arrives on a system MIDI
+    Threading: construction, destruction, openDeviceNames() and the two UI
+    callbacks are message-thread only; onRawMessage is the exception and runs
+    on the system MIDI thread, before anything else here sees the message.
+    handleIncomingMidiMessage arrives on a system MIDI
     thread; it appends to a locked pending list — coalescing CC values per
     (channel, number) so an expression-pedal sweep cannot flood the bridge,
     while values that cross the press threshold are kept as separate events
@@ -36,9 +41,13 @@ public:
     /** Both callbacks fire on the message thread. onEvents receives an array
         of { type: "cc"|"pc"|"note", channel: 1-16, number: 0-127,
         value: 0-127 } objects; onDevicesChanged the open inputs' names,
-        only when the set actually changed. */
+        only when the set actually changed. onRawMessage is called on the
+        system MIDI thread with every message, unfiltered and timestamped as
+        juce::MidiInput stamps them — what a juce::MidiMessageCollector
+        expects. It must be real-time friendly and may be empty. */
     MidiInputManager (std::function<void (const juce::var&)> onEvents,
-                      std::function<void (const juce::StringArray&)> onDevicesChanged);
+                      std::function<void (const juce::StringArray&)> onDevicesChanged,
+                      std::function<void (const juce::MidiMessage&)> onRawMessage = {});
     ~MidiInputManager() override;
 
     juce::StringArray openDeviceNames() const;
@@ -63,6 +72,7 @@ private:
 
     std::function<void (const juce::var&)>         onEvents;
     std::function<void (const juce::StringArray&)> onDevicesChanged;
+    std::function<void (const juce::MidiMessage&)> onRawMessage;
 
     std::vector<std::unique_ptr<juce::MidiInput>> inputs;
 

@@ -818,6 +818,19 @@ page hides the surface behind `HostCapabilities`).
   the router itself never learns a channel index. The pin is clamped at render
   time, so a saved choice survives a move to a smaller interface, and it is
   persisted in `audio_settings.xml` beside the device it indexes into.
+- **MIDI reaches hosted plugins** (issue #67) through the graph's MIDI input
+  node, which `rebuildConnections` wires *directly* to every slot whose plugin
+  `acceptsMidi()` — serial or in a lane, never along the chain, and with no
+  MIDI output node, so nothing a plugin emits goes anywhere. The standalone
+  fills it from `MidiInputManager`'s raw callback into the
+  `AudioProcessorPlayer`'s own `MidiMessageCollector` (timestamps become
+  sample offsets); the plugin build passes the track's `midiMessages` on to the
+  graph. The page's trigger stream (`midiEvents`, MIDI learn) is a second,
+  unchanged consumer of the same input. Each slot carries a **Receive MIDI**
+  switch (`RackProcessor::setReceiveMidi`, `receiveMidi` on rig entries, absent
+  = on) for a CC that is also learned onto a knob or scene and would act
+  twice; flipping it adds or removes one edge, so it is gapless and needs no
+  suspension.
 - `NoiseGate` (`Source/audio/NoiseGate.h`, owned by the router) — the built-in
   noise gate, last thing in the router: after input gain and after both meters,
   before the first module. It is a **downward expander on the clean guitar

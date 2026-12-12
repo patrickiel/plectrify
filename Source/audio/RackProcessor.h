@@ -59,6 +59,7 @@ public:
         bool missing = false;              // placeholder for a plugin that failed to load
         juce::String missingDescription;   // preserved PluginDescription XML (missing only)
         juce::String missingState;         // preserved base64 state blob (missing only)
+        bool receiveMidi = true;           // the module's "Receive MIDI" switch; see setReceiveMidi
     };
 
     struct LaneState
@@ -140,6 +141,24 @@ public:
     void swapSlots (const juce::String& clientIdA, const juce::String& clientIdB);
 
     void setBypassed(juce::AudioProcessorGraph::NodeID nodeID, bool shouldBypass);
+
+    /** Whether a slot's plugin hears the rig's MIDI — the controllers in the
+        standalone, the track's MIDI in a DAW (issue #67). Every slot whose
+        plugin acceptsMidi() is wired from the graph's MIDI input node, serial
+        and lane alike; this switch is the user's way out of that, for a CC
+        that is also learned onto one of the module's knobs or a scene trigger
+        and would otherwise act twice. On by default, and saved with the rig.
+
+        Bypass leaves the edge in place: a bypassed plugin is not processed,
+        so it hears nothing until it is switched back in, exactly as with
+        audio. Not a topology edit either — only the one MIDI edge is added or
+        removed, which the graph swaps in atomically, so toggling it is
+        gapless. Unknown ids and no-ops return false. Message thread. */
+    bool setReceiveMidi (const juce::String& clientId, bool receive);
+
+    /** True when a slot's plugin takes MIDI at all — the only slots
+        setReceiveMidi has an effect on, and the only cards that offer it. */
+    bool acceptsMidi (juce::AudioProcessorGraph::NodeID nodeID) const;
 
     /** Applies several bypass changes at once (one revision bump), looked up
         by clientId. Unknown ids and no-op entries are skipped. Gapless, like
@@ -384,6 +403,8 @@ private:
         (an analyser with no outputs, an instrument with no inputs) is left out
         of the routing entirely rather than silencing everything after it. */
     bool passesAudio (juce::AudioProcessorGraph::NodeID nodeID) const;
+    /** The MIDI edge from the graph's MIDI input to a slot's plugin. */
+    juce::AudioProcessorGraph::Connection midiConnectionFor (const Slot& slot) const;
     void updateLaneProcessors();
     bool laneIsAudible (const SplitGroup& group, const Lane& lane) const;
     void updateSuspendedStates();
@@ -394,6 +415,7 @@ private:
     juce::AudioProcessorGraph graph;
     juce::AudioProcessorGraph::Node::Ptr audioInputNode;
     juce::AudioProcessorGraph::Node::Ptr audioOutputNode;
+    juce::AudioProcessorGraph::Node::Ptr midiInputNode;
     juce::AudioProcessorGraph::Node::Ptr inputRouterNode;
     juce::AudioProcessorGraph::Node::Ptr outputLevelNode;
     juce::AudioProcessorGraph::Node::Ptr looperNode;

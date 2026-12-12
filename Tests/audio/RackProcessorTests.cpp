@@ -38,9 +38,12 @@ namespace
         const juce::String getName() const override            { return pluginName; }
         void prepareToPlay (double, int) override              {}
         void releaseResources() override                       {}
-        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+        void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer& midi) override
+        {
+            midiEventsReceived += midi.getNumEvents();
+        }
         double getTailLengthSeconds() const override           { return 0.0; }
-        bool acceptsMidi() const override                      { return false; }
+        bool acceptsMidi() const override                      { return takesMidi; }
         bool producesMidi() const override                     { return false; }
         juce::AudioProcessorEditor* createEditor() override    { return nullptr; }
         bool hasEditor() const override                        { return false; }
@@ -50,6 +53,11 @@ namespace
         const juce::String getProgramName (int) override       { return {}; }
         void changeProgramName (int, const juce::String&) override {}
         void getStateInformation (juce::MemoryBlock& out) override { out = state; }
+
+        /** Set before the plugin joins the rack: like a real plugin, whether it
+            takes MIDI is fixed for its lifetime. */
+        bool takesMidi = false;
+        int midiEventsReceived = 0;
 
         /** Records enough to pin applyPluginState's contract: the bytes that
             arrived, that it happened at all, and — the part a plugin doing
@@ -181,6 +189,15 @@ namespace
     {
         return rack.addPlugin (std::make_unique<DummyPluginInstance> (clientId, numIns, numOuts),
                                index, clientId, std::nullopt, {});
+    }
+
+    /** addDummy for a plugin that takes MIDI — a wah following a pedal. */
+    juce::AudioProcessorGraph::NodeID addMidiDummy (RackProcessor& rack, const juce::String& clientId,
+                                                    int index = 1000)
+    {
+        auto instance = std::make_unique<DummyPluginInstance> (clientId);
+        instance->takesMidi = true;
+        return rack.addPlugin (std::move (instance), index, clientId, std::nullopt, {});
     }
 
     juce::AudioProcessorGraph::NodeID slotId (RackProcessor& rack, const juce::String& clientId)
@@ -618,6 +635,118 @@ static void testSplitConnectionsFanOutAndSum()
             && connected (rack, node->nodeID, master))
             ++laneMixesFeedingMaster;
     expect (laneMixesFeedingMaster == 2, "both lane mixers sum into the master");
+}
+
+/** True when the graph's MIDI input feeds a slot's plugin directly. */
+static bool hearsMidi (RackProcessor& rack, const juce::String& clientId)
+{
+    using Graph = juce::AudioProcessorGraph;
+    const auto target = slotId (rack, clientId);
+    for (const auto& connection : rack.getGraph().getConnections())
+        if (connection.destination == Graph::NodeAndChannel { target, Graph::midiChannelIndex })
+            if (auto* source = rack.getGraph().getNodeForId (connection.source.nodeID))
+                if (auto* io = dynamic_cast<Graph::AudioGraphIOProcessor*> (source->getProcessor()))
+                    if (io->getType() == Graph::AudioGraphIOProcessor::midiInputNode)
+                        return true;
+    return false;
+}
+
+static void testMidiReachesEveryModuleThatTakesIt()
+{
+    // Issue #67: a wah driven by an expression pedal heard nothing, because the
+    // graph had no MIDI path at all. Every slot whose plugin takes MIDI is fed
+    // from the input directly — serial or in a lane, bypassed or not — and the
+    // ones that do not take it are left alone.
+    RackProcessor rack;
+    addMidiDummy (rack, "wah");
+    addDummy (rack, "amp");
+    addMidiDummy (rack, "a");
+    addMidiDummy (rack, "b");
+    rack.createSplit ("g", "a", 2, { "l1", "l2" });
+    rack.movePluginToLane ("b", "l2");
+
+    expect (hearsMidi (rack, "wah"), "a serial plugin that takes MIDI is fed from the MIDI input");
+    expect (! hearsMidi (rack, "amp"), "a plugin that takes no MIDI gets no MIDI edge");
+    expect (hearsMidi (rack, "a") && hearsMidi (rack, "b"), "plugins in either lane are fed too");
+    expect (rack.acceptsMidi (slotId (rack, "wah")) && ! rack.acceptsMidi (slotId (rack, "amp")),
+            "acceptsMidi reports the plugin's own answer");
+
+    rack.setBypassed (slotId (rack, "wah"), true);
+    expect (hearsMidi (rack, "wah"), "bypass leaves the MIDI edge in place, like the audio ones");
+    rack.setBypassed (slotId (rack, "wah"), false);
+}
+
+static void testReceiveMidiSwitch()
+{
+    RackProcessor rack;
+    addMidiDummy (rack, "wah");
+    addMidiDummy (rack, "other");
+    addDummy (rack, "amp");
+
+    const auto before = rack.getRevision();
+    expect (rack.setReceiveMidi ("wah", false), "switching MIDI off reports a change");
+    expect (! hearsMidi (rack, "wah"), "a module switched off loses its MIDI edge");
+    expect (hearsMidi (rack, "other"), "the other modules keep theirs");
+    expect (rack.getRevision() == before + 1, "the switch bumps the revision once");
+    expect (! rack.setReceiveMidi ("wah", false), "switching it off again is a no-op");
+    expect (! rack.setReceiveMidi ("nobody", false), "an unknown id is a no-op");
+
+    // The switch belongs to the module, so every rebuild honours it and it
+    // travels with the slot.
+    addDummy (rack, "late", 0);
+    expect (! hearsMidi (rack, "wah"), "a rebuild keeps a switched-off module unfed");
+    rack.swapSlots ("wah", "other");
+    expect (! hearsMidi (rack, "wah") && hearsMidi (rack, "other"),
+            "a swap carries each module's switch with it");
+    rack.createSplit ("g", "wah", 2, { "l1", "l2" });
+    expect (! hearsMidi (rack, "wah"), "moving into a lane keeps the switch");
+
+    expect (rack.setReceiveMidi ("amp", false), "the switch is kept for a plugin that takes no MIDI");
+    expect (! hearsMidi (rack, "amp"), "…and still adds no edge to it");
+
+    expect (rack.setReceiveMidi ("wah", true), "switching MIDI back on reports a change");
+    expect (hearsMidi (rack, "wah"), "and restores the edge");
+}
+
+static void testMidiIsDeliveredToReceivingPlugins()
+{
+    // The edges above are only half the promise: what reaches graph.processBlock
+    // — the player's collector, or the DAW's track — must arrive in the plugin.
+    RackProcessor rack;
+    addMidiDummy (rack, "wah");
+    addMidiDummy (rack, "muted");
+    addDummy (rack, "amp");
+    rack.setReceiveMidi ("muted", false);
+
+    auto& graph = rack.getGraph();
+    graph.setPlayConfigDetails (2, 2, 48000.0, 512);
+    graph.prepareToPlay (48000.0, 512);
+
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, 7, 29), 10);
+    midi.addEvent (juce::MidiMessage::pitchWheel (1, 9000), 200);
+    buffer.clear();
+    graph.processBlock (buffer, midi);
+
+    expect (dummy (rack, "wah")->midiEventsReceived == 2, "a receiving plugin gets every message");
+    expect (dummy (rack, "muted")->midiEventsReceived == 0, "a switched-off plugin gets none");
+    // Not asserted for "amp": the graph hands a node that neither takes nor
+    // makes MIDI a scratch buffer it does not bother clearing, which such a
+    // plugin by definition never reads.
+
+    // The switch is one edge swapped in by the graph's own rebuild; force it
+    // here, where there is no message loop to run the async one.
+    rack.setReceiveMidi ("muted", true);
+    rack.setReceiveMidi ("wah", false);
+    graph.rebuild();
+    midi.clear();
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, 7, 12), 0);
+    graph.processBlock (buffer, midi);
+
+    expect (dummy (rack, "muted")->midiEventsReceived == 1, "switching on delivers from the next block");
+    expect (dummy (rack, "wah")->midiEventsReceived == 2, "switching off stops delivery");
+    graph.releaseResources();
 }
 
 static void testMonoOutputFansOntoBothChannels()
@@ -1839,6 +1968,9 @@ int main()
     testBypassIsHostOwned();
     testRemoveLaneAndDissolve();
     testSplitConnectionsFanOutAndSum();
+    testMidiReachesEveryModuleThatTakesIt();
+    testReceiveMidiSwitch();
+    testMidiIsDeliveredToReceivingPlugins();
     testMonoOutputFansOntoBothChannels();
     testMonoOutputMidChainKeepsStereoDownstream();
     testMonoInputPluginIsFedAndStaysStereoOut();

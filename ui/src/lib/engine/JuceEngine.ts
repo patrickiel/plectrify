@@ -181,6 +181,9 @@ interface NodeInfo {
   id: string; // the shared clientId
   name: string;
   bypassed: boolean;
+  /** See `RackModule.acceptsMidi` / `RackModule.receiveMidi`. */
+  acceptsMidi?: boolean;
+  receiveMidi?: boolean;
   /** The slot is a placeholder for a plugin that failed to load. See
       `RackModule.missing`. */
   missing?: boolean;
@@ -241,6 +244,9 @@ interface StoredModule extends ModuleMeta {
   description: string;
   state: string;
   bypassed: boolean;
+  /** The module's "Receive MIDI" switch, written only when off; absent (every
+      file from before the switch) means on. Engine-owned like `bypassed`. */
+  receiveMidi?: false;
   laneId?: string;
 }
 
@@ -961,6 +967,11 @@ export class JuceEngine implements EngineBridge {
     // value already pointing at them follows without a fixup here.
     this.markSessionDirty();
     backend()?.emitEvent('swapModules', { a: moduleIdA, b: moduleIdB });
+  }
+
+  setReceiveMidi(id: string, receive: boolean): void {
+    this.markSessionDirty();
+    backend()?.emitEvent('setReceiveMidi', { id, receive });
   }
 
   setBypass(id: string, bypassed: boolean): void {
@@ -3004,6 +3015,8 @@ export class JuceEngine implements EngineBridge {
         texture: meta.texture,
         tone3000: meta.tone3000,
         bypassed: n.bypassed,
+        acceptsMidi: n.acceptsMidi,
+        receiveMidi: n.receiveMidi,
         missing: n.missing,
         params,
         availableParams: n.availableParams,
@@ -3474,8 +3487,13 @@ export class JuceEngine implements EngineBridge {
     const capturedNodes = [...this.nodes];
     const d = await this.request('captureRig', {});
     const tone =
-      (d.rack as Array<{ id: string; description: string; state: string; bypassed: boolean }>) ??
-      [];
+      (d.rack as Array<{
+        id: string;
+        description: string;
+        state: string;
+        bypassed: boolean;
+        receiveMidi?: boolean;
+      }>) ?? [];
     return tone.map((t) => {
       const meta = capturedMeta.get(t.id) ?? { knobs: [] };
       return {
@@ -3492,6 +3510,7 @@ export class JuceEngine implements EngineBridge {
         description: t.description,
         state: t.state,
         bypassed: t.bypassed,
+        ...(t.receiveMidi === false ? { receiveMidi: false as const } : {}),
       };
     });
   }
@@ -3537,6 +3556,9 @@ export class JuceEngine implements EngineBridge {
         description: m.description,
         state: m.state,
         bypassed: m.bypassed,
+        // Only `false` means anything; the engine reads absence as on, so a
+        // hand-edited file cannot plant some other value.
+        receiveMidi: m.receiveMidi === false ? false : undefined,
         laneId: m.laneId,
       };
     });
@@ -4067,6 +4089,7 @@ export class JuceEngine implements EngineBridge {
           description: '',
           state: '',
           bypassed: node.bypassed,
+          ...(node.receiveMidi === false ? { receiveMidi: false as const } : {}),
         };
       }),
       routing: structuredClone(this.routing),

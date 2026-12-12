@@ -182,6 +182,15 @@ describe('rigSignature real edits', () => {
     }
   });
 
+  it('changes when a module stops receiving MIDI, and not for the default', () => {
+    const withMidi = (over: Partial<RackModule>) =>
+      rigSignature([module({ id: 'm1', ...over, params: rack()[0].params })], routing(), [scene()]);
+    // On is the default and stays absent, so rigs saved before the switch
+    // existed keep their signature; the plugin taking MIDI is engine echo.
+    expect(withMidi({ receiveMidi: true, acceptsMidi: true })).toBe(base());
+    expect(withMidi({ receiveMidi: false })).not.toBe(base());
+  });
+
   it('changes on module add, remove, and reorder', () => {
     const two = [...rack(), module({ id: 'm2' })];
     expect(rigSignature(two, routing(), [scene()])).not.toBe(base());

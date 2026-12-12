@@ -1659,6 +1659,7 @@
                 onModuleMidiLearnToggle={() =>
                   toggleContentLearn({ kind: 'module', moduleId: m.id })}
                 onModuleMidiClear={() => engine.setModuleMidi(m.id, null)}
+                onToggleReceiveMidi={() => engine.setReceiveMidi(m.id, m.receiveMidi === false)}
                 patchSections={patchSectionsByPlugin.get(pluginIdentityKey(m.name, m.format)) ?? []}
                 onSavePatch={async (name) => {
                   // Show the freshly saved patch where it landed: the drawer

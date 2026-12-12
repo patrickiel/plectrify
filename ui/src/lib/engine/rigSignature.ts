@@ -137,6 +137,9 @@ export function rigSignature(rack: RackModule[], routing: RoutingState, scenes: 
       icon: m.icon,
       texture: m.texture,
       bypassed: m.bypassed,
+      // Off is the only stored state; on stays absent so the signature of a
+      // rig saved before the switch existed does not change.
+      receiveMidi: m.receiveMidi === false ? false : undefined,
       laneId: m.laneId,
       midi: m.midi,
       params: m.params.map((p) => ({
