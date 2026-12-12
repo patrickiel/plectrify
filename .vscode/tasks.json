@@ -2,13 +2,28 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "GitHub",
+      "label": "$(play) Dev",
+      "detail": "pnpm app: the Vite HMR server plus the Debug app pointed at it.",
       "type": "shell",
-      "icon": {
-        "id": "github",
-        "color": "terminal.ansiMagenta"
+      "command": "pnpm app",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
       },
-      "command": "open 'https://github.com/patrickiel/plectrify'",
+      "icon": {
+        "id": "play",
+        "color": "terminal.ansiGreen"
+      }
+    },
+    {
+      "label": "$(github) Repo",
+      "type": "shell",
+      "command": "xdg-open 'https://github.com/patrickiel/plectrify'",
+      "osx": {
+        "command": "open 'https://github.com/patrickiel/plectrify'"
+      },
       "windows": {
         "command": "Start-Process 'https://github.com/patrickiel/plectrify'",
         "options": {
@@ -27,18 +42,21 @@
         "reveal": "never",
         "panel": "shared",
         "close": true
+      },
+      "icon": {
+        "id": "github",
+        "color": "terminal.ansiWhite"
       }
     },
     {
-      "label": "Site",
+      "label": "$(play-circle) Actions",
       "type": "shell",
-      "icon": {
-        "id": "globe",
-        "color": "terminal.ansiBlue"
+      "command": "xdg-open 'https://github.com/patrickiel/plectrify/actions'",
+      "osx": {
+        "command": "open 'https://github.com/patrickiel/plectrify/actions'"
       },
-      "command": "open 'https://plectrify.com/'",
       "windows": {
-        "command": "Start-Process 'https://plectrify.com/'",
+        "command": "Start-Process 'https://github.com/patrickiel/plectrify/actions'",
         "options": {
           "shell": {
             "executable": "powershell.exe",
@@ -55,17 +73,20 @@
         "reveal": "never",
         "panel": "shared",
         "close": true
+      },
+      "icon": {
+        "id": "play-circle",
+        "color": "terminal.ansiWhite"
       }
     },
     {
-      "label": "Worker",
+      "label": "$(cloud) Worker",
       "detail": "The production deployments for the plectrify.com Cloudflare Worker.",
       "type": "shell",
-      "icon": {
-        "id": "server",
-        "color": "terminal.ansiYellow"
+      "command": "xdg-open 'https://dash.cloudflare.com/499f243b00cae2dac2063e45be6ed0e7/workers/services/view/plectrify-site/production/deployments'",
+      "osx": {
+        "command": "open 'https://dash.cloudflare.com/499f243b00cae2dac2063e45be6ed0e7/workers/services/view/plectrify-site/production/deployments'"
       },
-      "command": "open 'https://dash.cloudflare.com/499f243b00cae2dac2063e45be6ed0e7/workers/services/view/plectrify-site/production/deployments'",
       "windows": {
         "command": "Start-Process 'https://dash.cloudflare.com/499f243b00cae2dac2063e45be6ed0e7/workers/services/view/plectrify-site/production/deployments'",
         "options": {
@@ -84,17 +105,20 @@
         "reveal": "never",
         "panel": "shared",
         "close": true
-      }
-    },
-    {
-      "label": "R2",
-      "detail": "The plectrify bucket: hosted plugin archives, their PROVENANCE.txt, and the signed catalogue, under plugins/v1/.",
-      "type": "shell",
+      },
       "icon": {
         "id": "cloud",
         "color": "terminal.ansiYellow"
+      }
+    },
+    {
+      "label": "$(archive) R2",
+      "detail": "The plectrify bucket: hosted plugin archives, their PROVENANCE.txt, and the signed catalogue, under plugins/v1/.",
+      "type": "shell",
+      "command": "xdg-open 'https://dash.cloudflare.com/499f243b00cae2dac2063e45be6ed0e7/r2/default/buckets/plectrify'",
+      "osx": {
+        "command": "open 'https://dash.cloudflare.com/499f243b00cae2dac2063e45be6ed0e7/r2/default/buckets/plectrify'"
       },
-      "command": "open 'https://dash.cloudflare.com/499f243b00cae2dac2063e45be6ed0e7/r2/default/buckets/plectrify'",
       "windows": {
         "command": "Start-Process 'https://dash.cloudflare.com/499f243b00cae2dac2063e45be6ed0e7/r2/default/buckets/plectrify'",
         "options": {
@@ -113,6 +137,41 @@
         "reveal": "never",
         "panel": "shared",
         "close": true
+      },
+      "icon": {
+        "id": "archive",
+        "color": "terminal.ansiYellow"
+      }
+    },
+    {
+      "label": "$(globe) Prod",
+      "type": "shell",
+      "command": "xdg-open 'https://plectrify.com/'",
+      "osx": {
+        "command": "open 'https://plectrify.com/'"
+      },
+      "windows": {
+        "command": "Start-Process 'https://plectrify.com/'",
+        "options": {
+          "shell": {
+            "executable": "powershell.exe",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command"
+            ]
+          }
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "never",
+        "panel": "shared",
+        "close": true
+      },
+      "icon": {
+        "id": "globe",
+        "color": "terminal.ansiGreen"
       }
     }
   ]
