@@ -1,5 +1,6 @@
 #include "EngineWebView.h"
 #include "AppPaths.h"
+#include "PluginThumbnailStore.h"
 
 #include <cstring>
 
@@ -87,6 +88,26 @@ std::optional<juce::WebBrowserComponent::Resource> provideUiResource (const juce
                                            : path.upToFirstOccurrenceOf ("?", false, false)
                                                  .upToFirstOccurrenceOf ("#", false, false)
                                                  .trimCharactersAtStart ("/");
+
+    // The drawer's plugin pictures, served as files rather than sent as data:
+    // the page holds a short address per picture and the browser loads only
+    // what it draws. Only names the store itself writes are answered, so the
+    // route reaches nothing else in the data root.
+    if (rel.startsWith (PluginThumbnailStore::servedPrefix))
+    {
+        const auto name = rel.fromFirstOccurrenceOf (PluginThumbnailStore::servedPrefix, false, false);
+        if (! PluginThumbnailStore::isServedName (name))
+            return std::nullopt;
+
+        juce::MemoryBlock picture;
+        if (! appDataDir().getChildFile ("plugin-thumbnails").getChildFile (name).loadFileAsData (picture))
+            return std::nullopt;
+
+        std::vector<std::byte> bytes (picture.getSize());
+        std::memcpy (bytes.data(), picture.getData(), picture.getSize());
+        return juce::WebBrowserComponent::Resource { std::move (bytes), "image/jpeg" };
+    }
+
     const juce::File file = dist.getChildFile (rel);
 
     juce::MemoryBlock mb;

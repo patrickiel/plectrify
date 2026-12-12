@@ -3453,11 +3453,11 @@ void PlectrifyEngine::captureThumbnail (juce::uint32 nodeUid, bool requested)
     if (PluginThumbnailStore::looksBlank (picture))
         return fail ("blank");
 
-    const auto url = thumbnails.store (who->name, who->format, picture);
-    if (! url)
+    const auto stored = thumbnails.store (who->name, who->format, picture);
+    if (! stored)
         return fail ("writeFailed");
 
-    emitPluginThumbnail (who->name, who->format, *url);
+    emitPluginThumbnail (who->name, who->format, *stored);
     if (requested)
     {
         // A plugin the user captured by hand is evidently fine on screen, so a
@@ -3479,15 +3479,16 @@ void PlectrifyEngine::handleRequestPluginThumbnails()
 void PlectrifyEngine::emitThumbnailsFrom (std::shared_ptr<std::vector<PluginThumbnailStore::Entry>> entries,
                                           size_t index)
 {
-    // One picture per message-loop turn, the way a chunked file read is sent:
-    // a drawer of fifty pictures is a megabyte, and one event that size holds
-    // the page's main thread for as long as it takes to parse.
+    // One picture per message-loop turn. The events are small (addresses, not
+    // bytes), but a picture stored before sizes and copies were kept is
+    // decoded and given them on its first load, a few milliseconds each, and
+    // a drawer of them in one turn would hold the message thread.
     if (index >= entries->size())
         return;
 
     const auto& entry = (*entries)[index];
-    if (const auto url = PluginThumbnailStore::dataUrlFor (entry.image); url.isNotEmpty())
-        emitPluginThumbnail (entry.name, entry.format, url);
+    if (const auto picture = thumbnails.load (entry))
+        emitPluginThumbnail (entry.name, entry.format, *picture);
 
     juce::WeakReference<PlectrifyEngine> safe (this);
     juce::Timer::callAfterDelay (1, [safe, entries = std::move (entries), index]
@@ -3561,11 +3562,11 @@ void PlectrifyEngine::handleChoosePluginThumbnail (const juce::var& payload)
         if (! picture.isValid())
             return safe->emitThumbnailStatus (who, "failed", "unreadable");
 
-        const auto url = safe->thumbnails.store (who.name, who.format, picture);
-        if (! url)
+        const auto stored = safe->thumbnails.store (who.name, who.format, picture);
+        if (! stored)
             return safe->emitThumbnailStatus (who, "failed", "writeFailed");
 
-        safe->emitPluginThumbnail (who.name, who.format, *url);
+        safe->emitPluginThumbnail (who.name, who.format, *stored);
         safe->emitThumbnailStatus (who, "done");
     });
 }
@@ -3583,12 +3584,35 @@ void PlectrifyEngine::handleRemovePluginThumbnail (const juce::var& payload)
 }
 
 void PlectrifyEngine::emitPluginThumbnail (const juce::String& name, const juce::String& format,
-                                           const juce::var& image)
+                                           const PluginThumbnailStore::Picture& picture)
 {
+    // Addresses the web view serves, not the bytes: the page holds a short
+    // string per picture and the browser loads what it draws. The file's
+    // modification time rides along so a retaken picture is fetched again
+    // rather than answered from the browser's cache. An empty image is a
+    // removal.
+    const auto addressOf = [] (const juce::File& file)
+    {
+        return juce::WebBrowserComponent::getResourceProviderRoot() + PluginThumbnailStore::servedPrefix
+               + file.getFileName() + "?v=" + juce::String (file.getLastModificationTime().toMilliseconds());
+    };
+
+    juce::Array<juce::var> copies;
+    for (const auto& [height, file] : picture.copies)
+    {
+        auto* copy = new juce::DynamicObject();
+        copy->setProperty ("height", height);
+        copy->setProperty ("image", addressOf (file));
+        copies.add (juce::var (copy));
+    }
+
     auto* o = new juce::DynamicObject();
     o->setProperty ("name", name);
     o->setProperty ("format", format);
-    o->setProperty ("image", image.isVoid() ? juce::var (juce::String()) : image);
+    o->setProperty ("image", picture.image == juce::File() ? juce::String() : addressOf (picture.image));
+    o->setProperty ("width", picture.width);
+    o->setProperty ("height", picture.height);
+    o->setProperty ("copies", copies);
     emit ("pluginThumbnail", juce::var (o));
 }
 
@@ -3762,9 +3786,9 @@ void PlectrifyEngine::finishBatchItem (juce::uint32 item, bool capture)
         const auto format = pluginFormatTag (description);
 
         if (picture.isValid() && ! PluginThumbnailStore::looksBlank (picture))
-            if (const auto url = thumbnails.store (description.name, format, picture))
+            if (const auto kept = thumbnails.store (description.name, format, picture))
             {
-                emitPluginThumbnail (description.name, format, *url);
+                emitPluginThumbnail (description.name, format, *kept);
                 stored = true;
             }
     }

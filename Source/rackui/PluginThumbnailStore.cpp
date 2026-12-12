@@ -18,6 +18,18 @@ namespace
         return directory.getChildFile (stem + ".jpg");
     }
 
+    juce::File copyFor (const juce::File& directory, const juce::String& stem, int height)
+    {
+        return directory.getChildFile (stem + ".h" + juce::String (height) + ".jpg");
+    }
+
+    bool encodeJpeg (const juce::Image& picture, juce::MemoryOutputStream& out)
+    {
+        juce::JPEGImageFormat writer;
+        writer.setQuality (0.85f);
+        return writer.writeImageToStream (picture, out);
+    }
+
     /** Writes through a temporary beside the target, so a reader (another
         Plectrify on the same data root) never sees half a file. */
     bool writeAtomically (const juce::File& target, const void* data, size_t size)
@@ -47,6 +59,40 @@ namespace
                                         juce::Graphics::highResamplingQuality);
         return picture;
     }
+
+    /** Writes the drawer's copies of `picture` (already flat) beside it,
+        shortest first. A copy that cannot be written is left out: the drawer
+        then shows the next taller one, or the picture. */
+    std::vector<std::pair<int, juce::File>> writeCopies (const juce::File& directory, const juce::String& stem,
+                                                         const juce::Image& picture)
+    {
+        std::vector<std::pair<int, juce::File>> copies;
+        for (const int height : PluginThumbnailStore::copyHeights)
+        {
+            if (height >= picture.getHeight())
+                break;
+
+            const int width = juce::jmax (1, juce::roundToInt ((double) picture.getWidth() * height / picture.getHeight()));
+            juce::MemoryOutputStream jpeg;
+            const auto file = copyFor (directory, stem, height);
+            if (encodeJpeg (scaleDown (picture, { width, height }), jpeg)
+                && writeAtomically (file, jpeg.getData(), jpeg.getDataSize()))
+                copies.emplace_back (height, file);
+        }
+        return copies;
+    }
+
+    bool writeSidecar (const juce::File& file, const juce::String& name, const juce::String& format,
+                       int width, int height)
+    {
+        auto* meta = new juce::DynamicObject();
+        meta->setProperty ("name", name);
+        meta->setProperty ("format", PluginThumbnailStore::normaliseFormat (format));
+        meta->setProperty ("width", width);
+        meta->setProperty ("height", height);
+        const auto json = juce::JSON::toString (juce::var (meta));
+        return writeAtomically (file, json.toRawUTF8(), json.getNumBytesAsUTF8());
+    }
 }
 
 PluginThumbnailStore::PluginThumbnailStore (juce::File dir)
@@ -65,6 +111,24 @@ juce::String PluginThumbnailStore::fileStemFor (const juce::String& name, const 
     // same on every run and every machine. Padded so every stem is as long.
     return normaliseFormat (format) + "-"
            + juce::String::toHexString ((juce::int64) name.hashCode64()).paddedLeft ('0', 16);
+}
+
+bool PluginThumbnailStore::isServedName (const juce::String& fileName)
+{
+    // <format>-<16 hex>.jpg or <format>-<16 hex>.h<height>.jpg, exactly.
+    const auto stem = fileName.upToFirstOccurrenceOf (".", false, false);
+    const auto rest = fileName.fromFirstOccurrenceOf (".", true, false);
+    const auto hash = stem.fromFirstOccurrenceOf ("-", false, false);
+    const auto format = stem.upToFirstOccurrenceOf ("-", false, false);
+    if ((format != "vst3" && format != "legacy") || hash.length() != 16
+        || ! hash.containsOnly ("0123456789abcdef"))
+        return false;
+    if (rest == ".jpg")
+        return true;
+    for (const int height : copyHeights)
+        if (rest == ".h" + juce::String (height) + ".jpg")
+            return true;
+    return false;
 }
 
 juce::Rectangle<int> PluginThumbnailStore::fitWithin (int width, int height, int boundsWidth, int boundsHeight)
@@ -157,7 +221,8 @@ std::vector<PluginThumbnailStore::Entry> PluginThumbnailStore::list() const
         if (sidecar.getFileNameWithoutExtension() != fileStemFor (name, format))
             continue;
 
-        entries.push_back ({ name, format, image });
+        entries.push_back ({ name, format, image,
+                             (int) parsed.getProperty ("width", 0), (int) parsed.getProperty ("height", 0) });
     }
     return entries;
 }
@@ -168,8 +233,44 @@ bool PluginThumbnailStore::has (const juce::String& name, const juce::String& fo
     return imageFor (directory, stem).existsAsFile() && sidecarFor (directory, stem).existsAsFile();
 }
 
-std::optional<juce::String> PluginThumbnailStore::store (const juce::String& name, const juce::String& format,
-                                                         const juce::Image& picture)
+std::optional<PluginThumbnailStore::Picture> PluginThumbnailStore::load (const Entry& entry)
+{
+    if (! entry.image.existsAsFile())
+        return std::nullopt;
+
+    const auto stem = fileStemFor (entry.name, entry.format);
+    Picture picture { entry.image, entry.width, entry.height, {} };
+
+    // The usual case: the size is in the sidecar and every copy is on disk.
+    bool complete = picture.width > 0 && picture.height > 0;
+    for (const int height : copyHeights)
+    {
+        if (! complete || height >= picture.height)
+            break;
+        const auto copy = copyFor (directory, stem, height);
+        if (! copy.existsAsFile())
+            complete = false;
+        else
+            picture.copies.emplace_back (height, copy);
+    }
+    if (complete)
+        return picture;
+
+    // A picture from before sizes and copies were kept, or one a write left
+    // half-way: decode it once and write what is missing.
+    const auto decoded = juce::ImageFileFormat::loadFrom (entry.image).convertedToFormat (juce::Image::RGB);
+    if (! decoded.isValid())
+        return std::nullopt;
+
+    picture.width = decoded.getWidth();
+    picture.height = decoded.getHeight();
+    picture.copies = writeCopies (directory, stem, decoded);
+    writeSidecar (sidecarFor (directory, stem), entry.name, entry.format, picture.width, picture.height);
+    return picture;
+}
+
+std::optional<PluginThumbnailStore::Picture> PluginThumbnailStore::store (const juce::String& name, const juce::String& format,
+                                                                          const juce::Image& picture)
 {
     if (name.isEmpty() || ! picture.isValid())
         return std::nullopt;
@@ -188,9 +289,7 @@ std::optional<juce::String> PluginThumbnailStore::store (const juce::String& nam
     }
 
     juce::MemoryOutputStream jpeg;
-    juce::JPEGImageFormat writer;
-    writer.setQuality (0.85f);
-    if (! writer.writeImageToStream (flat, jpeg))
+    if (! encodeJpeg (flat, jpeg))
         return std::nullopt;
 
     const auto stem = fileStemFor (name, format);
@@ -198,17 +297,22 @@ std::optional<juce::String> PluginThumbnailStore::store (const juce::String& nam
     if (! writeAtomically (imageFile, jpeg.getData(), jpeg.getDataSize()))
         return std::nullopt;
 
-    auto* meta = new juce::DynamicObject();
-    meta->setProperty ("name", name);
-    meta->setProperty ("format", normaliseFormat (format));
-    const auto json = juce::JSON::toString (juce::var (meta));
-    if (! writeAtomically (sidecarFor (directory, stem), json.toRawUTF8(), json.getNumBytesAsUTF8()))
+    // The copies before the sidecar: a picture is listed by its sidecar, and
+    // one listed without them would only have them made on its next load.
+    auto copies = writeCopies (directory, stem, flat);
+    // A taller picture before this one may have left copies this one is too
+    // short for; they would be shown for it.
+    for (const int height : copyHeights)
+        if (height >= flat.getHeight())
+            copyFor (directory, stem, height).deleteFile();
+
+    if (! writeSidecar (sidecarFor (directory, stem), name, format, flat.getWidth(), flat.getHeight()))
     {
         imageFile.deleteFile();
         return std::nullopt;
     }
 
-    return "data:image/jpeg;base64," + juce::Base64::toBase64 (jpeg.getData(), jpeg.getDataSize());
+    return Picture { imageFile, flat.getWidth(), flat.getHeight(), std::move (copies) };
 }
 
 bool PluginThumbnailStore::remove (const juce::String& name, const juce::String& format)
@@ -222,15 +326,9 @@ bool PluginThumbnailStore::remove (const juce::String& name, const juce::String&
     // between the two still reads as removed.
     sidecar.deleteFile();
     image.deleteFile();
+    for (const int height : copyHeights)
+        copyFor (directory, stem, height).deleteFile();
     return existed && ! sidecar.existsAsFile();
-}
-
-juce::String PluginThumbnailStore::dataUrlFor (const juce::File& image)
-{
-    juce::MemoryBlock bytes;
-    if (! image.loadFileAsData (bytes) || bytes.isEmpty())
-        return {};
-    return "data:image/jpeg;base64," + juce::Base64::toBase64 (bytes.getData(), bytes.getSize());
 }
 
 // ---------------------------------------------------------------------------

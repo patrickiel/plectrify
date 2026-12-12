@@ -120,8 +120,19 @@ namespace
                 juce::Graphics g (big);
                 g.drawImage (pluginFace(), big.getBounds().toFloat());
             }
-            const auto url = store.store ("Amp", "vst3", big);
-            check (url.has_value() && url->startsWith ("data:image/jpeg;base64,"), "storing returns a data URL");
+            const auto stored = store.store ("Amp", "vst3", big);
+            check (stored.has_value() && stored->image.existsAsFile()
+                       && stored->width == PluginThumbnailStore::maxWidth && stored->height == PluginThumbnailStore::maxHeight,
+                   "storing returns the file and its size");
+            check (stored.has_value() && stored->copies.size() == PluginThumbnailStore::copyHeights.size(),
+                   "a 400-high picture gets every copy");
+            const auto stem = PluginThumbnailStore::fileStemFor ("Amp", "vst3");
+            for (const int h : PluginThumbnailStore::copyHeights)
+            {
+                const auto copy = juce::ImageFileFormat::loadFrom (dir.getChildFile (stem + ".h" + juce::String (h) + ".jpg"));
+                check (copy.getHeight() == h && copy.getWidth() == h * 3 / 2,
+                       "each copy keeps the picture's shape");
+            }
             check (store.has ("Amp", "vst3"), "the picture is stored");
             check (! store.has ("Amp", "legacy"), "the other format has no picture");
 
@@ -130,17 +141,43 @@ namespace
             if (entries.size() == 1)
             {
                 check (entries[0].name == "Amp" && entries[0].format == "vst3", "the entry names its plugin");
+                check (entries[0].width == PluginThumbnailStore::maxWidth && entries[0].height == PluginThumbnailStore::maxHeight,
+                       "the sidecar keeps the picture's size");
                 auto loaded = juce::ImageFileFormat::loadFrom (entries[0].image);
                 check (loaded.getWidth() == PluginThumbnailStore::maxWidth
                            && loaded.getHeight() == PluginThumbnailStore::maxHeight,
                        "the stored picture is scaled to fit");
-                check (PluginThumbnailStore::dataUrlFor (entries[0].image) == *url,
-                       "the listed data URL is the stored one");
+                const auto loadedBack = store.load (entries[0]);
+                check (loadedBack && loadedBack->image == stored->image && loadedBack->copies == stored->copies
+                           && loadedBack->width == stored->width && loadedBack->height == stored->height,
+                       "loading reads back what was stored");
+
+                // A picture from before sizes and copies: an old sidecar, no copies.
+                for (const int h : PluginThumbnailStore::copyHeights)
+                    dir.getChildFile (stem + ".h" + juce::String (h) + ".jpg").deleteFile();
+                dir.getChildFile (stem + ".json").replaceWithText ("{\"name\":\"Amp\",\"format\":\"vst3\"}");
+                const auto old = store.list();
+                check (old.size() == 1 && old[0].width == 0, "an old sidecar has no size");
+                const auto migrated = old.size() == 1 ? store.load (old[0]) : std::nullopt;
+                check (migrated && migrated->copies.size() == PluginThumbnailStore::copyHeights.size()
+                           && migrated->width == PluginThumbnailStore::maxWidth
+                           && dir.getChildFile (stem + ".h48.jpg").existsAsFile(),
+                       "an old picture gets its size and copies on load");
+                check (store.list()[0].height == PluginThumbnailStore::maxHeight, "and its sidecar keeps the size");
             }
 
             // Replacing keeps one entry.
-            check (store.store ("Amp", "vst3", pluginFace()).has_value(), "a picture can be replaced");
+            juce::Image shortOne (juce::Image::RGB, 300, 100, true);
+            {
+                juce::Graphics g (shortOne);
+                g.drawImage (pluginFace(), shortOne.getBounds().toFloat());
+            }
+            const auto replaced = store.store ("Amp", "vst3", shortOne);
+            check (replaced.has_value(), "a picture can be replaced");
             check (store.list().size() == 1, "replacing keeps one entry");
+            check (replaced && replaced->copies.size() == 2, "a 100-high picture gets only the shorter copies");
+            check (! dir.getChildFile (stem + ".h160.jpg").existsAsFile(),
+                   "a shorter replacement drops the taller picture's copies");
 
             // A stray sidecar naming another plugin than its stem is ignored.
             dir.getChildFile ("vst3-0000000000000000.json").replaceWithText ("{\"name\":\"Other\"}");
@@ -164,15 +201,31 @@ namespace
 
             check (store.remove ("Amp", "vst3"), "removing reports it was there");
             check (! store.has ("Amp", "vst3"), "the picture is gone");
+            check (! dir.getChildFile (stem + ".h48.jpg").existsAsFile(), "its copies are gone too");
             check (! store.remove ("Amp", "vst3"), "removing twice reports nothing");
         }
         dir.deleteRecursively();
+    }
+
+    void testServedNames()
+    {
+        using S = PluginThumbnailStore;
+        const auto stem = S::fileStemFor ("Amp", "vst3");
+        check (S::isServedName (stem + ".jpg"), "a picture is served");
+        check (S::isServedName (stem + ".h96.jpg"), "a copy is served");
+        check (S::isServedName (S::fileStemFor ("Amp", "legacy") + ".h48.jpg"), "a legacy plugin's copy is served");
+        check (! S::isServedName (stem + ".json"), "a sidecar is not served");
+        check (! S::isServedName (stem + ".h97.jpg"), "a height the store never writes is not served");
+        check (! S::isServedName ("../settings.json"), "nothing outside the folder is served");
+        check (! S::isServedName ("vst3-zzzzzzzzzzzzzzzz.jpg"), "a stem that is not a hash is not served");
+        check (! S::isServedName ("crashed.list"), "the crash list is not served");
     }
 }
 
 int main()
 {
     testFileStem();
+    testServedNames();
     testFit();
     testBlank();
     testRoundTrip();

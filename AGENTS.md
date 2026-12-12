@@ -1117,20 +1117,30 @@ the process's own window) with NSView caching as the fallback. Blank captures
 parameter panel is never captured — it looks the same for every plugin. The
 module menu's *Drawer picture* page retakes it, lets the user choose an image
 file (the engine's dialog: the page names no path) or removes it. Pictures are
-keyed by name + format like `hiddenPlugins`, scaled to fit 600×400 as JPEG, and sent
-one `pluginThumbnail` event per picture, spaced like a chunked file read. Settings →
+keyed by name + format like `hiddenPlugins` and scaled to fit 600×400 as JPEG.
+The page is never sent their bytes: each `pluginThumbnail` event carries the
+picture's size and **addresses** the web view serves (`provideUiResource`
+answers `plugin-thumbnails/` for the store's own file names alone, checked by
+`PluginThumbnailStore::isServedName`), stamped with the file's modification
+time so a retake is fetched again. That works from the dev loop's Vite page
+too, which loads them from the `juce://` origin. Settings →
 **Plugin pictures** takes the missing ones, or retakes all, in one run
 (`captureAllThumbnails`): each plugin is created off the graph, its editor shown
 for two seconds, read back and destroyed before the next. That is the editor
 crash risk a scan avoids, so it is the user's explicit act, standalone only
 (`HostCapabilities::thumbnailBatch`), and guarded: a marker names the plugin on
 screen, and one left by a launch that died puts that plugin on a list later
-runs skip, until a capture by hand succeeds. The drawer never shows the stored
+runs skip, until a capture by hand succeeds. The drawer rarely shows the stored
 picture itself (`features/drawer/drawerPicture.ts`): a browser decodes an image
 at its own size however small it is drawn, which with 300 plugins came to about
-200 MB. Each tile shows a copy scaled to the device pixels it covers, and lets
-go of it more than a screen away from view; the tile's width comes from the
-picture's header (`pictureSize`), so neither moves the layout.
+200 MB. The store keeps smaller copies beside each picture
+(`PluginThumbnailStore::copyHeights`, made on store, or on first load for older
+pictures), and each tile is a plain `loading="lazy"` image of the shortest copy
+that covers its device pixels, reserving its width from the size the event
+carried. What the browser keeps decoded after a scroll is a cache it releases
+under memory pressure, so the page does not unload pictures far from view. Two heavier versions were measured first and dropped: copies made in
+the page (held memory, stalled scrolling) and copies sent as data URLs (the page
+held every picture's bytes whether shown or not).
 
 ### Persistence (all under the per-user data root)
 
@@ -1200,8 +1210,9 @@ OS.
   (Settings → Plugin folders), a JSON array of absolute paths. Machine state
   like `known_plugins.xml`: left out of backups, and kept by a reset for the
   same reason as that cache, whose entries from those folders it accounts for.
-- `plugin-thumbnails/` — the module drawer's pictures of plugins: `<stem>.jpg`
-  plus a `<stem>.json` naming the plugin (name + format), no index, since
+- `plugin-thumbnails/` — the module drawer's pictures of plugins: `<stem>.jpg`,
+  its smaller copies `<stem>.h<height>.jpg`, and a `<stem>.json` naming the
+  plugin (name + format) and the picture's size, no index, since
   every Plectrify on the machine writes here. Left out of backups (a capture can
   be taken again), removed by a reset. See *Drawer thumbnails*.
 - `tone3000/credentials.json` + `state.json` — the connected TONE3000 account,

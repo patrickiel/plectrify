@@ -24,13 +24,14 @@
   } from '../../lib/engine/types';
   import { pluginIdentityKey } from '../../lib/engine/patches';
   import {
+    drawerPictureFor,
     EMPTY_THUMBNAILS,
     thumbnailFor,
     thumbnailSizeFor,
     type PictureSize,
     type PluginThumbnailState,
   } from '../../lib/engine/pluginThumbnails';
-  import { drawerPicture, drawnPictureHeight, type PictureBox } from './drawerPicture';
+  import { drawnPictureHeight, type PictureBox } from './drawerPicture';
   import { devicePixelRatio } from '../../lib/devicePixels.svelte';
   import {
     HIDE_PLUGIN_DRAG_TYPE,
@@ -507,10 +508,12 @@
   /** Device pixels per CSS pixel inside the drawer. */
   const pictureScale = $derived(devicePixelRatio() * (uiScale || 1));
 
-  /** The height of the drawer's copy of a picture in `box`. A picture whose
-      header could not be read is taken for the engine's own 600×400. */
-  function copyHeight(size: PictureSize | undefined, box: PictureBox): number {
-    return drawnPictureHeight(size ?? { width: 600, height: 400 }, box, pictureScale);
+  /** What a plugin's picture is drawn from in `box`: the shortest of the
+      engine's copies tall enough for it at this scale. A picture whose size
+      the engine did not send is taken for its own 600×400. */
+  function drawnPicture(plugin: PluginInfo, size: PictureSize | undefined, box: PictureBox) {
+    const height = drawnPictureHeight(size ?? { width: 600, height: 400 }, box, pictureScale);
+    return drawerPictureFor(thumbnails, plugin, height) ?? '';
   }
 
   function startPluginDrag(e: DragEvent, plugin: PluginInfo) {
@@ -714,13 +717,15 @@
           <!-- The plugin's own face, at a size that keeps the chip
                its usual height; the tooltip shows it large. Not
                draggable and not a hit target: the chip is what is
-               dragged (see PatchTile on <img> drags). -->
+               dragged (see PatchTile on <img> drags). Drawn from the
+               engine's smallest copy that is sharp here (drawerPicture.ts). -->
           <img
+            src={drawnPicture(plugin, size, CHIP_PICTURE)}
             alt=""
             draggable="false"
+            loading="lazy"
             decoding="async"
             class="pointer-events-none -my-0.5 h-5 w-[30px] flex-none rounded-[3px] object-cover ring-1 ring-ink/15"
-            {@attach drawerPicture(picture, copyHeight(size, CHIP_PICTURE), listEl)}
           />
         {/if}
         {plugin.name}
@@ -770,15 +775,19 @@
           ]}
         >
           {#if picture}
-            <!-- Its width is reserved from the header size, so the tile keeps
-                 its place while the picture is loading or let go of. -->
+            <!-- Each tile has its own picture's shape. Its width and height
+                 are the size the engine sent, which the browser lays the tile
+                 out by before the lazy picture has loaded, so nothing moves
+                 when it arrives. -->
             <img
+              src={drawnPicture(plugin, size, tile.box)}
+              width={size?.width}
+              height={size?.height}
               alt=""
               draggable="false"
+              loading="lazy"
               decoding="async"
-              style:aspect-ratio={size ? `${size.width} / ${size.height}` : '3 / 2'}
               class={['pointer-events-none h-full w-auto object-cover', tile.width]}
-              {@attach drawerPicture(picture, copyHeight(size, tile.box), listEl)}
             />
           {:else}
             <span class={['flex h-full items-center justify-center', tile.empty]}>

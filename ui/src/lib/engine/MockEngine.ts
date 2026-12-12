@@ -57,6 +57,7 @@ import {
   applyThumbnailEvent,
   applyThumbnailStatus,
   EMPTY_THUMBNAILS,
+  type PictureCopy,
   type PluginThumbnailState,
 } from './pluginThumbnails';
 import { IDLE_UPDATE_INSTALL, type UpdateInstallState } from './updateInstall';
@@ -96,6 +97,34 @@ interface StoredThumbnail {
   name: string;
   format: PluginFormat;
   image: string;
+  width?: number;
+  height?: number;
+  copies?: PictureCopy[];
+}
+
+/** `PluginThumbnailStore::copyHeights`: the drawer's smaller copies. */
+const MOCK_COPY_HEIGHTS = [48, 96, 160, 256];
+
+/** A picture's size and the engine's smaller copies of it, made the browser's
+    way (the mock's pictures are data URLs; the engine's are served files). */
+async function mockCopies(
+  image: string,
+): Promise<{ width: number; height: number; copies: PictureCopy[] }> {
+  const img = new Image();
+  img.src = image;
+  await img.decode();
+  const copies = MOCK_COPY_HEIGHTS.filter((height) => height < img.naturalHeight).map((height) => {
+    const canvas = document.createElement('canvas');
+    canvas.height = height;
+    canvas.width = Math.max(1, Math.round((img.naturalWidth * height) / img.naturalHeight));
+    const g = canvas.getContext('2d');
+    if (g) {
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    }
+    return { height, image: canvas.toDataURL('image/jpeg', 0.85) };
+  });
+  return { width: img.naturalWidth, height: img.naturalHeight, copies };
 }
 
 /** Stands in for a patch pack installed under the shared package root, which
@@ -949,6 +978,8 @@ export class MockEngine implements EngineBridge {
   private inputLevelTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor() {
+    this.completeStoredThumbnails();
+
     // No hardware in the browser: MIDI is driven from the console instead
     // (see injectMidi), so learn mode and dispatch stay demoable standalone.
     (window as { plectrifyInjectMidi?: (event: MidiEvent) => void }).plectrifyInjectMidi = (
@@ -2847,6 +2878,21 @@ export class MockEngine implements EngineBridge {
     return state;
   }
 
+  /** Pictures stored before sizes and copies were kept get them now, as the
+      engine's store does on load: a tile laid out without a size moves when
+      its picture arrives. */
+  private completeStoredThumbnails(): void {
+    try {
+      const stored = JSON.parse(localStorage.getItem(THUMBNAILS_KEY) ?? '[]') as unknown;
+      if (!Array.isArray(stored)) return;
+      for (const entry of stored as StoredThumbnail[])
+        if (entry?.image && !entry.width)
+          this.storeThumbnail(entry.name, entry.format, entry.image);
+    } catch {
+      // Nothing stored, or nothing readable: nothing to complete.
+    }
+  }
+
   subscribePluginThumbnails(listener: (state: PluginThumbnailState) => void): () => void {
     this.pluginThumbnailListeners.add(listener);
     listener(this.pluginThumbnails);
@@ -2860,6 +2906,17 @@ export class MockEngine implements EngineBridge {
   }
 
   private storeThumbnail(name: string, format: PluginFormat, image: string): void {
+    // The engine sends a picture with its copies in one event; here they take
+    // a decode, so the picture lands with them once they are made.
+    if (image)
+      void mockCopies(image)
+        .catch(() => ({ width: 0, height: 0, copies: [] }))
+        .then((made) => this.writeThumbnail({ name, format, image, ...made }));
+    else this.writeThumbnail({ name, format, image: '' });
+  }
+
+  private writeThumbnail(picture: StoredThumbnail): void {
+    const { name, format, image } = picture;
     const stored = (() => {
       try {
         const parsed = JSON.parse(localStorage.getItem(THUMBNAILS_KEY) ?? '[]') as unknown;
@@ -2868,9 +2925,9 @@ export class MockEngine implements EngineBridge {
         return [];
       }
     })().filter((e) => !(e.name === name && (e.format ?? 'vst3') === format));
-    if (image) stored.push({ name, format, image });
+    if (image) stored.push(picture);
     this.persist(THUMBNAILS_KEY, stored);
-    this.setPluginThumbnails(applyThumbnailEvent(this.pluginThumbnails, { name, format, image }));
+    this.setPluginThumbnails(applyThumbnailEvent(this.pluginThumbnails, picture));
   }
 
   private thumbnailStatus(name: string, format: PluginFormat, phase: string, reason?: string) {

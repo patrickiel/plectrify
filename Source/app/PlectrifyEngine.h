@@ -562,7 +562,8 @@ private:
         first-open capture, which never replaces and never reports. */
     void scheduleThumbnailCapture (juce::uint32 nodeUid, int delayMs, bool requested);
     void captureThumbnail (juce::uint32 nodeUid, bool requested);
-    void emitPluginThumbnail (const juce::String& name, const juce::String& format, const juce::var& image);
+    void emitPluginThumbnail (const juce::String& name, const juce::String& format,
+                              const PluginThumbnailStore::Picture& picture);
     void emitThumbnailStatus (const PluginIdentity& who, const juce::String& phase,
                               const juce::String& reason = {});
     void emitThumbnailsFrom (std::shared_ptr<std::vector<PluginThumbnailStore::Entry>> entries, size_t index);

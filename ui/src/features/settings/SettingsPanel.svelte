@@ -354,6 +354,88 @@
         MIDI settings…
       </RowButton>
     </Card>
+    <!-- Auto Standby. Named after the amp switch it behaves like, and off by
+         default: nothing may silence or unload a rig on stage unless the user
+         asked for it.
+
+         One toggle over three uniform rows. Unloading is a delay like the
+         others with "Never" as its off value — which is exactly how the
+         setting is stored — so it needs no checkbox of its own, and the list
+         stays flat. The rows are dropped rather than dimmed when the toggle
+         is off: three delays that govern nothing are noise, and their
+         appearing *is* the feedback that the toggle took — which is why they
+         slide rather than snap, so the eye follows the card growing instead of
+         having to re-find what changed.
+
+         Whole card gated away in a DAW: suspension is the host's business
+         (offline render, freeze), and controls that govern nothing are noise. -->
+    {#if capabilities.autoStandby}
+      <Card>
+        <div>
+          <MenuCheckbox
+            checked={appSettings.standbyEnabled}
+            label="Auto standby"
+            onChange={(checked) => onSetAppSettings({ standbyEnabled: checked })}
+          />
+          <p
+            class="mt-[-.15rem] pt-0 pr-[.6rem] pb-[.4rem] pl-[1.95rem] text-[.7rem] leading-[1.35] text-[color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
+          >
+            Saves CPU and RAM while the guitar is quiet.
+          </p>
+        </div>
+
+        {#if appSettings.standbyEnabled}
+          <div transition:slide={reveal.slide()}>
+            <CardRow label="Suspend after" class="font-sans text-[.8rem] font-medium">
+              <Select
+                options={lightDelayOptions}
+                value={String(appSettings.standbyLightAfterMinutes)}
+                filterable={false}
+                size="sm"
+                variant="plain"
+                class="h-[1.65rem] min-w-[5.5rem]"
+                aria-label="Suspend the rig after"
+                onSelect={(value) => onSetAppSettings({ standbyLightAfterMinutes: Number(value) })}
+              />
+            </CardRow>
+            <CardRow label="Wake above" class="font-sans text-[.8rem] font-medium">
+              <Select
+                options={thresholdOptions}
+                value={String(appSettings.standbyWakeThresholdDb)}
+                filterable={false}
+                size="sm"
+                variant="plain"
+                class="h-[1.65rem] min-w-[5.5rem]"
+                aria-label="Wake when the input rises above"
+                onSelect={(value) => onSetAppSettings({ standbyWakeThresholdDb: Number(value) })}
+              />
+            </CardRow>
+            <CardRow label="Unload plugins" class="font-sans text-[.8rem] font-medium">
+              <Select
+                options={deepDelayOptions}
+                value={String(appSettings.standbyDeepAfterMinutes)}
+                filterable={false}
+                size="sm"
+                variant="plain"
+                class="h-[1.65rem] min-w-[5.5rem]"
+                aria-label="Unload the plugins after"
+                onSelect={(value) => onSetAppSettings({ standbyDeepAfterMinutes: Number(value) })}
+              />
+            </CardRow>
+            <!-- Shown only once unloading is actually on: it is the one part of
+               this feature with a cost, and the default state stays clean. -->
+            {#if deepEnabled}
+              <p
+                class="mt-[-.25rem] px-[.6rem] pb-[.4rem] text-[.7rem] leading-[1.35] text-[color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
+                transition:slide={reveal.slide()}
+              >
+                Waking then reloads the rig, which takes a moment.
+              </p>
+            {/if}
+          </div>
+        {/if}
+      </Card>
+    {/if}
     <!-- Plugin folders. The engine already searches the standard folders of
          this OS; this is for everything an installer put elsewhere. The page
          names no path in either direction: Add opens the OS folder picker on
@@ -661,88 +743,6 @@
         non-standard network.
       </p>
     </Card>
-    <!-- Auto Standby. Named after the amp switch it behaves like, and off by
-         default: nothing may silence or unload a rig on stage unless the user
-         asked for it.
-
-         One toggle over three uniform rows. Unloading is a delay like the
-         others with "Never" as its off value — which is exactly how the
-         setting is stored — so it needs no checkbox of its own, and the list
-         stays flat. The rows are dropped rather than dimmed when the toggle
-         is off: three delays that govern nothing are noise, and their
-         appearing *is* the feedback that the toggle took — which is why they
-         slide rather than snap, so the eye follows the card growing instead of
-         having to re-find what changed.
-
-         Whole card gated away in a DAW: suspension is the host's business
-         (offline render, freeze), and controls that govern nothing are noise. -->
-    {#if capabilities.autoStandby}
-      <Card>
-        <div>
-          <MenuCheckbox
-            checked={appSettings.standbyEnabled}
-            label="Auto standby"
-            onChange={(checked) => onSetAppSettings({ standbyEnabled: checked })}
-          />
-          <p
-            class="mt-[-.15rem] pt-0 pr-[.6rem] pb-[.4rem] pl-[1.95rem] text-[.7rem] leading-[1.35] text-[color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
-          >
-            Saves CPU and RAM while the guitar is quiet.
-          </p>
-        </div>
-
-        {#if appSettings.standbyEnabled}
-          <div transition:slide={reveal.slide()}>
-            <CardRow label="Suspend after" class="font-sans text-[.8rem] font-medium">
-              <Select
-                options={lightDelayOptions}
-                value={String(appSettings.standbyLightAfterMinutes)}
-                filterable={false}
-                size="sm"
-                variant="plain"
-                class="h-[1.65rem] min-w-[5.5rem]"
-                aria-label="Suspend the rig after"
-                onSelect={(value) => onSetAppSettings({ standbyLightAfterMinutes: Number(value) })}
-              />
-            </CardRow>
-            <CardRow label="Wake above" class="font-sans text-[.8rem] font-medium">
-              <Select
-                options={thresholdOptions}
-                value={String(appSettings.standbyWakeThresholdDb)}
-                filterable={false}
-                size="sm"
-                variant="plain"
-                class="h-[1.65rem] min-w-[5.5rem]"
-                aria-label="Wake when the input rises above"
-                onSelect={(value) => onSetAppSettings({ standbyWakeThresholdDb: Number(value) })}
-              />
-            </CardRow>
-            <CardRow label="Unload plugins" class="font-sans text-[.8rem] font-medium">
-              <Select
-                options={deepDelayOptions}
-                value={String(appSettings.standbyDeepAfterMinutes)}
-                filterable={false}
-                size="sm"
-                variant="plain"
-                class="h-[1.65rem] min-w-[5.5rem]"
-                aria-label="Unload the plugins after"
-                onSelect={(value) => onSetAppSettings({ standbyDeepAfterMinutes: Number(value) })}
-              />
-            </CardRow>
-            <!-- Shown only once unloading is actually on: it is the one part of
-               this feature with a cost, and the default state stays clean. -->
-            {#if deepEnabled}
-              <p
-                class="mt-[-.25rem] px-[.6rem] pb-[.4rem] text-[.7rem] leading-[1.35] text-[color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
-                transition:slide={reveal.slide()}
-              >
-                Waking then reloads the rig, which takes a moment.
-              </p>
-            {/if}
-          </div>
-        {/if}
-      </Card>
-    {/if}
     <!-- Backup. At the bottom, with Reset under it, because they are the
          cards nobody opens Settings to reach until the day they need them —
          and the only ones that can undo everything above them.

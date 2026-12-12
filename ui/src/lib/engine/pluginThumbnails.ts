@@ -6,8 +6,10 @@ import { visiblePlugins } from './hiddenPlugins';
 /**
  * The module drawer's pictures of plugins (issue #26): a capture of the
  * plugin's own editor, taken the first time it is opened, or an image the user
- * chose. The engine owns the files (`plugin-thumbnails/` in the data root) and
- * sends each picture as a data URL; the page only keeps them by the plugin's
+ * chose. The engine owns the files (`plugin-thumbnails/` in the data root), and
+ * the web view serves them: each picture arrives as an address and a size,
+ * never its bytes, so the page holds a short string per plugin and the browser
+ * loads only what it draws. The page only keeps them by the plugin's
  * identity — name + format, exactly as `hiddenPlugins` does — so a plugin moved
  * to another folder keeps its picture.
  *
@@ -62,20 +64,31 @@ export const IDLE_THUMBNAIL_BATCH: ThumbnailBatchState = {
   crashedLastLaunch: '',
 };
 
-/** A picture's size in pixels, as its file states it. */
+/** A picture's size in pixels. */
 export interface PictureSize {
   width: number;
   height: number;
 }
 
+/** One of the engine's smaller copies of a picture, for the drawer. */
+export interface PictureCopy {
+  height: number;
+  /** Its address. */
+  image: string;
+}
+
 export interface PluginThumbnailState {
-  /** Identity key (`pluginIdentityKey`) → `data:` URL. */
+  /** Identity key (`pluginIdentityKey`) → the picture's address. */
   images: ReadonlyMap<string, string>;
-  /** Identity key → the picture's size, read from its header on arrival, so
-      the drawer can lay a tile out at its final width before the picture is
-      decoded — or while it is unloaded, far from view. Absent when the header
-      could not be read. */
+  /** Identity key → the picture's size, sent with it, so the drawer lays a
+      tile out at its final width before its picture has loaded. Absent when
+      the engine did not know it. */
   sizes: ReadonlyMap<string, PictureSize>;
+  /** Identity key → the engine's smaller copies of the picture, shortest
+      first (`PluginThumbnailStore::copyHeights`). A browser decodes a picture
+      at its own size however small it is drawn, so the drawer shows the
+      shortest copy tall enough for its tile (`drawerPictureFor`). */
+  copies: ReadonlyMap<string, readonly PictureCopy[]>;
   /** Identity key → the last outcome of a capture or choice the user asked
       for. Automatic captures never report. */
   status: ReadonlyMap<string, ThumbnailStatus>;
@@ -85,6 +98,7 @@ export interface PluginThumbnailState {
 export const EMPTY_THUMBNAILS: PluginThumbnailState = {
   images: new Map(),
   sizes: new Map(),
+  copies: new Map(),
   status: new Map(),
   batch: IDLE_THUMBNAIL_BATCH,
 };
@@ -114,74 +128,41 @@ export function applyThumbnailEvent(
   const key = identityOf(data);
   if (key === null) return state;
 
-  const image = (data as { image?: unknown }).image;
+  const event = data as { image?: unknown; width?: unknown; height?: unknown; copies?: unknown };
+  const image = event.image;
   const images = new Map(state.images);
   const sizes = new Map(state.sizes);
-  if (typeof image === 'string' && image.startsWith('data:image/')) {
+  const copies = new Map(state.copies);
+  if (typeof image === 'string' && image !== '') {
     images.set(key, image);
-    const size = pictureSize(image);
-    if (size) sizes.set(key, size);
+    const { width, height } = event;
+    if (typeof width === 'number' && typeof height === 'number' && width > 0 && height > 0)
+      sizes.set(key, { width, height });
     else sizes.delete(key);
-  } else if (images.delete(key)) sizes.delete(key);
-  else return state;
+    const valid = copiesOf(event.copies);
+    if (valid.length > 0) copies.set(key, valid);
+    else copies.delete(key);
+  } else if (images.delete(key)) {
+    sizes.delete(key);
+    copies.delete(key);
+  } else return state;
 
-  return { ...state, images, sizes };
+  return { ...state, images, sizes, copies };
 }
 
-/**
- * A `data:` URL's picture size, read from its header: the JPEG frame header
- * (every stored picture is a JPEG, `PluginThumbnailStore`) or a PNG's IHDR.
- * Only as much of the base64 as the header needs is decoded — a few hundred
- * bytes for the engine's JPEGs, a little more behind a large metadata block.
- * Null when it is neither, or damaged.
- */
-export function pictureSize(dataUrl: string): PictureSize | null {
-  const comma = dataUrl.indexOf(',');
-  if (comma < 0 || !dataUrl.slice(0, comma).endsWith(';base64')) return null;
-  const body = dataUrl.length - comma - 1;
-  for (let chars = 2048; ; chars *= 4) {
-    const take = Math.min(body, chars);
-    let bytes: Uint8Array;
-    try {
-      const binary = atob(dataUrl.slice(comma + 1, comma + 1 + take - (take % 4)));
-      bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    } catch {
-      return null;
-    }
-    const size = readPictureSize(bytes);
-    if (size !== 'more') return size;
-    if (take >= body) return null;
-  }
-}
-
-/** The size from a picture's first bytes; `'more'` when they end before it. */
-function readPictureSize(b: Uint8Array): PictureSize | null | 'more' {
-  const valid = (width: number, height: number) =>
-    width > 0 && height > 0 ? { width, height } : null;
-  if (b.length < 4) return 'more';
-  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
-    if (b.length < 24) return 'more';
-    const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
-    return valid(view.getUint32(16), view.getUint32(20));
-  }
-  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
-  // Walk the segments to the frame header (any SOFn but the DHT/JPG/DAC
-  // markers sharing its range); a scan or the end before one means none.
-  for (let i = 2; ;) {
-    if (i + 4 > b.length) return 'more';
-    if (b[i] !== 0xff) return null;
-    const marker = b[i + 1];
-    if (marker === 0xff) {
-      i += 1;
-      continue;
-    }
-    if (marker === 0xd9 || marker === 0xda) return null;
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      if (i + 9 > b.length) return 'more';
-      return valid((b[i + 7] << 8) | b[i + 8], (b[i + 5] << 8) | b[i + 6]);
-    }
-    i += 2 + ((b[i + 2] << 8) | b[i + 3]);
-  }
+/** The well-formed copies in an event, shortest first. */
+function copiesOf(data: unknown): PictureCopy[] {
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter(
+      (c): c is PictureCopy =>
+        typeof (c as PictureCopy | null)?.height === 'number' &&
+        (c as PictureCopy).height > 0 &&
+        typeof (c as PictureCopy).image === 'string' &&
+        (c as PictureCopy).image !== '',
+    )
+    .map((c) => ({ height: c.height, image: c.image }))
+    .sort((a, b) => a.height - b.height);
 }
 
 /** The state after a `pluginThumbnailStatus` event. */
@@ -280,7 +261,23 @@ export function thumbnailFor(
   return state.images.get(pluginIdentityKey(plugin.name, plugin.format));
 }
 
-/** The size of a plugin's picture, when it has one with a readable header. */
+/**
+ * What the drawer shows for a plugin whose tile needs a picture `height`
+ * device pixels tall: the shortest of the engine's copies at least that tall,
+ * or the picture itself when none is (or the engine sent none).
+ */
+export function drawerPictureFor(
+  state: PluginThumbnailState,
+  plugin: { name: string; format?: PluginFormat },
+  height: number,
+): string | undefined {
+  const key = pluginIdentityKey(plugin.name, plugin.format);
+  const image = state.images.get(key);
+  if (image === undefined) return undefined;
+  return state.copies.get(key)?.find((c) => c.height >= height)?.image ?? image;
+}
+
+/** The size of a plugin's picture, when the engine sent one. */
 export function thumbnailSizeFor(
   state: PluginThumbnailState,
   plugin: { name: string; format?: PluginFormat },
