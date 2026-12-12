@@ -16,8 +16,8 @@
 #
 # Needs one secret beyond the built-in GITHUB_TOKEN: APT_SIGNING_KEY, which
 # signs the Linux update channel (scripts/aptRepository.ts). It lives in the
-# `apt-signing` environment, which only the linux job names and which asks a
-# reviewer to approve each run, so nothing else in the repository can read it.
+# `apt-signing` environment, which only the linux job names and which only
+# runs from main, so nothing else in the repository can read it.
 # Everything published here goes to this repository's GitHub release. Release notes are the commit bullets
 # (the claude CLI that drafts them locally is not on the runners); edit them on
 # GitHub before promoting. Each job also keeps its artifacts on the run for a

@@ -78,8 +78,8 @@ Write the bullets from the corrected release notes, in a player's words:
 ## Notes
 
 **Secrets.** Step 4 needs nothing but the built-in `GITHUB_TOKEN`; step 2's
-Linux job also needs `APT_SIGNING_KEY` (below), and waits for a reviewer to
-approve it. The catalogue signing key is unrelated to releases and stays
+Linux job also needs `APT_SIGNING_KEY` (below), which only a run from `main`
+can read. The catalogue signing key is unrelated to releases and stays
 offline (`packaging/README.md`).
 
 **Linux update channel.** The .deb installs an APT source pointing at
@@ -109,8 +109,9 @@ made this way; its backup and revocation certificate are kept offline beside
 the catalogue key, as `~/.plectrify/apt-signing.key` and
 `apt-signing-revoke.asc`.
 
-Create the environment first (Settings → Environments → `apt-signing`, add
-yourself as a required reviewer). The key never expires on purpose: every
+Create the environment first (Settings → Environments → `apt-signing`,
+deployment branches: selected branches, `main` only — no required reviewers,
+so a release never stops to be approved). The key never expires on purpose: every
 installed copy trusts this one key, so replacing it means shipping a .deb that
 carries the new key while the old one still signs, and only then switching.
 Never sign with a different key without that overlap — installs would stop
