@@ -221,3 +221,20 @@ the entry before touching a patch, and write one with every patch added.
   also what keeps that site from reading the clipboard. A JUCE bump should
   check whether clicks into the plug grant activation by now; if they do,
   the patch can go.
+- `juce-linux-alsa-midi1-client.patch` — a Bluetooth foot controller whose
+  expression pedal sends CC 0 on channel 10 was silent in Plectrify (issue
+  #70): MIDI learn never saw it, nor did a MIDI-aware plugin in the rack,
+  while `aseqdump` showed the whole sweep and the same controller's program
+  changes worked. JUCE registers its ALSA sequencer client as MIDI 2.0 UMP,
+  so the kernel converts every MIDI 1.0 event to MIDI 2.0 protocol before
+  delivery — and MIDI 2.0 carries the bank in its program change, so the
+  converter keeps CC 0 and CC 32 back and folds them into the next one. As
+  controllers they never arrive, on any channel; under gdb JUCE's input
+  thread never saw them. Measured with plain alsa-lib: a client registered
+  as MIDI 1.0 UMP receives CC 0, CC 32 and CC 7, a MIDI 2.0 one only CC 7.
+  The patch registers the client as MIDI 1.0; JUCE's input converter turns
+  MIDI 1.0 UMP packets into the same `MidiMessage`s, and a MIDI 2.0 source
+  is down-converted by the kernel, which loses nothing `juce::MidiInput`
+  could hand out. A JUCE bump should check which version the client
+  registers as; if JUCE starts treating bank select itself, re-measure
+  before dropping the patch.

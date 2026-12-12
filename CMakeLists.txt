@@ -101,6 +101,9 @@ FetchContent_Declare(
     #     unversioned .so names only -dev packages provide, so an installed
     #     .deb showed a black window; it now opens the sonames and reports a
     #     backend that cannot load instead of failing silently (Linux).
+    #   - linux-alsa-midi1-client: the ALSA MIDI client registers as MIDI 2.0,
+    #     so the kernel folds bank select (CC 0/32) into program changes and a
+    #     pedal sending CC 0 is never heard; register as MIDI 1.0 (Linux).
     PATCH_COMMAND  "${CMAKE_COMMAND}"
                    "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
                    "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce-disable-webview2-zoom.patch"
@@ -189,6 +192,11 @@ FetchContent_Declare(
            COMMAND "${CMAKE_COMMAND}"
                    "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
                    "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce-linux-webkit-clipboard.patch"
+                   "-DSOURCE_DIR=<SOURCE_DIR>"
+                   -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
+           COMMAND "${CMAKE_COMMAND}"
+                   "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+                   "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce-linux-alsa-midi1-client.patch"
                    "-DSOURCE_DIR=<SOURCE_DIR>"
                    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
 )
