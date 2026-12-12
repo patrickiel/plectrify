@@ -189,6 +189,16 @@ export const JUCE_PATCHES = [
     marker: 'PLECTRIFY_NO_ZERO_BLOCK_SPIN',
   },
   {
+    patch: 'cmake/juce-midi-input-connected-decl.patch',
+    file: 'modules/juce_audio_devices/midi_io/juce_MidiDevices.h',
+    marker: 'PLECTRIFY_MIDI_INPUT_IS_CONNECTED_DECL',
+  },
+  {
+    patch: 'cmake/juce-midi-input-connected.patch',
+    file: 'modules/juce_audio_devices/midi_io/juce_MidiDevices.cpp',
+    marker: 'PLECTRIFY_MIDI_INPUT_IS_CONNECTED',
+  },
+  {
     patch: 'cmake/juce-linux-webkit-versioned-sonames.patch',
     file: 'modules/juce_gui_extra/native/juce_WebBrowserComponent_linux.cpp',
     marker: 'PLECTRIFY_WEBKIT_VERSIONED_SONAMES',

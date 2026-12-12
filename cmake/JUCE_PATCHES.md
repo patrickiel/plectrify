@@ -132,6 +132,22 @@ the entry before touching a patch, and write one with every patch added.
 - `juce-no-zero-block-spin.patch` — the guard on the other side of that:
   `CallbackMaxSizeEnforcer` passes a block through whole when its maximum
   is 0 rather than looping, for the next backend that reports one.
+- `juce-midi-input-connected.patch` and `juce-midi-input-connected-decl.patch`
+  — a Bluetooth foot controller went silent after it reconnected, until the
+  app was restarted (issue #71); its kernel log showed four reconnects in
+  half an hour. It comes back at the same ALSA client:port, so its identifier
+  never leaves `MidiInput::getAvailableDevices()` and `MidiInputManager`'s
+  identifier diff saw nothing to do, while the subscription JUCE made had
+  died with the old port. JUCE notices: the ALSA backend tells the input's
+  `ump::Input` that its source port exited, and it marks itself dead
+  (`isAlive()`). The legacy `MidiInput` wraps that connection without
+  exposing it, so the pair adds `MidiInput::isConnected()` returning it, and
+  the poll reopens an input that answers false. Two files, so two patches
+  (declaration, definition), each declared in `JUCE_PATCHES` against its own
+  file. Reproduced without the controller by deleting and re-creating an
+  ALSA port at the same address. On a backend that never reports a
+  disconnect it stays true, which is the old behaviour. A JUCE bump should
+  check whether `MidiInput` has grown a way to ask; if so, the pair can go.
 - `juce-linux-webkit-versioned-sonames.patch` — JUCE 8.0.14's WebKitGTK
   backend dlopens `libwebkit2gtk-4.1.so`, `libgtk-3.so` and their
   dependencies by their **unversioned** names, which Debian and Ubuntu ship

@@ -1,0 +1,22 @@
+Declare MidiInput::isConnected(); the definition is juce-midi-input-connected.patch.
+
+A pair, split by file because each JUCE_PATCHES entry names the one file its
+patch touches: this half is the declaration in the header, the other half the
+definition in juce_MidiDevices.cpp. Why the function exists is in that patch.
+diff --git a/modules/juce_audio_devices/midi_io/juce_MidiDevices.h b/modules/juce_audio_devices/midi_io/juce_MidiDevices.h
+index 89c2a2568..3f76d33fc 100644
+--- a/modules/juce_audio_devices/midi_io/juce_MidiDevices.h
++++ b/modules/juce_audio_devices/midi_io/juce_MidiDevices.h
+@@ -236,6 +236,12 @@ public:
+     /** Returns the EndpointId that uniquely identifies the UMP endpoint that contains this input. */
+     ump::EndpointId getEndpointId() const;
+ 
++    /** PLECTRIFY_MIDI_INPUT_IS_CONNECTED_DECL: false once the port this input was opened on
++        has gone away (a Bluetooth controller dropping its link, a cable pulled), even if a
++        port with the same identifier has come back since: the subscription went with the old
++        port, so nothing arrives until the input is opened again. Message thread only. */
++    bool isConnected() const;
++
+     /** Adds an input listener. */
+     void addCallback (MidiInputCallback&);
+ 

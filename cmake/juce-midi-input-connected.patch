@@ -1,0 +1,48 @@
+Let a MidiInput say whether its device is still connected.
+
+A Bluetooth MIDI controller that drops its link and reconnects comes back at
+the same ALSA client:port, so it keeps the same identifier, while the
+subscription JUCE made died with the old port. A host that diffs
+MidiInput::getAvailableDevices() by identifier - which is all the legacy API
+allows - sees nothing change and keeps an input that will never deliver
+another message: the foot controller of issue #71 went silent four times in
+half an hour, until Plectrify was restarted.
+
+JUCE does notice. When a connected source port exits, the ALSA backend tells
+the input's ump::Input, which marks itself dead (isAlive() returns false; the
+ump::Input documentation names dropped Bluetooth connections explicitly). The
+legacy MidiInput wraps that ump::Input but never exposes it. This adds
+MidiInput::isConnected(), answering the wrapped connection's isAlive(), so
+the host can close and reopen the input. On a backend that never reports a
+disconnect it stays true, which is today's behaviour. The declaration is
+juce-midi-input-connected-decl.patch.
+diff --git a/modules/juce_audio_devices/midi_io/juce_MidiDevices.cpp b/modules/juce_audio_devices/midi_io/juce_MidiDevices.cpp
+index 7282c1939..c36f86f08 100644
+--- a/modules/juce_audio_devices/midi_io/juce_MidiDevices.cpp
++++ b/modules/juce_audio_devices/midi_io/juce_MidiDevices.cpp
+@@ -133,6 +133,11 @@ public:
+         return connection.getEndpointId();
+     }
+ 
++    bool isConnected() const
++    {
++        return connection.isAlive();
++    }
++
+     ~Impl() override
+     {
+         connection.removeConsumer (*this);
+@@ -316,6 +321,13 @@ ump::EndpointId MidiInput::getEndpointId() const
+     return pimpl->getEndpointId();
+ }
+ 
++// PLECTRIFY_MIDI_INPUT_IS_CONNECTED: the ump::Input behind this input nulls itself when the
++// backend reports its port gone; the legacy wrapper had no way to ask.
++bool MidiInput::isConnected() const
++{
++    return pimpl->isConnected();
++}
++
+ void MidiInput::addCallback (MidiInputCallback& callback)
+ {
+     pimpl->addCallback (callback);

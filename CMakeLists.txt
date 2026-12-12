@@ -97,6 +97,10 @@ FetchContent_Declare(
     #     playback buffer, so every block is written where the hardware is
     #     already reading - steady crackle on a USB interface until a reopen
     #     happens to land on a better phase (Linux).
+    #   - midi-input-connected(-decl): MidiInput::isConnected(), so a
+    #     Bluetooth MIDI controller that reconnects at the same identifier is
+    #     reopened instead of silently left unsubscribed (all OSes; the
+    #     declaration and definition are one patch per file).
     #   - linux-webkit-versioned-sonames: the WebKitGTK backend dlopens the
     #     unversioned .so names only -dev packages provide, so an installed
     #     .deb showed a black window; it now opens the sonames and reports a
@@ -154,6 +158,16 @@ FetchContent_Declare(
            COMMAND "${CMAKE_COMMAND}"
                    "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
                    "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce-no-zero-block-spin.patch"
+                   "-DSOURCE_DIR=<SOURCE_DIR>"
+                   -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
+           COMMAND "${CMAKE_COMMAND}"
+                   "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+                   "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce-midi-input-connected-decl.patch"
+                   "-DSOURCE_DIR=<SOURCE_DIR>"
+                   -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
+           COMMAND "${CMAKE_COMMAND}"
+                   "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+                   "-DPATCH_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/juce-midi-input-connected.patch"
                    "-DSOURCE_DIR=<SOURCE_DIR>"
                    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
            COMMAND "${CMAKE_COMMAND}"

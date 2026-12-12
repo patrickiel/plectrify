@@ -42,20 +42,31 @@ void MidiInputManager::timerCallback()
 void MidiInputManager::refreshDevices()
 {
     const auto available = juce::MidiInput::getAvailableDevices();
-    bool changed = false;
+    // Compared as a set: a reopened input joins the end of the list.
+    const auto sortedNames = [this]
+    {
+        auto names = openDeviceNames();
+        names.sort (false);
+        return names;
+    };
+    const auto openBefore = sortedNames();
 
-    // Drop inputs whose device has vanished.
+    // Drop inputs whose device has vanished, and inputs whose device went away
+    // and came back between two polls. A Bluetooth controller that reconnects
+    // returns at the same ALSA client:port, so its identifier never leaves the
+    // list, but the subscription went with the old port and nothing arrives
+    // until the input is opened again (issue #71). isConnected() is how JUCE
+    // says so; the pass below then reopens it in this same refresh.
     for (int i = (int) inputs.size(); --i >= 0;)
     {
         const auto identifier = inputs[(size_t) i]->getIdentifier();
         const bool stillPresent = std::any_of (available.begin(), available.end(),
                                                [&] (const juce::MidiDeviceInfo& d)
                                                { return d.identifier == identifier; });
-        if (! stillPresent)
+        if (! stillPresent || ! inputs[(size_t) i]->isConnected())
         {
             inputs[(size_t) i]->stop();
             inputs.erase (inputs.begin() + i);
-            changed = true;
         }
     }
 
@@ -72,11 +83,12 @@ void MidiInputManager::refreshDevices()
         {
             input->start();
             inputs.push_back (std::move (input));
-            changed = true;
         }
     }
 
-    if (changed && onDevicesChanged != nullptr)
+    // A reconnect closes and reopens the same device, which is no change to
+    // the set the page shows.
+    if (sortedNames() != openBefore && onDevicesChanged != nullptr)
         onDevicesChanged (openDeviceNames());
 }
 
