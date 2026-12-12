@@ -458,7 +458,7 @@ export type Tone3000Architecture = (typeof TONE3000_ARCHITECTURES)[number];
 
 /** User preferences for the application itself. These survive restarts but are
     deliberately excluded from saved rigs and the working session. */
-/** The drawer's three plugin sizes, smallest first. */
+/** The drawer's four plugin sizes, smallest first. */
 export type DrawerPluginSize = 'small' | 'medium' | 'large' | 'xlarge';
 
 export interface AppSettings {
@@ -487,7 +487,7 @@ export interface AppSettings {
   drawerOpenSection: string;
   /** How large the drawer draws its plugins: `small` is the text chip (with
       the plugin's picture beside the name when it has one), `medium`,
-      `large` and `xlarge` are tiles led by the picture, as wide as it is.
+      `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.
       See pluginThumbnails.ts. */
   drawerPluginSize: DrawerPluginSize;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in

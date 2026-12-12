@@ -75,7 +75,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   drawerHeight: 248,
   drawerCollapsed: false,
   drawerOpenSection: '',
-  drawerPluginSize: 'small',
+  drawerPluginSize: 'medium',
   drawerPatchOrder: {},
   hiddenPlugins: [],
   catalogueHintDismissed: false,
@@ -337,9 +337,9 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     drawerOpenSection:
       typeof candidate?.drawerOpenSection === 'string' ? candidate.drawerOpenSection : '',
     drawerPluginSize:
-      (['medium', 'large', 'xlarge'] as const).find(
+      (['small', 'medium', 'large', 'xlarge'] as const).find(
         (size) => size === candidate?.drawerPluginSize,
-      ) ?? 'small',
+      ) ?? 'medium',
     drawerPatchOrder: patchOrderMap(candidate?.drawerPatchOrder),
     hiddenPlugins: normalizeHiddenPlugins(candidate?.hiddenPlugins),
     catalogueHintDismissed: bool(
