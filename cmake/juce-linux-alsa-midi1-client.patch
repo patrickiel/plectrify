@@ -1,0 +1,36 @@
+Register the ALSA sequencer client as MIDI 1.0, so bank select arrives.
+
+JUCE 8.0.14 registers its client as a MIDI 2.0 UMP client. The kernel then
+converts every MIDI 1.0 event to MIDI 2.0 protocol before delivering it, and
+MIDI 2.0 carries the bank inside its program change message: the converter
+holds CC 0 and CC 32 back and folds them into the next program change, so as
+controllers they never arrive. A Bluetooth foot controller whose expression
+pedal sends CC 0 on channel 10 was therefore silent in Plectrify - in MIDI
+learn and to MIDI-aware hosted plugins alike - while aseqdump saw the whole
+sweep and the same controller's program changes worked (issue #70).
+Measured with plain alsa-lib: a receiving client registered as MIDI 1.0 UMP
+gets CC 0, CC 32 and CC 7; one registered as MIDI 2.0 UMP gets CC 7 only.
+
+As a MIDI 1.0 client every controller is delivered as a MIDI 1.0 UMP packet,
+which JUCE's input converter turns into the same MidiMessage as before. A
+MIDI 2.0 source is down-converted by the kernel, which costs nothing here:
+juce::MidiInput only ever hands out MIDI 1.0 messages.
+diff --git a/modules/juce_audio_devices/native/juce_Midi_linux.cpp b/modules/juce_audio_devices/native/juce_Midi_linux.cpp
+index 515fdc2a5..07990dd99 100644
+--- a/modules/juce_audio_devices/native/juce_Midi_linux.cpp
++++ b/modules/juce_audio_devices/native/juce_Midi_linux.cpp
+@@ -543,8 +543,13 @@ struct AlsaMidiHelpers
+             snd_seq_nonblock (handle, SND_SEQ_NONBLOCK);
+             snd_seq_set_client_name (handle, getAlsaMidiName().toRawUTF8());
+ 
++            // PLECTRIFY_ALSA_MIDI1_CLIENT: a MIDI 2.0 client has every MIDI 1.0
++            // event converted to MIDI 2.0 by the kernel, which folds bank select
++            // (CC 0 and CC 32) into the next program change instead of delivering
++            // it, so a pedal sending CC 0 is never heard. As a MIDI 1.0 client
++            // every controller arrives; MIDI 2.0 sources are down-converted.
+             if (snd_seq_set_client_midi_version != nullptr)
+-                snd_seq_set_client_midi_version (handle, SND_SEQ_CLIENT_UMP_MIDI_2_0);
++                snd_seq_set_client_midi_version (handle, SND_SEQ_CLIENT_UMP_MIDI_1_0);
+ 
+             return rawToUniquePtr (new Client (l, handle));
+         }

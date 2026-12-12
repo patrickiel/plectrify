@@ -580,6 +580,9 @@ changing the tooling itself. Two rules hold wherever the catalogue is touched:
     `testBypassIsHostOwned`).
   - **Linux audio** — `juce-linux-alsa-duplex-prefill`,
     `juce-jack-buffer-size` and `juce-no-zero-block-spin`.
+  - **Linux MIDI** — `juce-linux-alsa-midi1-client` (issue #70: as a MIDI
+    2.0 client the kernel folds bank select, CC 0/32, into program changes,
+    so a pedal sending CC 0 was never heard).
   - **The older plugin format against FST** —
     `juce-vst2-speaker-arrangement-size`, `juce-vst2-pin-properties-padding`,
     `juce-vst2-midi-key-name-storage` and `juce-vst2-scale-before-open` (see
