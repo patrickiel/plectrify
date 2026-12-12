@@ -10,6 +10,7 @@
     ArrowsInLineVerticalIcon,
     ArrowsOutCardinalIcon,
     PianoKeysIcon,
+    PlugsConnectedIcon,
     SlidersHorizontalIcon,
     PaletteIcon,
     CaretRightIcon,
@@ -101,6 +102,9 @@
     onKnobMidiClear: (knobId: string) => void;
     onModuleMidiLearnToggle: () => void;
     onModuleMidiClear: () => void;
+    /** Flip the module's "Receive MIDI" switch (`RackModule.receiveMidi`).
+        The row is offered only when the plugin takes MIDI at all. */
+    onToggleReceiveMidi: () => void;
     /** Saved patches available for this module's plugin, grouped and ordered
         exactly as the drawer files them — see PatchBar. */
     patchSections: PatchGroup[];
@@ -178,6 +182,7 @@
     onKnobMidiClear,
     onModuleMidiLearnToggle,
     onModuleMidiClear,
+    onToggleReceiveMidi,
     patchSections,
     onSavePatch,
     onUpdatePatch,
@@ -1353,6 +1358,24 @@
                     <span class="menu-row-hint">learn</span>
                   {/if}
                 </button>
+                {#if module.acceptsMidi && !module.missing}
+                  <!-- Whether the controllers reach the plugin itself — a
+                     wah following an expression pedal (issue #67). Only on a
+                     plugin that takes MIDI, since it means nothing anywhere
+                     else. On by default; off is for a controller also learned
+                     onto one of this card's knobs or a scene trigger, which
+                     would otherwise act twice. Leaves the menu open, so the
+                     hint flipping is the confirmation. -->
+                  <button
+                    class={['menu-row', { 'menu-row-active': module.receiveMidi !== false }]}
+                    aria-pressed={module.receiveMidi !== false}
+                    onclick={onToggleReceiveMidi}
+                  >
+                    <PlugsConnectedIcon size={15} weight="regular" aria-hidden="true" />
+                    <span class="menu-row-label">Receive MIDI</span>
+                    <span class="menu-row-hint">{module.receiveMidi === false ? 'off' : 'on'}</span>
+                  </button>
+                {/if}
                 <!-- The card's look: four pickers with sixteen icons among
                    them, more height than the whole menu, and the part
                    visited least — a module is coloured once, when it is

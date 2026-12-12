@@ -124,6 +124,7 @@ private:
     void handleMoveModule (const juce::var& payload);
     void handleSwapModules (const juce::var& payload);
     void handleSetBypass (const juce::var& payload);
+    void handleSetReceiveMidi (const juce::var& payload);
     void handleSetParam (const juce::var& payload);
     // Batched variants used by scene switches: many values / bypass flags in
     // one bridge event, applied without interrupting audio.

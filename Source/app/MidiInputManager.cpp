@@ -1,9 +1,11 @@
 #include "MidiInputManager.h"
 
 MidiInputManager::MidiInputManager (std::function<void (const juce::var&)> onEventsIn,
-                                    std::function<void (const juce::StringArray&)> onDevicesChangedIn)
+                                    std::function<void (const juce::StringArray&)> onDevicesChangedIn,
+                                    std::function<void (const juce::MidiMessage&)> onRawMessageIn)
     : onEvents (std::move (onEventsIn)),
-      onDevicesChanged (std::move (onDevicesChangedIn))
+      onDevicesChanged (std::move (onDevicesChangedIn)),
+      onRawMessage (std::move (onRawMessageIn))
 {
     refreshDevices();
     startTimer (2000);
@@ -80,6 +82,11 @@ void MidiInputManager::refreshDevices()
 
 void MidiInputManager::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
 {
+    // The rack's copy first and whole: the reduction below is the page's
+    // business, and a plugin may want what it drops (note-offs, pitch bend).
+    if (onRawMessage != nullptr)
+        onRawMessage (message);
+
     PendingEvent event;
 
     if (message.isController())

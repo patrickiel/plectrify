@@ -102,6 +102,17 @@ export interface RackModule {
   /** CSS material laid under the card's tint. UI-only; unset means none. */
   texture?: ModuleTexture;
   bypassed: boolean;
+  /** True when the hosted plugin takes MIDI at all — the only modules that
+      offer the "Receive MIDI" switch. Absent means it does not (or is
+      missing, or unloaded in deep standby). */
+  acceptsMidi?: boolean;
+  /** The module's "Receive MIDI" switch: whether the rig's MIDI — the
+      controllers in the standalone, the track in a DAW — reaches the plugin.
+      Absent or true means on, the default. Off is for a controller that is
+      also learned onto one of the module's knobs or a scene trigger, which
+      would otherwise act twice. Engine-owned like `bypassed`, and saved with
+      the rig. */
+  receiveMidi?: boolean;
   /** True when the hosted plugin could not be loaded (uninstalled or failing
       to instantiate). The module stays in the chain as a placeholder that
       passes audio straight through — audibly like a bypassed module — and its

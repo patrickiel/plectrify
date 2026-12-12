@@ -97,8 +97,8 @@ void PlectrifyAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // Host MIDI, reduced to the three trigger-capable kinds the page acts on
     // (see MidiInputManager's contract) and queued lock-free for the engine
-    // tick to flush. The rack graph itself has no MIDI node, so nothing else
-    // reads the buffer.
+    // tick to flush. The buffer itself goes on, untouched, into the graph
+    // below, whose MIDI input node hands it to every module receiving MIDI.
     for (const auto metadata : midiMessages)
     {
         const auto message = metadata.getMessage();

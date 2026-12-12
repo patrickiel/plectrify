@@ -105,6 +105,12 @@ RackProcessor::RackProcessor()
         std::make_unique<AudioGraphIOProcessor> (AudioGraphIOProcessor::audioInputNode));
     audioOutputNode = graph.addNode (
         std::make_unique<AudioGraphIOProcessor> (AudioGraphIOProcessor::audioOutputNode));
+    // Whatever MIDI reaches the graph — the player's collector in the
+    // standalone, the host track in a DAW — enters here and fans out to every
+    // slot that receives it. There is no MIDI output node: what a plugin emits
+    // goes nowhere, so nothing it generates can reach a neighbour or the host.
+    midiInputNode = graph.addNode (
+        std::make_unique<AudioGraphIOProcessor> (AudioGraphIOProcessor::midiInputNode));
 
     auto router = std::make_unique<InputRouterProcessor>();
     inputRouter = router.get();
@@ -572,6 +578,30 @@ void RackProcessor::setBypassed (NodeID nodeID, bool shouldBypass)
     if (auto* node = graph.getNodeForId (nodeID))
         node->setBypassed (shouldBypass);
     ++revision;
+}
+
+bool RackProcessor::setReceiveMidi (const juce::String& clientId, bool receive)
+{
+    auto slot = std::find_if (slots.begin(), slots.end(),
+                              [&] (const Slot& s) { return s.clientId == clientId; });
+    if (slot == slots.end() || slot->receiveMidi == receive)
+        return false;
+
+    slot->receiveMidi = receive;
+
+    // One edge, not a rebuild: the graph rebuilds its render sequence off the
+    // audio thread and swaps it in whole, so there is nothing half-built to
+    // hide behind a suspension, and the rest of the rig keeps playing.
+    if (acceptsMidi (slot->nodeID))
+    {
+        if (receive)
+            graph.addConnection (midiConnectionFor (*slot));
+        else
+            graph.removeConnection (midiConnectionFor (*slot));
+    }
+
+    ++revision;
+    return true;
 }
 
 bool RackProcessor::setBypassedBatch (const std::vector<std::pair<juce::String, bool>>& byClientId)
@@ -1193,6 +1223,21 @@ bool RackProcessor::passesAudio (NodeID nodeID) const
     return counts.ins > 0 && counts.outs > 0;
 }
 
+bool RackProcessor::acceptsMidi (NodeID nodeID) const
+{
+    if (auto* node = graph.getNodeForId (nodeID))
+        if (auto* processor = node->getProcessor())
+            return processor->acceptsMidi();
+
+    return false;
+}
+
+juce::AudioProcessorGraph::Connection RackProcessor::midiConnectionFor (const Slot& slot) const
+{
+    constexpr auto midi = juce::AudioProcessorGraph::midiChannelIndex;
+    return { { midiInputNode->nodeID, midi }, { slot.nodeID, midi } };
+}
+
 void RackProcessor::rebuildConnections()
 {
     // Every topology change funnels through here, so this is also where the
@@ -1206,6 +1251,15 @@ void RackProcessor::rebuildConnections()
     // change, so toggling it never suspends audio.
     for (auto& connection : graph.getConnections())
         graph.removeConnection (connection);
+
+    // MIDI first, since the audio routing below returns early. It does not
+    // follow the chain: every receiving slot hears the input directly, so
+    // where a module sits — serial, in a lane, after a plugin that eats MIDI —
+    // changes nothing about what it is sent. Includes plugins passesAudio()
+    // keeps out of the audio routing, which still run and may still want it.
+    for (const auto& slot : slots)
+        if (slot.receiveMidi && acceptsMidi (slot.nodeID))
+            graph.addConnection (midiConnectionFor (slot));
 
     // The rack routes stereo, but a hosted plugin is whatever its own bus
     // layout says — the graph never renegotiates it, and an edge naming a

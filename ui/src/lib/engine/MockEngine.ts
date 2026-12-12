@@ -833,6 +833,11 @@ const MOCK_APP_INFO: AppInfo = {
   plugins: { known: MOCK_PLUGINS.length, blacklisted: MOCK_BLACKLIST.length },
 };
 
+/** Plugins that take MIDI in the mock library, so the module menu's "Receive
+    MIDI" row can be tried in `pnpm dev` — a drive standing in for the wah or
+    whammy a pedal would really drive. */
+const MOCK_MIDI_PLUGINS = new Set(['Mock Drive']);
+
 function makeModule(pluginId: string): RackModule {
   const availableParams: ParamRef[] = MOCK_PARAM_NAMES.map((name, index) => ({
     index,
@@ -852,6 +857,7 @@ function makeModule(pluginId: string): RackModule {
     pluginVersion: MOCK_PLUGIN_VERSIONS[plugin.name],
     pluginManufacturer: plugin.manufacturer,
     bypassed: false,
+    acceptsMidi: MOCK_MIDI_PLUGINS.has(plugin.name) || undefined,
     params: [],
     availableParams,
   };
@@ -865,11 +871,16 @@ function makeModule(pluginId: string): RackModule {
     while the plugin is away. */
 function withMissingState(module: RackModule): RackModule {
   if (MOCK_PLUGINS.some((p) => p.name === module.name)) {
-    return module.missing
-      ? { ...module, missing: undefined, availableParams: makeModule(module.name).availableParams }
-      : module;
+    if (!module.missing) return module;
+    const fresh = makeModule(module.name);
+    return {
+      ...module,
+      missing: undefined,
+      acceptsMidi: fresh.acceptsMidi,
+      availableParams: fresh.availableParams,
+    };
   }
-  return { ...module, missing: true, availableParams: [] };
+  return { ...module, missing: true, acceptsMidi: undefined, availableParams: [] };
 }
 
 /**
@@ -1795,6 +1806,15 @@ export class MockEngine implements EngineBridge {
     if (!result.changed) return;
     this.rack = result.rack;
     this.emit();
+  }
+
+  setReceiveMidi(id: string, receive: boolean): void {
+    // Stored only when off, like the native engine's rig files.
+    this.rack = this.rack.map((m) =>
+      m.id === id ? { ...m, receiveMidi: receive ? undefined : false } : m,
+    );
+    this.emit();
+    this.persistWorking();
   }
 
   setBypass(id: string, bypassed: boolean): void {

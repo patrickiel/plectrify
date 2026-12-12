@@ -160,6 +160,11 @@ export interface EngineBridge {
       split's position changes: only the two payloads trade places. */
   swapModules(moduleIdA: string, moduleIdB: string): void;
   setBypass(id: string, bypassed: boolean): void;
+  /** Switch whether a module's plugin hears the rig's MIDI (see
+      `RackModule.receiveMidi`). Gapless: one MIDI edge in the graph changes,
+      the rest of the rig keeps playing. A no-op on a module whose plugin
+      takes no MIDI, beyond remembering the choice. */
+  setReceiveMidi(id: string, receive: boolean): void;
 
   /** Set a normalised (0..1) value on the plugin parameter behind a knob. */
   setParam(moduleId: string, paramIndex: number, value: number): void;
