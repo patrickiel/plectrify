@@ -1,9 +1,12 @@
+import type { AppInfo } from './types';
+
 /**
  * Installing a newer Plectrify from inside the app.
  *
  * The engine does all of it — fetches the release manifest, downloads the
  * installer, verifies it, runs it silently and quits once the installer is
- * past the UAC prompt, after which the installer relaunches the new version —
+ * past the UAC prompt (on macOS, the administrator password prompt), after
+ * which the installer relaunches the new version —
  * and reports on one `updateInstallState` stream. This module is the page's
  * half: the shape of that stream, the reducer over it, and the wording, which
  * lives here rather than in C++ for the same reason `describeBackupError` does.
@@ -13,13 +16,19 @@
  * `installPackages` and `backupState` use: fire the intent, then read a stream
  * of state.
  *
- * Windows standalone only (HostCapabilities.selfUpdate); everywhere else the
- * notice keeps its browser "Download" button.
+ * The Windows and macOS standalone only (HostCapabilities.selfUpdate);
+ * everywhere else the notice keeps its browser "Download" button. The wording
+ * takes `AppInfo.platform`, since the prompt being waited on and the place to
+ * reopen the app from differ between the two.
  */
+
+/** Which OS the wording is for — AppInfo's own discriminator. */
+export type UpdatePlatform = AppInfo['platform'];
 
 /** Where the run has got to.
  *
- * `launching` is the installer started and the UAC prompt possibly on screen;
+ * `launching` is the installer started and the UAC prompt possibly on screen
+ * (on macOS, osascript's administrator password prompt);
  * `installing` is the prompt accepted — the app is about to quit and will not
  * be back until the installer relaunches it. `failed` covers a declined prompt
  * too, though a declined prompt comes back as `idle`: it is the user saying
@@ -89,7 +98,10 @@ export function isUpdateInstallBusy(state: UpdateInstallState): boolean {
 }
 
 /** What the notice says under its progress bar. */
-export function describeUpdateInstallPhase(state: UpdateInstallState): string {
+export function describeUpdateInstallPhase(
+  state: UpdateInstallState,
+  platform?: UpdatePlatform,
+): string {
   switch (state.phase) {
     case 'downloading':
       return state.totalBytes > 0
@@ -98,7 +110,9 @@ export function describeUpdateInstallPhase(state: UpdateInstallState): string {
     case 'verifying':
       return 'Verifying the download…';
     case 'launching':
-      return 'Waiting for Windows to allow the installer…';
+      if (platform === 'macos') return 'Waiting for your administrator password…';
+      if (platform === 'windows') return 'Waiting for Windows to allow the installer…';
+      return 'Waiting for the installer to start…';
     case 'installing':
       return 'Installing… Plectrify will close and reopen in a moment.';
     default:
@@ -117,7 +131,10 @@ export function formatDownloadProgress(receivedBytes: number, totalBytes: number
     the wording lives here, next to the rest of the notice's copy. Every one
     of them leaves the browser download as the way forward, so none says
     "give up". */
-export function describeUpdateInstallError(error: string | undefined): string {
+export function describeUpdateInstallError(
+  error: string | undefined,
+  platform?: UpdatePlatform,
+): string {
   switch (error) {
     case 'pluginInUse':
       return 'A Plectrify plugin is open in another app, which holds the files the update replaces. Close that app, then try again.';
@@ -138,9 +155,11 @@ export function describeUpdateInstallError(error: string | undefined): string {
     case 'checksum':
       return "The download didn't match the release's checksum, so it was discarded.";
     case 'launch':
-      return "Couldn't start the installer. If Plectrify has closed, reopen it from the Start menu.";
+      return platform === 'macos'
+        ? "Couldn't start the installer. If Plectrify has closed, reopen it from the Applications folder."
+        : "Couldn't start the installer. If Plectrify has closed, reopen it from the Start menu.";
     case 'unsupported':
-      return 'Installing from inside the app is only available on Windows.';
+      return 'Installing from inside the app is only available on Windows and macOS.';
     default:
       return error || 'Something went wrong.';
   }

@@ -1442,7 +1442,7 @@ export class MockEngine implements EngineBridge {
   private backupListeners = new Set<(state: BackupState) => void>();
 
   // The in-app update, simulated: a download that takes a few seconds, a
-  // verify, the installer "waiting for Windows", then the moment the real app
+  // verify, the installer waiting on its prompt, then the moment the real app
   // quits — which here is a console line and a return to idle, since a
   // browser tab has nothing to relaunch. Cancel is honoured mid-download.
   private updateInstall: UpdateInstallState = { ...IDLE_UPDATE_INSTALL };

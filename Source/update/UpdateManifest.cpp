@@ -3,6 +3,17 @@
 namespace plectrify::update
 {
 
+const UpdateTarget* currentTarget() noexcept
+{
+   #if JUCE_WINDOWS
+    return &windowsTarget;
+   #elif JUCE_MAC
+    return &macosTarget;
+   #else
+    return nullptr;
+   #endif
+}
+
 std::optional<std::array<int, 3>> parseVersion (const juce::String& value)
 {
     auto text = value.trim();
@@ -46,24 +57,24 @@ bool isNewerVersion (const juce::String& candidate, const juce::String& current)
     return false;
 }
 
-bool isPlausibleInstallerName (const juce::String& name)
+bool isPlausibleInstallerName (const juce::String& name, const juce::String& suffix)
 {
-    if (name.isEmpty() || name.length() > 128)
+    if (name.isEmpty() || name.length() > 128 || suffix.isEmpty())
         return false;
 
-    if (! name.endsWithIgnoreCase (".exe") || name.startsWithChar ('.'))
+    if (! name.endsWithIgnoreCase (suffix) || name.length() == suffix.length() || name.startsWithChar ('.'))
         return false;
 
     static const juce::String allowed ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-");
     return name.containsOnly (allowed);
 }
 
-std::optional<ReleaseManifest> parseReleaseManifest (const juce::var& document)
+std::optional<ReleaseManifest> parseReleaseManifest (const juce::var& document, const UpdateTarget& target)
 {
     if (! document.isObject())
         return std::nullopt;
 
-    if (document["platform"].toString() != windowsPlatform)
+    if (document["platform"].toString() != target.platform)
         return std::nullopt;
 
     ReleaseManifest manifest;
@@ -74,7 +85,7 @@ std::optional<ReleaseManifest> parseReleaseManifest (const juce::var& document)
     if (! parseVersion (manifest.version) || manifest.version.startsWithIgnoreCase ("v"))
         return std::nullopt;
 
-    if (! isPlausibleInstallerName (manifest.installer))
+    if (! isPlausibleInstallerName (manifest.installer, target.installerSuffix))
         return std::nullopt;
 
     if (manifest.sha256.length() != 64 || ! manifest.sha256.containsOnly ("0123456789abcdef"))
@@ -87,7 +98,7 @@ juce::String latestAssetUrl (const juce::String& assetName)
 {
    #if JUCE_DEBUG
     // A Debug build can be pointed at a directory of one's own — a local
-    // server holding a hand-written release-manifest.json beside an installer
+    // server holding a hand-written manifest beside an installer
     // built from the working tree — which is the only way to exercise the
     // whole run, handshake included, against a build that has not shipped.
     // Compile-time gated like PLECTRIFY_CATALOGUE_FILE: a shipped binary has
@@ -105,6 +116,56 @@ juce::String installerArguments (const juce::File& logFile)
 {
     return "/SILENT /NORESTART /NOCANCEL /NOCLOSEAPPLICATIONS /PLECTRIFYRELAUNCH=1 /LOG=\""
            + logFile.getFullPathName() + "\"";
+}
+
+juce::String macInstallScript()
+{
+    // Absolute paths throughout: root's PATH under `do shell script` is not
+    // something to rely on. Kept free of single quotes, though nothing needs
+    // that — the script reaches the shell through `quoted form of`.
+    return
+        "pkg=\"$1\"; sha=\"$2\"; pid=\"$3\"; uid=\"$4\"; app=\"$5\"\n"
+        "i=0\n"
+        "while kill -0 \"$pid\" 2>/dev/null && [ \"$i\" -lt 120 ]; do /bin/sleep 0.5; i=$((i + 1)); done\n"
+        "work=$(/usr/bin/mktemp -d /tmp/plectrify-update.XXXXXX) && {\n"
+        "  if /bin/cp -X \"$pkg\" \"$work/update.pkg\" &&\n"
+        "     [ \"$(/usr/bin/shasum -a 256 \"$work/update.pkg\" | /usr/bin/cut -d \" \" -f 1)\" = \"$sha\" ]; then\n"
+        "    /usr/sbin/installer -pkg \"$work/update.pkg\" -target /\n"
+        "  fi\n"
+        "  /bin/rm -rf \"$work\"\n"
+        "}\n"
+        "/bin/launchctl asuser \"$uid\" /usr/bin/sudo -u \"#$uid\" /usr/bin/open \"$app\"\n";
+}
+
+juce::StringArray macInstallCommand (const juce::File& pkg, const juce::String& sha256,
+                                     const juce::String& version, int appProcessId, int userId)
+{
+    // `>/dev/null 2>&1 &`: `do shell script` returns once the shell's output
+    // is closed, so with both redirected and the job backgrounded osascript
+    // exits the moment the password is accepted, rather than when the
+    // installation ends.
+    return {
+        "/usr/bin/osascript",
+        "-e", "on run argv",
+        "-e", "do shell script \"/bin/sh -c \" & quoted form of (item 1 of argv) & \" plectrify-update \""
+              " & quoted form of (item 2 of argv) & \" \" & quoted form of (item 3 of argv)"
+              " & \" \" & quoted form of (item 4 of argv) & \" \" & quoted form of (item 5 of argv)"
+              " & \" \" & quoted form of (item 6 of argv) & \" >/dev/null 2>&1 &\""
+              " with prompt (item 7 of argv) with administrator privileges",
+        "-e", "end run",
+        macInstallScript(),
+        pkg.getFullPathName(),
+        sha256,
+        juce::String (appProcessId),
+        juce::String (userId),
+        macApplicationPath,
+        "Plectrify wants to install version " + version + "."
+    };
+}
+
+bool macPromptWasDeclined (const juce::String& osascriptOutput)
+{
+    return osascriptOutput.contains ("(-128)");
 }
 
 } // namespace plectrify::update

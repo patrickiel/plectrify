@@ -620,7 +620,7 @@ export interface EngineBridge {
       manifest, run it silently and quit so it can replace the files; the
       installer relaunches the new version when it is done.
 
-      Windows standalone only (HostCapabilities.selfUpdate). Fire-and-forget
+      Windows and macOS standalone only (HostCapabilities.selfUpdate). Fire-and-forget
       rather than a promise, like installPackages: a download runs for a minute
       or more, far past the bridge's request deadline, so the run reports on
       subscribeUpdateInstall instead. The engine refuses while a Plectrify

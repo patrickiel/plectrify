@@ -48,17 +48,17 @@ struct HostCapabilities
 
     // Installing a newer Plectrify from inside the app: download the
     // installer, verify it, run it silently, quit, come back as the new
-    // version (Source/update/UpdateInstaller.h). Windows standalone only. The
-    // plugin cannot quit the DAW, and the installer replaces the very bundle
-    // the DAW has loaded; macOS has no silent pkg path and Linux updates
-    // through APT — the page keeps its "Download"/"What's new" button there.
+    // version (Source/update/UpdateInstaller.h). The Windows and macOS
+    // standalone only. The plugin cannot quit the DAW, and the installer
+    // replaces the very bundle the DAW has loaded; Linux updates through APT —
+    // the page keeps its "Download"/"What's new" button there.
     // Capturing every plugin's editor for the drawer in one run: it loads and
     // opens editors the user never opened, one at a time, and one that
     // crashes takes the process with it. Declined by the plugin, where that
     // process is the DAW and the session in it.
     bool thumbnailBatch = true; ///< Settings → Plugin pictures
 
-   #if JUCE_WINDOWS
+   #if JUCE_WINDOWS || JUCE_MAC
     bool selfUpdate = true;     ///< the update notice's Install button
    #else
     bool selfUpdate = false;

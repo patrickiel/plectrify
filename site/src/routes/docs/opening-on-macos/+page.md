@@ -78,12 +78,18 @@ shasum -a 256 ~/Downloads/Plectrify-macos-arm64.pkg
 Compare the long hex string it prints with the one in the `.sha256` file. If they match, the
 file you have is byte-for-byte the file that was published.
 
-## Two things to expect afterwards
+## Three things to expect afterwards
 
 **Microphone permission comes back with each update.** macOS recognises an unnotarized app by
 the exact contents of its build, so every new version looks like a new app and asks for
 microphone access again. Grant it: Plectrify needs it to hear your guitar, and it records
 nothing. A notarized build would keep the permission across updates.
+
+**Updates skip this page** (from version 0.1.13). When the notice in the corner offers **Install update**, Plectrify
+downloads the new version itself, checks it against the release's checksum and installs it
+after you enter your Mac's administrator password. A file the app downloaded was never
+flagged by a browser, so there is nothing to open anyway. Updating from a browser download
+instead brings the detour back.
 
 **Nothing else changes.** Plugins, rigs, patches and your audio settings are unaffected by any
 of this. It is a one-time gate on opening the app, not a limitation on running it.

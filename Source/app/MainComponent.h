@@ -99,9 +99,9 @@ public:
     void handleRequestBackupState() override;
     // Installing a newer Plectrify from inside the app (Source/update/
     // UpdateInstaller.h): download, verify, run the installer silently and
-    // quit once it is past the UAC prompt; the installer relaunches the new
-    // version. Standalone-only like backup, and Windows-only on top
-    // (HostCapabilities::selfUpdate). Reported on the updateInstallState
+    // quit once it is past the UAC (macOS: password) prompt; the installer
+    // relaunches the new version. Standalone-only like backup, and Windows
+    // and macOS only on top (HostCapabilities::selfUpdate). Reported on the updateInstallState
     // stream. Refused while a Plectrify plugin in some DAW holds the data root
     // — the installer would find the bundle it replaces in use — and while a
     // Packages-panel install runs, which the quit would cut short.

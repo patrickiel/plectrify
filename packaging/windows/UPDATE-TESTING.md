@@ -1,6 +1,7 @@
 # Testing the in-app update on Windows
 
-How to exercise the self-update path by hand (AGENTS.md → *Updating*). The
+How to exercise the self-update path by hand (AGENTS.md → *Updating*; the
+macOS twin is [`../macos/UPDATE-TESTING.md`](../macos/UPDATE-TESTING.md)). The
 engine only ever installs a version **newer** than the one running, so every
 recipe below either runs the installer the way the app would, or makes a Debug
 app believe it is old.

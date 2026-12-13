@@ -3,7 +3,7 @@
   import { ArrowSquareOutIcon, XIcon } from 'phosphor-svelte';
   import Button from '../../lib/components/Button.svelte';
   import type { EngineBridge } from '../../lib/engine/EngineBridge';
-  import type { HostCapabilities } from '../../lib/engine/types';
+  import type { AppInfo, HostCapabilities } from '../../lib/engine/types';
   import {
     describeUpdateInstallError,
     describeUpdateInstallPhase,
@@ -32,6 +32,7 @@
   let { engine, capabilities, dismissedVersion, onDismiss }: Props = $props();
 
   let installed = $state('');
+  let platform = $state<AppInfo['platform']>();
   // Linux installs carry Plectrify's APT repository (scripts/aptRepository.ts),
   // so a new version is not downloaded there: it arrives with the system's own
   // updates. Sending the player to a .deb would be worse than useless — Ubuntu's
@@ -42,6 +43,7 @@
   onMount(() =>
     engine.subscribeAppInfo((info) => {
       installed = info.version;
+      platform = info.platform;
       linux = info.platform === 'linux';
     }),
   );
@@ -104,7 +106,8 @@
       {#if busy}
         <!-- The TaskDialog's bar, at notice scale: a real width while the
              download's size is known, a sweep for the stretches that have no
-             measure (verifying, the UAC prompt, the hand-over to Setup). -->
+             measure (verifying, the UAC or password prompt, the hand-over to
+             the installer). -->
         <div class="mt-[.5rem] h-1 overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
           {#if percent === undefined}
             <div
@@ -117,7 +120,7 @@
             ></div>
           {/if}
         </div>
-        <p class="mt-[.4rem] opacity-75">{describeUpdateInstallPhase(install)}</p>
+        <p class="mt-[.4rem] opacity-75">{describeUpdateInstallPhase(install, platform)}</p>
         {#if install.phase === 'downloading' || install.phase === 'verifying'}
           <div class="mt-[.6rem] flex items-center gap-3">
             <Button size="sm" onclick={() => engine.cancelUpdateInstall()}>Cancel</Button>
@@ -132,7 +135,9 @@
           </p>
         {/if}
         {#if failed && selfUpdate}
-          <p class="mt-[.3rem] text-warn/90">{describeUpdateInstallError(install.error)}</p>
+          <p class="mt-[.3rem] text-warn/90">
+            {describeUpdateInstallError(install.error, platform)}
+          </p>
         {/if}
         <div class="mt-[.6rem] flex flex-wrap items-center gap-3">
           {#if selfUpdate}

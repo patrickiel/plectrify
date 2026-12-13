@@ -7,8 +7,9 @@
 /*
     The rules behind installing an update from inside the app. Everything here
     authorises either a download or an elevated process, so each is pinned
-    against the manifest shape scripts/release.windows.ts actually writes and
-    against the ways a manifest could be wrong.
+    against the manifest shapes scripts/release.windows.ts and
+    scripts/release.macos.ts actually write and against the ways a manifest
+    could be wrong. Both platforms' rules run on every OS.
 */
 
 namespace
@@ -69,19 +70,25 @@ namespace
 
     void testInstallerNames()
     {
-        expect (isPlausibleInstallerName ("Plectrify-win-x64-setup.exe"), "the shipped name passes");
-        expect (! isPlausibleInstallerName ("setup"), "no .exe suffix is refused");
-        expect (! isPlausibleInstallerName ("..\\evil.exe"), "a parent-directory hop is refused");
-        expect (! isPlausibleInstallerName ("sub/evil.exe"), "a path separator is refused");
-        expect (! isPlausibleInstallerName (".hidden.exe"), "a leading dot is refused");
-        expect (! isPlausibleInstallerName ("with space.exe"), "a space is refused");
-        expect (! isPlausibleInstallerName (""), "an empty name is refused");
+        expect (isPlausibleInstallerName ("Plectrify-win-x64-setup.exe", ".exe"), "the shipped Windows name passes");
+        expect (isPlausibleInstallerName ("Plectrify-macos-arm64.pkg", ".pkg"), "the shipped macOS name passes");
+        expect (! isPlausibleInstallerName ("Plectrify-macos-arm64.pkg", ".exe"), "a .pkg is not a Windows installer");
+        expect (! isPlausibleInstallerName ("Plectrify-win-x64-setup.exe", ".pkg"), "an .exe is not a macOS installer");
+        expect (! isPlausibleInstallerName ("setup", ".exe"), "no .exe suffix is refused");
+        expect (! isPlausibleInstallerName (".pkg", ".pkg"), "the bare suffix is refused");
+        expect (! isPlausibleInstallerName ("..\\evil.exe", ".exe"), "a parent-directory hop is refused");
+        expect (! isPlausibleInstallerName ("sub/evil.pkg", ".pkg"), "a path separator is refused");
+        expect (! isPlausibleInstallerName (".hidden.exe", ".exe"), "a leading dot is refused");
+        expect (! isPlausibleInstallerName ("with space.exe", ".exe"), "a space is refused");
+        expect (! isPlausibleInstallerName ("", ".exe"), "an empty name is refused");
+        expect (! isPlausibleInstallerName ("Plectrify.exe", ""), "an empty suffix accepts nothing");
     }
 
     void testManifest()
     {
         const auto good = parseReleaseManifest (
-            manifestWith ("0.1.8", "windows-x64", "Plectrify-win-x64-setup.exe", goodHash.toUpperCase()));
+            manifestWith ("0.1.8", "windows-x64", "Plectrify-win-x64-setup.exe", goodHash.toUpperCase()),
+            windowsTarget);
         expect (good.has_value(), "the release pipeline's own manifest is accepted");
 
         if (good)
@@ -91,21 +98,51 @@ namespace
             expectEquals (good->sha256, goodHash, "the hash is lower-cased, as juce::SHA256 prints it");
         }
 
-        expect (! parseReleaseManifest (manifestWith ("0.1.8", "macos-arm64", "Plectrify.exe", goodHash)).has_value(),
+        const auto mac = parseReleaseManifest (
+            manifestWith ("0.1.8", "macos-arm64", "Plectrify-macos-arm64.pkg", goodHash), macosTarget);
+        expect (mac.has_value(), "the macOS release pipeline's manifest is accepted");
+
+        if (mac)
+            expectEquals (mac->installer, "Plectrify-macos-arm64.pkg", "the pkg name is read");
+
+        expect (! parseReleaseManifest (manifestWith ("0.1.8", "macos-arm64", "Plectrify.exe", goodHash),
+                                        windowsTarget).has_value(),
                 "another platform's manifest is refused");
-        expect (! parseReleaseManifest (manifestWith ("v0.1.8", "windows-x64", "Plectrify.exe", goodHash)).has_value(),
+        expect (! parseReleaseManifest (manifestWith ("0.1.8", "windows-x64", "Plectrify-win-x64-setup.exe", goodHash),
+                                        macosTarget).has_value(),
+                "the Windows manifest is refused on macOS");
+        expect (! parseReleaseManifest (manifestWith ("0.1.8", "macos-arm64", "Plectrify.exe", goodHash),
+                                        macosTarget).has_value(),
+                "a macOS manifest naming an .exe is refused");
+        expect (! parseReleaseManifest (manifestWith ("0.1.8", "linux-x64", "plectrify.deb", goodHash),
+                                        macosTarget).has_value(),
+                "the Linux manifest is refused");
+        expect (! parseReleaseManifest (manifestWith ("v0.1.8", "windows-x64", "Plectrify.exe", goodHash),
+                                        windowsTarget).has_value(),
                 "the manifest's version carries no v");
-        expect (! parseReleaseManifest (manifestWith ("nightly", "windows-x64", "Plectrify.exe", goodHash)).has_value(),
+        expect (! parseReleaseManifest (manifestWith ("nightly", "windows-x64", "Plectrify.exe", goodHash),
+                                        windowsTarget).has_value(),
                 "an unparseable version is refused");
-        expect (! parseReleaseManifest (manifestWith ("0.1.8", "windows-x64", "../Plectrify.exe", goodHash)).has_value(),
+        expect (! parseReleaseManifest (manifestWith ("0.1.8", "windows-x64", "../Plectrify.exe", goodHash),
+                                        windowsTarget).has_value(),
                 "an installer name that is a path is refused");
-        expect (! parseReleaseManifest (manifestWith ("0.1.8", "windows-x64", "Plectrify.exe", "abc")).has_value(),
+        expect (! parseReleaseManifest (manifestWith ("0.1.8", "windows-x64", "Plectrify.exe", "abc"),
+                                        windowsTarget).has_value(),
                 "a short hash is refused");
         expect (! parseReleaseManifest (manifestWith ("0.1.8", "windows-x64", "Plectrify.exe",
-                                                      "zz" + goodHash.substring (2))).has_value(),
+                                                      "zz" + goodHash.substring (2)),
+                                        windowsTarget).has_value(),
                 "a non-hex hash is refused");
-        expect (! parseReleaseManifest (juce::var ("not an object")).has_value(), "a non-object is refused");
-        expect (! parseReleaseManifest (juce::var()).has_value(), "void is refused");
+        expect (! parseReleaseManifest (juce::var ("not an object"), windowsTarget).has_value(), "a non-object is refused");
+        expect (! parseReleaseManifest (juce::var(), macosTarget).has_value(), "void is refused");
+
+       #if JUCE_WINDOWS
+        expect (currentTarget() == &windowsTarget, "Windows updates from the Windows manifest");
+       #elif JUCE_MAC
+        expect (currentTarget() == &macosTarget, "macOS updates from the macOS manifest");
+       #else
+        expect (currentTarget() == nullptr, "Linux has no in-app update (APT owns it)");
+       #endif
     }
 
     void testUrlsAndArguments()
@@ -121,6 +158,54 @@ namespace
         expect (! args.contains ("/SUPPRESSMSGBOXES"), "an error is shown, not answered with Abort");
         expect (args.contains ("/PLECTRIFYRELAUNCH=1"), "the installer is told the app launched it");
         expect (args.contains ("/LOG=\""), "the log path is quoted (it can contain spaces)");
+
+        expectEquals (latestAssetUrl (macosTarget.manifestFileName),
+                      "https://github.com/patrickiel/plectrify/releases/latest/download/release-manifest-macos.json",
+                      "the macOS manifest is the one its release job uploads");
+    }
+
+    void testMacCommand()
+    {
+        const juce::File pkg ("/Users/Some One/Library/Caches/Plectrify/updates/Plectrify-macos-arm64.pkg");
+        const auto command = macInstallCommand (pkg, goodHash, "0.1.9", 4242, 501);
+
+        expectEquals (command[0], "/usr/bin/osascript", "the prompt is osascript's, by absolute path");
+
+        expect (command.contains ("on run argv"), "the values reach the script as argv");
+        expect (command.joinIntoString (" ").contains ("with administrator privileges"), "the job runs as root");
+        expect (command.joinIntoString (" ").contains (">/dev/null 2>&1 &"),
+                "the job is backgrounded with its output closed, so osascript returns at once");
+
+        const int firstArgument = command.indexOf ("end run") + 1;
+        expect (firstArgument > 0, "the arguments follow the script");
+        expectEquals (command[firstArgument], macInstallScript(), "argv 1 is the root script");
+        expectEquals (command[firstArgument + 1], pkg.getFullPathName(), "argv 2 is the pkg, unquoted (osascript quotes it)");
+        expectEquals (command[firstArgument + 2], goodHash, "argv 3 is the pinned hash");
+        expectEquals (command[firstArgument + 3], "4242", "argv 4 is the app's process id");
+        expectEquals (command[firstArgument + 4], "501", "argv 5 is the user's uid");
+        expectEquals (command[firstArgument + 5], "/Applications/Plectrify.app", "argv 6 is the bundle to reopen");
+        expect (command[firstArgument + 6].contains ("0.1.9"), "the prompt names the version");
+        expectEquals (juce::String (command.size()), juce::String (firstArgument + 7), "nothing else is passed");
+
+        // The AppleScript is fixed text: every value travels as an argument.
+        for (int i = 0; i < firstArgument; ++i)
+            expect (! command[i].contains (pkg.getFullPathName()) && ! command[i].contains (goodHash),
+                    "no value is spliced into the AppleScript");
+
+        const auto root = macInstallScript();
+        expect (root.contains ("/bin/cp -X"), "the pkg is copied without its extended attributes");
+        expect (root.contains ("/usr/bin/mktemp -d /tmp/"), "into a fresh root-owned directory");
+        expect (root.contains ("/usr/bin/shasum -a 256"), "and the copy is hashed again before it is installed");
+        expect (root.contains ("/usr/sbin/installer -pkg \"$work/update.pkg\" -target /"), "the copy is what installs");
+        expect (root.contains ("kill -0 \"$pid\""), "the job waits for the app to be gone");
+        expect (root.contains ("launchctl asuser \"$uid\" /usr/bin/sudo -u \"#$uid\" /usr/bin/open"),
+                "the new version is reopened as the user, never as root");
+        expect (! root.contains ("'"), "the script carries no single quote");
+
+        expect (macPromptWasDeclined ("0:96: execution error: User canceled. (-128)\n"), "a declined prompt is recognised");
+        expect (! macPromptWasDeclined ("0:96: execution error: The command exited with a non-zero status. (1)\n"),
+                "any other failure is not a decline");
+        expect (! macPromptWasDeclined (""), "silence is not a decline");
     }
 }
 
@@ -130,6 +215,7 @@ int main()
     testInstallerNames();
     testManifest();
     testUrlsAndArguments();
+    testMacCommand();
 
     if (failures == 0)
         std::cout << "UpdateManifest tests passed\n";
