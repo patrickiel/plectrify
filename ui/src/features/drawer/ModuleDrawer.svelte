@@ -549,6 +549,9 @@
     {collapsed}
     shownHeight={resize.shownHeight}
     bind:filter
+    onFilterFocus={() => {
+      if (collapsed) onSetCollapsed(false);
+    }}
     formatToggle={showFormatToggle && legacyExtension
       ? { value: format, legacyExtension, onSelect: (next) => (formatChoice = next) }
       : undefined}
