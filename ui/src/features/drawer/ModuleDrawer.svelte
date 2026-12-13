@@ -108,6 +108,10 @@
         nothing. */
     openSection: string;
     onSetOpenSection: (key: string) => void;
+    /** Maker headings in the Plugins section that are closed (persisted app
+        setting). A filter shows every match whatever this says. */
+    collapsedMakers: string[];
+    onSetCollapsedMakers: (makers: string[]) => void;
     /** How large the Plugins section draws its plugins (persisted app
         setting): text chips, or tiles led by the plugin's picture. */
     pluginSize?: DrawerPluginSize;
@@ -182,6 +186,8 @@
     onSetCollapsed,
     openSection,
     onSetOpenSection,
+    collapsedMakers,
+    onSetCollapsedMakers,
     pluginSize = 'medium',
     uiScale = 1,
     onSetPluginSize,
@@ -316,6 +322,20 @@
     );
   }
 
+  /** Held open while filtering, for the reason `isOpen` gives. */
+  function isMakerOpen(maker: string): boolean {
+    return filterActive || !collapsedMakers.includes(maker);
+  }
+
+  function toggleMaker(maker: string) {
+    if (filterActive) return;
+    onSetCollapsedMakers(
+      collapsedMakers.includes(maker)
+        ? collapsedMakers.filter((m) => m !== maker)
+        : [...collapsedMakers, maker],
+    );
+  }
+
   const sectionSlide = $derived({
     duration: prefersReducedMotion.current ? 0 : 130,
     easing: cubicOut,
@@ -430,6 +450,14 @@
       const wanted = new Set(ids);
       const hit = firstSectionWith(tree.allSections, wanted);
       if (hit && hit.key !== effectiveOpenKey && !isUncategorised(hit)) onSetOpenSection(hit.key);
+      // A closed maker group hides its plugins just as a closed section does.
+      if (hit?.kind === 'plugins') {
+        const hidden = hit.groups
+          .filter(([, makerPlugins]) => makerPlugins.some((p) => wanted.has(p.id)))
+          .map(([maker]) => maker);
+        if (hidden.some((maker) => collapsedMakers.includes(maker)))
+          onSetCollapsedMakers(collapsedMakers.filter((maker) => !hidden.includes(maker)));
+      }
       revealedIds = wanted;
 
       // A section that was shut mounts its tiles behind a slide, and a drawer
@@ -891,24 +919,47 @@
         </div>
         {#if open}
           <div class="flex flex-col px-3 pt-0.5 pb-2" transition:slide={sectionSlide}>
-            <!-- Plain headings, not controls: the one Plugins section opens
-                 and closes as a whole. -->
             {#each section.groups as [maker, makerPlugins] (maker)}
-              <h5
-                class="pt-2 pb-1.5 text-[length:var(--drawer-font-label)] font-semibold tracking-[.06em] text-muted/80 uppercase first:pt-1"
-              >
-                {maker}
-              </h5>
-              <div class="flex flex-wrap items-start gap-2" role="list">
-                {#each makerPlugins as plugin (plugin.id)}
-                  {@const picture = thumbnailFor(thumbnails, plugin)}
-                  {@const size = thumbnailSizeFor(thumbnails, plugin)}
-                  {#if pluginSize === 'small'}
-                    {@render pluginChip(plugin, picture, size)}
-                  {:else}
-                    {@render pluginTile(plugin, picture, size)}
-                  {/if}
-                {/each}
+              {@const makerOpen = isMakerOpen(maker)}
+              <div class="pt-1 first:pt-0">
+                <h5>
+                  <button
+                    type="button"
+                    class="flex w-full cursor-pointer items-center gap-1.5 pt-1 pb-1.5 text-left text-[length:var(--drawer-font-label)] font-semibold tracking-[.06em] text-muted/80 uppercase transition-colors duration-120 hover:text-[color-mix(in_srgb,var(--color-ink)_80%,transparent)]"
+                    onclick={() => toggleMaker(maker)}
+                    aria-expanded={makerOpen}
+                  >
+                    <CaretRightIcon
+                      size={10}
+                      weight="bold"
+                      class={[
+                        'flex-none transition-[rotate] duration-130 ease-[cubic-bezier(.25,.8,.25,1)]',
+                        makerOpen && 'rotate-90',
+                      ]}
+                    />
+                    <span class="truncate">{maker}</span>
+                    <span class="ml-auto pl-2 font-medium tracking-normal tabular-nums opacity-75"
+                      >{makerPlugins.length}</span
+                    >
+                  </button>
+                </h5>
+                {#if makerOpen}
+                  <div
+                    class="flex flex-wrap items-start gap-2"
+                    role="list"
+                    transition:slide={sectionSlide}
+                  >
+                    {#each makerPlugins as plugin (plugin.id)}
+                      {@const picture = thumbnailFor(thumbnails, plugin)}
+                      {@const size = thumbnailSizeFor(thumbnails, plugin)}
+                      {#if pluginSize === 'small'}
+                        {@render pluginChip(plugin, picture, size)}
+                      {:else}
+                        {@render pluginTile(plugin, picture, size)}
+                      {/if}
+                    {/each}
+                  </div>
+                {/if}
               </div>
             {/each}
           </div>

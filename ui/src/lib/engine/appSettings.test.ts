@@ -96,6 +96,12 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({}).drawerOpenSection).toBe('');
   });
 
+  it('keeps the closed maker groups, dropping junk and repeats', () => {
+    const stored = { drawerCollapsedMakers: ['LSP VST3', 7, '', 'Other', 'LSP VST3'] };
+    expect(normalizeAppSettings(stored).drawerCollapsedMakers).toEqual(['LSP VST3', 'Other']);
+    expect(normalizeAppSettings({}).drawerCollapsedMakers).toEqual([]);
+  });
+
   it('keeps a known drawer plugin size and reads anything else as small', () => {
     expect(normalizeAppSettings({ drawerPluginSize: 'large' }).drawerPluginSize).toBe('large');
     expect(normalizeAppSettings({ drawerPluginSize: 'medium' }).drawerPluginSize).toBe('medium');
