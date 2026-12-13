@@ -754,8 +754,9 @@
            narrow pedal both show whole rather than cropped to one frame — only
            an extreme shape is trimmed, at the size's min and max widths. The
            name row takes its width from the picture (w-0 min-w-full) and is
-           cut short rather than wrapped. The tooltip is the chip's at every
-           size: the picture large, and what the tile is for (issue #66). A
+           cut short rather than wrapped. The tooltip says what the tile is
+           for, as the chip's does (issue #66); only medium adds the picture
+           large, since large and xlarge already show it at that size. A
            plugin with no picture yet keeps a 3:2 tile with a quiet placeholder. -->
       <span
         class={[
@@ -767,7 +768,9 @@
         draggable="true"
         ondragstart={(e) => startPluginDrag(e, plugin)}
         ondragend={onDragEnd}
-        {@attach tooltip('Drag to add or replace', { image: picture })}
+        {@attach tooltip('Drag to add or replace', {
+          image: pluginSize === 'medium' ? picture : undefined,
+        })}
       >
         <span
           class={[
