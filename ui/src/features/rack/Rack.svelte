@@ -2204,6 +2204,8 @@
               onSetCollapsed={(c) => onSetAppSettings({ drawerCollapsed: c })}
               openSection={appSettings.drawerOpenSection}
               onSetOpenSection={(key) => onSetAppSettings({ drawerOpenSection: key })}
+              collapsedMakers={appSettings.drawerCollapsedMakers}
+              onSetCollapsedMakers={(makers) => onSetAppSettings({ drawerCollapsedMakers: makers })}
               pluginSize={appSettings.drawerPluginSize}
               uiScale={appSettings.uiScale}
               onSetPluginSize={(size) => onSetAppSettings({ drawerPluginSize: size })}

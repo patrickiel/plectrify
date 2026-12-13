@@ -42,10 +42,11 @@ export type PatchNode = {
   count: number;
 };
 
-/** The single Plugins section, whose maker buckets render as fixed
-    sub-headings inside it rather than as sections of their own — a dozen
-    collapsed vendor rows told nothing about what was installed, where one open
-    list under one heading shows all of it. */
+/** The single Plugins section, whose maker buckets render as sub-headings
+    inside it rather than as sections of their own — a dozen collapsed vendor
+    rows told nothing about what was installed, where one open list under one
+    heading shows all of it. So a maker group starts open, and closing one is
+    the user's choice (`AppSettings.drawerCollapsedMakers`). */
 export type PluginsSection = {
   kind: 'plugins';
   key: 'plugins';

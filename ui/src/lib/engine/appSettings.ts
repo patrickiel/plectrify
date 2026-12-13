@@ -75,6 +75,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   drawerHeight: 248,
   drawerCollapsed: false,
   drawerOpenSection: '',
+  drawerCollapsedMakers: [],
   drawerPluginSize: 'medium',
   drawerPatchOrder: {},
   hiddenPlugins: [],
@@ -195,6 +196,12 @@ function sceneMap(value: unknown): Record<string, string> {
     drawer order map. Ids naming deleted patches are kept — they cost nothing
     and pruning them here would need the patch list, which settings validation
     deliberately does not have. */
+/** Distinct non-empty strings; anything else is dropped. */
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((v): v is string => typeof v === 'string' && v !== ''))];
+}
+
 function patchOrderMap(value: unknown): Record<string, string[]> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
   return Object.fromEntries(
@@ -336,6 +343,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     drawerCollapsed: bool(candidate?.drawerCollapsed, DEFAULT_APP_SETTINGS.drawerCollapsed),
     drawerOpenSection:
       typeof candidate?.drawerOpenSection === 'string' ? candidate.drawerOpenSection : '',
+    drawerCollapsedMakers: stringList(candidate?.drawerCollapsedMakers),
     drawerPluginSize:
       (['small', 'medium', 'large', 'xlarge'] as const).find(
         (size) => size === candidate?.drawerPluginSize,

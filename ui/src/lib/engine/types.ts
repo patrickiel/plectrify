@@ -496,6 +496,10 @@ export interface AppSettings {
       render time, so a rescan or a renamed category never needs a
       migration. */
   drawerOpenSection: string;
+  /** Maker headings of the drawer's Plugins section the user has closed. The
+      closed ones are stored, not the open ones, so a newly scanned vendor
+      starts open. A name no plugin reports any more is simply ignored. */
+  drawerCollapsedMakers: string[];
   /** How large the drawer draws its plugins: `small` is the text chip (with
       the plugin's picture beside the name when it has one), `medium`,
       `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.
