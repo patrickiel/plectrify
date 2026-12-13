@@ -38,6 +38,10 @@
     /** Only for the separator's aria-valuenow. */
     shownHeight: number;
     filter: string;
+    /** The filter field took focus. Typing into a filter whose results sit
+        behind a collapsed drawer would narrow a list nobody can see, so the
+        drawer opens on the way in (issue #58). */
+    onFilterFocus: () => void;
     /** The plugins section's format toggle, or undefined when there is only
         one format to show. The older format is labelled by its extension and
         never by name (legacyPlugins.ts). */
@@ -67,6 +71,7 @@
     collapsed,
     shownHeight,
     filter = $bindable(),
+    onFilterFocus,
     formatToggle,
     blacklisted,
     onManageBlacklist,
@@ -166,6 +171,7 @@
           class="w-full"
           placeholder="Filter…"
           aria-label="Filter patches and plugins"
+          onfocus={onFilterFocus}
         />
       </div>
       <!-- Narrow enough and this drops to the magnifier alone, a square
