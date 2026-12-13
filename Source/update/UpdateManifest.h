@@ -40,9 +40,12 @@ struct UpdateTarget
 };
 
 /** The Windows manifest carries no platform suffix (the mac and Linux jobs
-    write release-manifest-macos.json / -linux.json beside it). */
-constexpr UpdateTarget windowsTarget { "windows-x64", "release-manifest.json", ".exe" };
-constexpr UpdateTarget macosTarget   { "macos-arm64", "release-manifest-macos.json", ".pkg" };
+    write release-manifest-macos.json / -linux.json beside it). `inline` so
+    there is one object per target rather than one per translation unit — a
+    plain namespace-scope constexpr has internal linkage, and the address
+    currentTarget() returns would match no other file's copy. */
+inline constexpr UpdateTarget windowsTarget { "windows-x64", "release-manifest.json", ".exe" };
+inline constexpr UpdateTarget macosTarget   { "macos-arm64", "release-manifest-macos.json", ".pkg" };
 
 /** This build's target, or nullptr where the app does not install its own
     updates (Linux, whose .deb installs an APT source instead). */
