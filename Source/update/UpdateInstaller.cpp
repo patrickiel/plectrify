@@ -1,5 +1,9 @@
 #include "UpdateInstaller.h"
 
+#if JUCE_MAC
+ #include <unistd.h>
+#endif
+
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
   #define NOMINMAX
@@ -20,11 +24,14 @@ namespace
     // The installer is ~40 MB today; a manifest naming something an order of
     // magnitude beyond that is not one we wrote.
     constexpr juce::int64 maxDownloadBytes = 512LL * 1024 * 1024;
-    // How long Setup may sit on the UAC prompt before the run is called off.
+    // How long Setup may sit on the UAC prompt (on macOS, osascript on the
+    // password prompt) before the run is called off.
     constexpr juce::int64 launchTimeoutMs = 3 * 60 * 1000;
+   #if ! JUCE_MAC
     // Inno Setup's exit code for "cancelled before the installation began" —
     // a declined UAC prompt lands here.
     constexpr juce::uint32 setupCancelledExitCode = 2;
+   #endif
 
    #if JUCE_WINDOWS
     // The mutex Plectrify.iss creates once it is through the UAC prompt.
@@ -41,6 +48,7 @@ namespace
                 .withNumRedirectsToFollow (5));
     }
 
+   #if ! JUCE_MAC
     bool setupMutexExists()
     {
        #if JUCE_WINDOWS
@@ -52,6 +60,7 @@ namespace
        #endif
         return false;
     }
+   #endif
 }
 
 UpdateInstaller::UpdateInstaller (std::function<void (const State&)> onStateIn)
@@ -111,10 +120,15 @@ void UpdateInstaller::start (const juce::String& installedVersion)
     begun.phase = "downloading";
     publish (begun);
 
-   #if ! JUCE_WINDOWS
-    juce::ignoreUnused (installedVersion);
-    fail ("unsupported");
-   #else
+    const auto* target = update::currentTarget();
+
+    if (target == nullptr)
+    {
+        juce::ignoreUnused (installedVersion);
+        fail ("unsupported");
+        return;
+    }
+
     cancelRequested = false;
 
     juce::WeakReference<UpdateInstaller> weak (this);
@@ -143,17 +157,17 @@ void UpdateInstaller::start (const juce::String& installedVersion)
         });
     };
 
-    pool.addJob ([this, installedVersion, report, finishWith]
+    pool.addJob ([this, target, installedVersion, report, finishWith]
     {
         // --- the manifest -----------------------------------------------------
         int status = 0;
-        auto manifestStream = openUrl (update::latestAssetUrl (update::manifestFileName), status);
+        auto manifestStream = openUrl (update::latestAssetUrl (target->manifestFileName), status);
 
         if (manifestStream == nullptr || status < 200 || status >= 300)
             return finishWith ("network");
 
         const auto manifest = update::parseReleaseManifest (
-            juce::JSON::parse (manifestStream->readEntireStreamAsString()));
+            juce::JSON::parse (manifestStream->readEntireStreamAsString()), *target);
         manifestStream.reset();
 
         if (! manifest)
@@ -298,9 +312,9 @@ void UpdateInstaller::start (const juce::String& installedVersion)
             return finishWith ("disk");
         }
 
-        report ([destination] (UpdateInstaller& self) { self.launch (destination); });
+        const auto sha256 = manifest->sha256;
+        report ([destination, sha256] (UpdateInstaller& self) { self.launch (destination, sha256); });
     });
-   #endif
 }
 
 void UpdateInstaller::cancel()
@@ -312,18 +326,32 @@ void UpdateInstaller::cancel()
         cancelRequested = true;
 }
 
-void UpdateInstaller::launch (const juce::File& installer)
+void UpdateInstaller::launch (const juce::File& installer, const juce::String& sha256)
 {
+    setup = std::make_unique<juce::ChildProcess>();
+
+   #if JUCE_MAC
+    // osascript puts up the administrator password prompt and, once it is
+    // answered, starts the root job in the background and exits: 0 when the
+    // job is running, non-zero with userCanceledErr in its output when the
+    // prompt was declined. Output is captured for exactly that check.
+    const bool started = setup->start (
+        update::macInstallCommand (installer, sha256, state.version, (int) getpid(), (int) getuid()),
+        juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr);
+   #else
+    juce::ignoreUnused (sha256);
     const auto logFile = installer.getParentDirectory().getChildFile ("install.log");
     logFile.deleteFile();
-
-    setup = std::make_unique<juce::ChildProcess>();
 
     // CreateProcess on the as-invoker stub, which puts up the UAC prompt
     // itself and then stays alive as the elevated child's spawn server — so
     // isRunning() answers for the whole installation, and getExitCode() is
     // Setup's own.
-    if (! setup->start ("\"" + installer.getFullPathName() + "\" " + update::installerArguments (logFile), 0))
+    const bool started = setup->start ("\"" + installer.getFullPathName() + "\" "
+                                           + update::installerArguments (logFile), 0);
+   #endif
+
+    if (! started)
     {
         setup.reset();
         fail ("launch");
@@ -339,6 +367,25 @@ void UpdateInstaller::launch (const juce::File& installer)
     startTimer (250);
 }
 
+void UpdateInstaller::handOver()
+{
+    stopTimer();
+    setup.reset();
+
+    State next;
+    next.phase   = "installing";
+    next.version = state.version;
+    publish (next);
+
+    // Out of the timer callback before the window — and the web view the
+    // state was just pushed through — is torn down.
+    juce::MessageManager::callAsync ([]
+    {
+        if (auto* app = juce::JUCEApplication::getInstance())
+            app->systemRequestedQuit();
+    });
+}
+
 void UpdateInstaller::timerCallback()
 {
     if (setup == nullptr)
@@ -347,24 +394,29 @@ void UpdateInstaller::timerCallback()
         return;
     }
 
-    if (setupMutexExists())
+   #if JUCE_MAC
+    if (! setup->isRunning())
     {
-        // Through the UAC prompt: Setup is now waiting for this process to go.
+        const auto exitCode = setup->getExitCode();
+        const auto output   = setup->readAllProcessOutput();
         stopTimer();
         setup.reset();
 
-        State next;
-        next.phase   = "installing";
-        next.version = state.version;
-        publish (next);
-
-        // Out of the timer callback before the window — and the web view the
-        // state was just pushed through — is torn down.
-        juce::MessageManager::callAsync ([]
-        {
-            if (auto* app = juce::JUCEApplication::getInstance())
-                app->systemRequestedQuit();
-        });
+        // Password accepted and the root job started: it now waits for this
+        // process to go, installs, and reopens the new version.
+        if (exitCode == 0)
+            handOver();
+        else if (update::macPromptWasDeclined (output))
+            publish ({});          // declined the prompt: back to the offer
+        else
+            fail ("launch");
+        return;
+    }
+   #else
+    if (setupMutexExists())
+    {
+        // Through the UAC prompt: Setup is now waiting for this process to go.
+        handOver();
         return;
     }
 
@@ -380,9 +432,15 @@ void UpdateInstaller::timerCallback()
             fail ("launch");
         return;
     }
+   #endif
 
     if (juce::Time::currentTimeMillis() - launchedAt > launchTimeoutMs)
     {
+       #if JUCE_MAC
+        // Ours to take down: killing osascript withdraws its prompt, and no
+        // root job has started yet.
+        setup->kill();
+       #endif
         stopTimer();
         setup.reset();
         fail ("launch");

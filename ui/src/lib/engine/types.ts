@@ -1096,10 +1096,10 @@ export interface HostCapabilities {
   backup: boolean;
   /** Installing a newer Plectrify from inside the app: the engine downloads
       the installer, verifies it, runs it silently and quits once it is past
-      the UAC prompt, and the installer relaunches the new version. Windows
-      standalone only — the plugin cannot quit the DAW, macOS has no silent
-      installer path and Linux updates through APT — so elsewhere the update
-      notice keeps its browser "Download" button. */
+      the UAC prompt (on macOS, the administrator password prompt), and the
+      installer relaunches the new version. The Windows and macOS standalone
+      only — the plugin cannot quit the DAW and Linux updates through APT — so
+      elsewhere the update notice keeps its browser "Download" button. */
   selfUpdate: boolean;
   /** Capturing every plugin's drawer picture in one run (Settings → Plugin
       pictures). Declined by the plugin: it opens editors the user never

@@ -15,11 +15,15 @@
     no release server in the loop. UpdateInstaller is what acts on them.
 
     The manifest is the `release-manifest.json` scripts/release.windows.ts
-    uploads beside the installer: one JSON object naming the version, the
-    platform slug, the installer's file name and its SHA-256. Both it and the
-    installer are fetched from `/releases/latest/download/`, the same prefix
-    the site's download buttons use, so promoting a release (RELEASING.md) is
-    what moves the in-app update too — never a pre-release.
+    uploads beside the installer (`release-manifest-macos.json` from
+    scripts/release.macos.ts, same shape): one JSON object naming the version,
+    the platform slug, the installer's file name and its SHA-256. Both it and
+    the installer are fetched from `/releases/latest/download/`, the same
+    prefix the site's download buttons use, so promoting a release
+    (RELEASING.md) is what moves the in-app update too — never a pre-release.
+
+    Windows and macOS install their own updates; Linux updates through APT, so
+    it has no target and never gets this far.
 */
 namespace plectrify::update
 {
@@ -27,18 +31,28 @@ namespace plectrify::update
 /** The repository every URL here points into. */
 constexpr const char* repositorySlug = "patrickiel/plectrify";
 
-/** The platform slug the Windows manifest records; any other is refused. */
-constexpr const char* windowsPlatform = "windows-x64";
+/** Which release assets one platform updates itself from. */
+struct UpdateTarget
+{
+    const char* platform;          ///< the slug the manifest must record; any other is refused
+    const char* manifestFileName;  ///< the manifest's asset name on the release
+    const char* installerSuffix;   ///< the only extension the installer may carry
+};
 
 /** The Windows manifest carries no platform suffix (the mac and Linux jobs
     write release-manifest-macos.json / -linux.json beside it). */
-constexpr const char* manifestFileName = "release-manifest.json";
+constexpr UpdateTarget windowsTarget { "windows-x64", "release-manifest.json", ".exe" };
+constexpr UpdateTarget macosTarget   { "macos-arm64", "release-manifest-macos.json", ".pkg" };
+
+/** This build's target, or nullptr where the app does not install its own
+    updates (Linux, whose .deb installs an APT source instead). */
+const UpdateTarget* currentTarget() noexcept;
 
 /** What the manifest says about the release it describes. */
 struct ReleaseManifest
 {
     juce::String version;     ///< MAJOR.MINOR.PATCH, no leading `v`
-    juce::String installer;   ///< a bare file name ending in .exe
+    juce::String installer;   ///< a bare file name ending in the target's suffix
     juce::String sha256;      ///< 64 lower-case hex characters
 };
 
@@ -53,16 +67,17 @@ std::optional<std::array<int, 3>> parseVersion (const juce::String& value);
 bool isNewerVersion (const juce::String& candidate, const juce::String& current);
 
 /** True for a name that can only ever be a file beside its parent — letters,
-    digits, `.`, `_` and `-`, ending in `.exe`, no separators and no leading
-    dot. The manifest arrives over the network and this name becomes a path
-    the app writes to, so anything else is refused outright. */
-bool isPlausibleInstallerName (const juce::String& name);
+    digits, `.`, `_` and `-`, ending in `suffix` (`.exe`, `.pkg`), no
+    separators and no leading dot. The manifest arrives over the network and
+    this name becomes a path the app writes to, so anything else is refused
+    outright. */
+bool isPlausibleInstallerName (const juce::String& name, const juce::String& suffix);
 
 /** Reads a parsed manifest document. Nothing is returned unless the platform
-    is windowsPlatform, the version parses, the installer name passes
-    isPlausibleInstallerName and the hash is 64 hex characters (returned
-    lower-cased, which is how juce::SHA256 prints). */
-std::optional<ReleaseManifest> parseReleaseManifest (const juce::var& document);
+    is the target's, the version parses, the installer name passes
+    isPlausibleInstallerName for the target's suffix and the hash is 64 hex
+    characters (returned lower-cased, which is how juce::SHA256 prints). */
+std::optional<ReleaseManifest> parseReleaseManifest (const juce::var& document, const UpdateTarget& target);
 
 /** `https://github.com/<repo>/releases/latest/download/<name>` — the asset
     of the newest promoted release, for the manifest and the installer alike.
@@ -83,5 +98,48 @@ juce::String latestAssetUrl (const juce::String& assetName);
     reads to wait for this process and relaunch the new one; `/LOG` names a
     file beside the download for when something goes wrong anyway. */
 juce::String installerArguments (const juce::File& logFile);
+
+// --- macOS -------------------------------------------------------------------
+
+/** The bundle the macOS pkg installs (BundleIsRelocatable is false in
+    scripts/release.macos.ts), and so the one reopened once it has. */
+constexpr const char* macApplicationPath = "/Applications/Plectrify.app";
+
+/** What runs as root once the user has typed their password, detached from
+    the app so that the app can quit under it. Its positional parameters are
+    the downloaded pkg, the SHA-256 the manifest pinned, the app's process id,
+    the user's uid and the bundle to reopen. In order:
+
+    - waits (at most a minute) for the app to be gone, so the reopen at the
+      end starts the new bundle instead of activating the old process;
+    - copies the pkg into a fresh root-owned directory under /tmp with
+      `cp -X` (no extended attributes, so no quarantine either) and hashes
+      the copy again: the download sits in a folder the user's every process
+      can write, and this is the copy root actually installs;
+    - runs `installer -pkg … -target /`, which logs to /var/log/install.log
+      and makes no Gatekeeper assessment;
+    - reopens the bundle as the user (`launchctl asuser` + `sudo -u #uid`),
+      whether the install succeeded or not — a failed one leaves the old
+      version in place, which offers the update again, and either way the
+      player is not left with no app. Never as root: an elevated Plectrify
+      would own what it writes into the data root, the twin of Windows'
+      `runasoriginaluser`. */
+juce::String macInstallScript();
+
+/** The osascript command line that asks for the administrator password and,
+    once given, starts macInstallScript() in the background as root. The
+    values travel as osascript arguments and reach the shell through
+    AppleScript's `quoted form of`, so no path or prompt is ever spliced into
+    a script. osascript exits 0 the moment the script is started, and
+    non-zero when the prompt is declined (see macPromptWasDeclined) — the
+    whole handshake, with no mutex: the prompt is ours here, not the
+    installer's. */
+juce::StringArray macInstallCommand (const juce::File& pkg, const juce::String& sha256,
+                                     const juce::String& version, int appProcessId, int userId);
+
+/** True when osascript's output reports the password prompt was cancelled
+    (AppleScript's userCanceledErr, -128) — the user's "not now", which goes
+    back to the offer rather than to an error. */
+bool macPromptWasDeclined (const juce::String& osascriptOutput);
 
 } // namespace plectrify::update

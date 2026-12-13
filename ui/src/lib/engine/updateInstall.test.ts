@@ -83,9 +83,21 @@ describe('describeUpdateInstallPhase', () => {
   });
 
   it('says the app is about to close only once the prompt is through', () => {
-    expect(describeUpdateInstallPhase(state({ phase: 'launching' }))).toMatch(/Windows/);
+    expect(describeUpdateInstallPhase(state({ phase: 'launching' }), 'windows')).toMatch(/Windows/);
+    expect(describeUpdateInstallPhase(state({ phase: 'installing' }), 'macos')).toMatch(
+      /close and reopen/,
+    );
     expect(describeUpdateInstallPhase(state({ phase: 'installing' }))).toMatch(/close and reopen/);
     expect(describeUpdateInstallPhase(state({ phase: 'idle' }))).toBe('');
+  });
+});
+
+describe('describeUpdateInstallPhase per platform', () => {
+  it('names the prompt each OS puts up', () => {
+    const launching = state({ phase: 'launching' });
+    expect(describeUpdateInstallPhase(launching, 'macos')).toMatch(/administrator password/);
+    expect(describeUpdateInstallPhase(launching, 'macos')).not.toMatch(/Windows/);
+    expect(describeUpdateInstallPhase(launching)).not.toMatch(/Windows|password/);
   });
 });
 
@@ -114,6 +126,12 @@ describe('describeUpdateInstallError', () => {
       expect(text).not.toBe(token);
       expect(text.length).toBeGreaterThan(20);
     }
+  });
+
+  it('sends a Mac user to the Applications folder, not the Start menu', () => {
+    expect(describeUpdateInstallError('launch', 'macos')).toMatch(/Applications folder/);
+    expect(describeUpdateInstallError('launch', 'macos')).not.toMatch(/Start menu/);
+    expect(describeUpdateInstallError('launch', 'windows')).toMatch(/Start menu/);
   });
 
   it('names the other app for the plugin-in-use refusal', () => {

@@ -45,7 +45,7 @@ export async function checkForUpdate(force = false): Promise<void> {
   phase = tag === null ? 'failed' : 'checked';
 }
 
-// --- Installing it (Windows standalone, HostCapabilities.selfUpdate) --------
+// --- Installing it (Windows/macOS standalone, HostCapabilities.selfUpdate) --
 // The engine's updateInstallState stream, mirrored here for the same reason
 // the check result is: the notice and the About dialog both show it, and both
 // must agree on where the run stands. The notice, which is always mounted,

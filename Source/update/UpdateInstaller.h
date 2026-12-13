@@ -9,7 +9,7 @@
 #include <memory>
 
 /**
-    Installs a newer Plectrify from inside the app, on Windows.
+    Installs a newer Plectrify from inside the app, on Windows and macOS.
 
     The whole job, in order: fetch the release manifest of the newest promoted
     release, check it names a newer version than this one, download its
@@ -30,12 +30,27 @@
     Setup then waits for JUCE's single-instance mutex to clear before it
     touches a file, and relaunches the app non-elevated when it is done.
 
+    On macOS the prompt is ours rather than the installer's, so there is no
+    handshake to wait for. launch() runs osascript, which asks for the
+    administrator password (`do shell script … with administrator
+    privileges`) and, once it is given, starts a root job in the background
+    and exits 0; a declined prompt is a non-zero exit carrying AppleScript's
+    userCanceledErr, which goes back to the offer. Exit 0 → `installing`,
+    quit. The root job (update::macInstallScript) waits for this process to
+    be gone, re-verifies a root-owned copy of the pkg, runs `installer`, and
+    reopens /Applications/Plectrify.app as the user. A file our own process
+    writes carries no quarantine attribute and `installer` makes no
+    Gatekeeper assessment, so the Open Anyway step of a browser download is
+    never met.
+
     Where the download lands: `<temp>/Plectrify/updates/`, not the per-user
     data root, which on Windows is the roaming %APPDATA% — a 40 MB installer
     has no business roaming, and the folder is also outside the page's file
     sandbox. The file our own process writes carries no Mark-of-the-Web, so
     SmartScreen never interposes; the hash check against the manifest is the
     integrity gate, and both are fetched over TLS from the same GitHub release.
+    On macOS JUCE's temp directory is `~/Library/Caches/Plectrify`, which
+    `installer` can read from as root — a flat pkg must be a file on disk.
     cleanUpLeftovers() empties the folder on launch (a file the still-running
     installer holds fails to delete and goes next time).
 
@@ -44,9 +59,9 @@
     only. The destructor cancels and joins the pool, and every queued callback
     is WeakReference-guarded.
 
-    Compiles on every platform so the mac and Linux builds keep it honest; off
-    Windows start() reports `unsupported`, and the page never offers it there
-    (HostCapabilities::selfUpdate).
+    Compiles on every platform so the Linux build keeps it honest; there
+    start() reports `unsupported` (update::currentTarget() is null — APT owns
+    updates), and the page never offers it (HostCapabilities::selfUpdate).
 */
 namespace plectrify
 {
@@ -74,7 +89,8 @@ public:
     void start (const juce::String& installedVersion);
 
     /** Stops a download; the state returns to idle. Nothing to cancel once
-        the installer has been started — from there Setup owns the outcome. */
+        the installer has been started — from there Setup (or the password
+        prompt) owns the outcome. */
     void cancel();
 
     /** True from start() until the run ends — the standalone's
@@ -94,7 +110,8 @@ public:
 private:
     void publish (State next);
     void fail (const juce::String& error);
-    void launch (const juce::File& installer);
+    void launch (const juce::File& installer, const juce::String& sha256);
+    void handOver();
     void timerCallback() override;
 
     std::function<void (const State&)> onState;

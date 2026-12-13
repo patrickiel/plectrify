@@ -42,7 +42,7 @@
         panel asks again instead of reporting a device that is no longer open. */
     onRefresh: () => void;
     /** Whether the engine can install the update itself
-        (HostCapabilities.selfUpdate — the Windows standalone). Then the row
+        (HostCapabilities.selfUpdate — the Windows and macOS standalone). Then the row
         installs instead of opening the release page. */
     selfUpdate?: boolean;
     /** Starts the in-app install; progress arrives through the update store. */
@@ -88,8 +88,8 @@
   const installing = $derived(isUpdateInstallBusy(install));
 
   const updateMessage = $derived.by(() => {
-    if (installing) return describeUpdateInstallPhase(install);
-    if (install.phase === 'failed') return describeUpdateInstallError(install.error);
+    if (installing) return describeUpdateInstallPhase(install, info.platform);
+    if (install.phase === 'failed') return describeUpdateInstallError(install.error, info.platform);
     if (checking) return 'Checking for updates…';
     if (updatePhase() === 'failed') return "Couldn't reach GitHub. Check your connection.";
     if (updateAvailable) return `Plectrify ${latest} is available.`;

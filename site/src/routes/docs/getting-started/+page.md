@@ -20,7 +20,10 @@ Grab the build for your machine from the [download section](/#download).
   rig, running on a track inside your DAW, sharing your rigs and patches with the
   standalone. The build is not notarized, so macOS refuses to open the installer at first:
   see [Opening it on macOS](/docs/opening-on-macos), which is a two-minute detour you do
-  once.
+  once. From version 0.1.13, updates install from inside the app: when a newer version is out, the
+  notice in the corner offers **Install update**, Plectrify downloads and verifies it, asks
+  for your Mac's administrator password, and the new version reopens by itself — no second
+  detour.
 - **Linux** (x86-64; Ubuntu 24.04, Debian 13 or newer; from version 0.1.1): install the `.deb`, for example with
   `sudo apt install ./Plectrify-linux-x64.deb`. It installs the app (launch it from
   your app menu, or run `plectrify`), and **Plectrify as a VST3 plug-in** in `/usr/lib/vst3`,

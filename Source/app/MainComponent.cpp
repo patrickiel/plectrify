@@ -657,10 +657,12 @@ void MainComponent::handleInstallUpdate (const juce::var&)
         emitUpdateInstallState (failed);
     };
 
-    // The installer replaces {commoncf64}\VST3\Plectrify.vst3, and a DAW that
-    // has it loaded holds the file: Setup would stop on a file-in-use box
-    // with this app already gone. Same probe as the reset's
-    // (DataRootLease.h), same answer — close the DAW first.
+    // The installer replaces {commoncf64}\VST3\Plectrify.vst3 (on macOS
+    // Plectrify.vst3 and Plectrify.component under /Library/Audio/Plug-Ins),
+    // and a DAW that has it loaded holds the file — on Windows Setup would
+    // stop on a file-in-use box with this app already gone, on macOS the DAW
+    // would keep running the old code over a replaced bundle. Same probe as
+    // the reset's (DataRootLease.h), same answer — close the DAW first.
     if (plectrify::dataRootInUseElsewhere (plectrify::appDataDir()))
         return refuse ("pluginInUse");
 
