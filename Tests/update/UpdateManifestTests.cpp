@@ -136,10 +136,14 @@ namespace
         expect (! parseReleaseManifest (juce::var ("not an object"), windowsTarget).has_value(), "a non-object is refused");
         expect (! parseReleaseManifest (juce::var(), macosTarget).has_value(), "void is refused");
 
+        // Compared by what the target says, not by address: what matters is
+        // which manifest is fetched.
        #if JUCE_WINDOWS
-        expect (currentTarget() == &windowsTarget, "Windows updates from the Windows manifest");
+        expect (currentTarget() != nullptr && juce::String (currentTarget()->platform) == windowsTarget.platform,
+                "Windows updates from the Windows manifest");
        #elif JUCE_MAC
-        expect (currentTarget() == &macosTarget, "macOS updates from the macOS manifest");
+        expect (currentTarget() != nullptr && juce::String (currentTarget()->platform) == macosTarget.platform,
+                "macOS updates from the macOS manifest");
        #else
         expect (currentTarget() == nullptr, "Linux has no in-app update (APT owns it)");
        #endif
