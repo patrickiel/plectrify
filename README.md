@@ -15,11 +15,11 @@
 <br>
 <br>
 
-<a href="https://github.com/patrickiel/plectrify/releases/latest/download/Plectrify-win-x64-setup.exe"><img src="Assets/DownloadButton-windows.png" alt="Download for Windows" width="250"></a>
+<a href="https://github.com/60cycle/plectrify/releases/latest/download/Plectrify-win-x64-setup.exe"><img src="Assets/DownloadButton-windows.png" alt="Download for Windows" width="250"></a>
 &nbsp;
-<a href="https://github.com/patrickiel/plectrify/releases/latest/download/Plectrify-macos-arm64.pkg"><img src="Assets/DownloadButton-macos.png" alt="Download for macOS" width="250"></a>
+<a href="https://github.com/60cycle/plectrify/releases/latest/download/Plectrify-macos-arm64.pkg"><img src="Assets/DownloadButton-macos.png" alt="Download for macOS" width="250"></a>
 &nbsp;
-<a href="https://github.com/patrickiel/plectrify/releases/latest/download/Plectrify-linux-x64.deb"><img src="Assets/DownloadButton-linux.png" alt="Download for Linux" width="250"></a>
+<a href="https://github.com/60cycle/plectrify/releases/latest/download/Plectrify-linux-x64.deb"><img src="Assets/DownloadButton-linux.png" alt="Download for Linux" width="250"></a>
 
 [Website](https://plectrify.com) ·
 [Docs](https://plectrify.com/docs) ·
@@ -80,7 +80,7 @@ lowest latency your interface can do.
 ## Install
 
 Grab the latest installer from the
-[releases page](https://github.com/patrickiel/plectrify/releases):
+[releases page](https://github.com/60cycle/plectrify/releases):
 
 - **Windows 10/11 (64-bit):** run `Plectrify-win-x64-setup.exe`.
   Everything it needs is bundled.
@@ -119,7 +119,7 @@ The [docs](https://plectrify.com/docs) go into more detail.
 
 ## Feedback and bugs
 
-Open an [issue](https://github.com/patrickiel/plectrify/issues) or say hi on
+Open an [issue](https://github.com/60cycle/plectrify/issues) or say hi on
 [Discord](https://discord.gg/dxQBanJr2X). For bugs the fastest route is in the
 app: **Report a bug** opens GitHub's form pre-filled with an environment report
 (build, machine, audio device, plugin chain, never rig names or file paths).

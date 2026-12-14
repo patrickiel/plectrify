@@ -7,7 +7,7 @@
  * navigate the app itself away.
  */
 
-const REPO_SLUG = 'patrickiel/plectrify';
+const REPO_SLUG = '60cycle/plectrify';
 const REPO = `https://github.com/${REPO_SLUG}`;
 
 export const REPO_URL = REPO;

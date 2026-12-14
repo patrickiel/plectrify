@@ -109,7 +109,7 @@ gh run watch <id> --exit-status                   # run in the background; ~35â€
 - The **Linux job waits for the user to approve** the `apt-signing`
   environment. You can't approve it for them, and you shouldn't. Once Windows
   finishes, tell the user to approve the deployment in the run's page
-  (`https://github.com/patrickiel/plectrify/actions/runs/<id>`).
+  (`https://github.com/60cycle/plectrify/actions/runs/<id>`).
 - **If a job fails,** read the log (`gh run view <id> --log-failed`) and report
   the actual error. A single failed macOS or Linux job can be re-run on its own
   (`gh run rerun <id> --job <job-id>`); that replaces only that job's assets.

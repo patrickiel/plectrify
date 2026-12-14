@@ -29,7 +29,7 @@ namespace plectrify::update
 {
 
 /** The repository every URL here points into. */
-constexpr const char* repositorySlug = "patrickiel/plectrify";
+constexpr const char* repositorySlug = "60cycle/plectrify";
 
 /** Which release assets one platform updates itself from. */
 struct UpdateTarget

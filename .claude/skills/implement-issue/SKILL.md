@@ -7,7 +7,7 @@ argument-hint: <issue URL or number>
 # Implement a GitHub issue as a pull request
 
 The argument is a GitHub issue of this repository — a full URL
-(`https://github.com/patrickiel/plectrify/issues/<n>`) or a bare number. If no
+(`https://github.com/60cycle/plectrify/issues/<n>`) or a bare number. If no
 argument was given, ask for the issue link and stop.
 
 ## 1. Read the issue — all of it

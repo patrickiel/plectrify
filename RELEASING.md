@@ -50,7 +50,7 @@ after Promote has finished. Before that, the download buttons and APT still
 serve the previous version. Start from this template:
 
 ```md
-https://github.com/patrickiel/plectrify/releases/tag/vX.Y.Z
+https://github.com/60cycle/plectrify/releases/tag/vX.Y.Z
 
 **Plectrify X.Y.Z is out**
 
