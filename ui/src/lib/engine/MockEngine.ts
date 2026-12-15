@@ -525,7 +525,7 @@ const MOCK_CATALOGUE: CataloguePackage[] = [
     version: '3',
     licenseId: 'CC0-1.0',
     licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
-    projectUrl: 'https://github.com/patrickiel/plectrify',
+    projectUrl: 'https://github.com/60cycle/plectrify',
     downloadBytes: 133225,
     selfHosted: true,
     installed: false,

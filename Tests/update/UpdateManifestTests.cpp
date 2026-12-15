@@ -152,7 +152,7 @@ namespace
     void testUrlsAndArguments()
     {
         expectEquals (latestAssetUrl ("release-manifest.json"),
-                      "https://github.com/patrickiel/plectrify/releases/latest/download/release-manifest.json",
+                      "https://github.com/60cycle/plectrify/releases/latest/download/release-manifest.json",
                       "assets come from the newest promoted release");
 
         const auto args = installerArguments (juce::File::getCurrentWorkingDirectory().getChildFile ("install.log"));
@@ -164,7 +164,7 @@ namespace
         expect (args.contains ("/LOG=\""), "the log path is quoted (it can contain spaces)");
 
         expectEquals (latestAssetUrl (macosTarget.manifestFileName),
-                      "https://github.com/patrickiel/plectrify/releases/latest/download/release-manifest-macos.json",
+                      "https://github.com/60cycle/plectrify/releases/latest/download/release-manifest-macos.json",
                       "the macOS manifest is the one its release job uploads");
     }
 

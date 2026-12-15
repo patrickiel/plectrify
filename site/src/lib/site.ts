@@ -39,7 +39,7 @@ export const DESCRIPTION =
   'pedal plugins, VST3 and older, chained like a real pedalboard, or load thousands of real amp ' +
   'captures from TONE3000. Tuner, metronome, looper and setlists for practice and for playing live.';
 
-export const REPO = 'https://github.com/patrickiel/plectrify';
+export const REPO = 'https://github.com/60cycle/plectrify';
 
 /** The community server. A permanent invite (no expiry, no use limit), so it
     can sit in shipped pages and builds without going stale. The app carries the

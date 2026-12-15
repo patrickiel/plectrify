@@ -26,7 +26,7 @@ that justifies the yearly fee, the macOS build is not notarized, so Gatekeeper h
 from Apple to check it against and refuses it by default.
 
 You can decide for yourself whether that is worth trusting. Two things help more than our
-say-so: the [complete source](https://github.com/patrickiel/plectrify) is published for every
+say-so: the [complete source](https://github.com/60cycle/plectrify) is published for every
 release, and every download is published with a SHA-256 checksum you can verify (below).
 
 ## Opening it anyway
@@ -69,7 +69,7 @@ your browser saves. It changes nothing inside the installer and affects no other
 
 If you would rather check the file before running any of this, every release publishes a
 checksum beside the installer. Download `Plectrify-macos-arm64.pkg.sha256` from
-the [releases page](https://github.com/patrickiel/plectrify/releases), then run:
+the [releases page](https://github.com/60cycle/plectrify/releases), then run:
 
 ```sh
 shasum -a 256 ~/Downloads/Plectrify-macos-arm64.pkg
@@ -99,10 +99,10 @@ of this. It is a one-time gate on opening the app, not a limitation on running i
 Software you compile on your own machine was never downloaded, so it carries no quarantine
 flag and Gatekeeper never asks. If you have Xcode Command Line Tools, CMake and Node
 installed, `pnpm app --dist` produces a running build from a clone of the repository. See the
-[README](https://github.com/patrickiel/plectrify#build-and-run) for the full list.
+[README](https://github.com/60cycle/plectrify#build-and-run) for the full list.
 
 ## When this goes away
 
 The moment the project can cover the membership, macOS builds become notarized and this page
 becomes history: the app will open with no warning at all. If you would like to speed that
-up, the [repository](https://github.com/patrickiel/plectrify) is the place to look.
+up, the [repository](https://github.com/60cycle/plectrify) is the place to look.

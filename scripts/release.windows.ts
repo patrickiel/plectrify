@@ -557,7 +557,7 @@ const sourceChecksumPath = join(outputPath, `${sourceArchiveName}.sha256`);
 writeFileSync(sourceChecksumPath, `${sourceHash}  ${sourceArchiveName}`, 'ascii');
 rmSync(sourceWorkPath, { recursive: true, force: true });
 
-const sourceReleaseUrl = `https://github.com/patrickiel/plectrify/releases/download/${tag}/${sourceArchiveName}`;
+const sourceReleaseUrl = `https://github.com/60cycle/plectrify/releases/download/${tag}/${sourceArchiveName}`;
 writeFileSync(
   join(stagePath, 'SOURCE_OFFER.txt'),
   `CORRESPONDING SOURCE FOR PLECTRIFY ${version}

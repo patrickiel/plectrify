@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-**Use [private vulnerability reporting](https://github.com/patrickiel/plectrify/security/advisories/new)**
+**Use [private vulnerability reporting](https://github.com/60cycle/plectrify/security/advisories/new)**
 — the *Report a vulnerability* button on the Security tab. It opens a private
 advisory only you and the maintainer can read, which is the point: a public
 issue describing a way to get code onto someone's machine is a disclosure, not

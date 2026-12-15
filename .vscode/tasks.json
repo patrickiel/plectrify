@@ -20,12 +20,12 @@
     {
       "label": "$(github) Repo",
       "type": "shell",
-      "command": "xdg-open 'https://github.com/patrickiel/plectrify'",
+      "command": "xdg-open 'https://github.com/60cycle/plectrify'",
       "osx": {
-        "command": "open 'https://github.com/patrickiel/plectrify'"
+        "command": "open 'https://github.com/60cycle/plectrify'"
       },
       "windows": {
-        "command": "Start-Process 'https://github.com/patrickiel/plectrify'",
+        "command": "Start-Process 'https://github.com/60cycle/plectrify'",
         "options": {
           "shell": {
             "executable": "powershell.exe",
@@ -51,12 +51,12 @@
     {
       "label": "$(play-circle) Actions",
       "type": "shell",
-      "command": "xdg-open 'https://github.com/patrickiel/plectrify/actions'",
+      "command": "xdg-open 'https://github.com/60cycle/plectrify/actions'",
       "osx": {
-        "command": "open 'https://github.com/patrickiel/plectrify/actions'"
+        "command": "open 'https://github.com/60cycle/plectrify/actions'"
       },
       "windows": {
-        "command": "Start-Process 'https://github.com/patrickiel/plectrify/actions'",
+        "command": "Start-Process 'https://github.com/60cycle/plectrify/actions'",
         "options": {
           "shell": {
             "executable": "powershell.exe",
