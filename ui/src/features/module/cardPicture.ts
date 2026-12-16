@@ -26,10 +26,14 @@ export const MAX_PICTURE_ASPECT = 2.5;
     editor capture's. */
 const DEFAULT_ASPECT = 3 / 2;
 
-/** Whether a card shows its picture: its own choice when it made one, else the
-    global setting. The global setting is the default, not a master switch. */
+/** Whether a card shows its picture. Settings decides first: Show all and
+    Hide all hold for every card, whatever the card says. Only at Per module
+    does the card's own choice count, and a card that never made one shows
+    its picture. */
 export function showsCardPicture(choice: ModulePicture | undefined, global: RackPictures): boolean {
-  return (choice ?? global) === 'show';
+  if (global === 'showAll') return true;
+  if (global === 'hideAll') return false;
+  return choice !== 'hide';
 }
 
 /** The width a plugin picture is drawn at for `height`: as wide as its

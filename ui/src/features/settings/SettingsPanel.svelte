@@ -710,21 +710,37 @@
           onSelect={setTheme}
         />
       </CardRow>
-      <!-- Pictures on the module cards (#84): a TONE3000 tone's photo, or the
-           plugin's drawer picture. The default for every module still at
-           Default in its own menu, not a master switch, so a module set to
-           Show or Hide there keeps its choice. -->
-      <CardRow label="Rack pictures" class="font-sans text-[.8rem] font-medium">
+    </Card>
+    <!-- Pictures on the module cards (#84): a TONE3000 tone's photo, or the
+         plugin's drawer picture. Per module lets each module's own menu
+         decide; Show all and Hide all override every module without changing
+         what it chose, so Per module brings those choices back. A card of its
+         own with the choice at full width: three two-word options beside a
+         row label wrapped onto two lines and cut the label short. -->
+    <Card>
+      <p
+        class="px-[.6rem] py-[.35rem] text-[.625rem] font-semibold tracking-[.14em] text-muted uppercase"
+      >
+        Rack pictures
+      </p>
+      <div class="px-[.6rem] py-[.35rem]">
         <SegmentedControl
           label="Rack pictures"
+          fill
           value={appSettings.rackPictures}
           options={[
-            { value: 'show', label: 'Show' },
-            { value: 'hide', label: 'Hide' },
+            { value: 'perModule', label: 'Per module', class: 'whitespace-nowrap' },
+            { value: 'showAll', label: 'Show all', class: 'whitespace-nowrap' },
+            { value: 'hideAll', label: 'Hide all', class: 'whitespace-nowrap' },
           ]}
           onSelect={(value) => onSetAppSettings({ rackPictures: value })}
         />
-      </CardRow>
+      </div>
+      <p
+        class="px-[.6rem] pb-[.4rem] text-[.7rem] leading-[1.35] text-[color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
+      >
+        Per module lets each module's menu decide. Show all and Hide all override it.
+      </p>
     </Card>
     <!-- TONE3000's Select flow lists one model architecture at a time, so a
          tone only ever published as A1 or Custom cannot be found while

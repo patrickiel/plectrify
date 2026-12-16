@@ -30,7 +30,6 @@
     MODULE_STYLE_VARIANTS,
     MODULE_TEXTURES,
     type ModuleIcon,
-    type ModulePicture,
     type ModuleStyleVariant,
     type ModuleTexture,
   } from '../../lib/engine/moduleAppearance';
@@ -135,8 +134,8 @@
         (pluginThumbnails.ts). Shared by every module hosting that plugin, and
         managed from the drawer, not from here (issue #84). */
     pluginPicture?: PluginPicture;
-    /** Whether cards show their picture while their own choice is Default
-        (`AppSettings.rackPictures`). */
+    /** Settings → Rack pictures: each card's own choice, or Show all / Hide
+        all over every card (`AppSettings.rackPictures`). */
     rackPictures?: RackPictures;
     /** Device pixels per CSS pixel on the rack (display scale × rack zoom):
         what decides which of the picture's copies is sharp enough. */
@@ -192,7 +191,7 @@
     onSetTone3000Template,
     onOpen,
     pluginPicture,
-    rackPictures = 'show',
+    rackPictures = 'perModule',
     pictureScale = 1,
     onRemove,
     onOpenTone,
@@ -390,8 +389,8 @@
       taken down — and the card goes back to being an ordinary card. */
   let artworkFailed = $state(false);
 
-  /** Whether this card shows a picture at all: its own Show / Hide when it has
-      one, else the global setting (issue #84). */
+  /** Whether this card shows a picture at all: Settings' Show all or Hide
+      all, else its own Show / Hide (issue #84). */
   const pictureShown = $derived(showsCardPicture(module.picture, rackPictures));
   const artwork = $derived(pictureShown && !artworkFailed ? module.tone3000?.imageUrl : undefined);
 
@@ -412,13 +411,19 @@
       offers the Picture choice in the menu. */
   const hasPicture = $derived(!!module.tone3000?.imageUrl || !!pluginPicture);
 
-  /** The card's own picture choice, `default` standing for none stored. */
-  const PICTURE_CHOICES: Array<{ value: ModulePicture | 'default'; label: string }> = [
-    { value: 'default', label: 'Default' },
-    { value: 'show', label: 'Show' },
-    { value: 'hide', label: 'Hide' },
-  ];
-  const pictureChoice = $derived(module.picture ?? 'default');
+  /** The card's own picture choice: on unless it is stored as `hide`. On is
+      never written, like the `subtle` style. */
+  const pictureOn = $derived(module.picture !== 'hide');
+
+  /** Settings' Show all or Hide all, which the card's own choice cannot
+      change while it holds — said on the menu row, not left to be found out. */
+  const pictureOverride = $derived(
+    rackPictures === 'showAll'
+      ? 'Settings → Rack pictures shows every picture'
+      : rackPictures === 'hideAll'
+        ? 'Settings → Rack pictures hides every picture'
+        : null,
+  );
 
   /** The attribution line, written once and worn by both ways into the tone —
       the mark in the header and the photograph in the body. Only the picture
@@ -1449,39 +1454,31 @@
                   <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
                 </button>
                 {#if hasPicture}
-                  <!-- Whether this card shows its picture (#84): Default
-                       follows Settings → Rack pictures, Show and Hide hold
-                       whatever that says. Only offered when there is a
-                       picture to show or hide — the tone's photo, or the
-                       plugin's own. A choice of three rather than a toggle,
-                       because "the same as everywhere else" is a choice of
-                       its own; it leaves the menu open, like the swatches. -->
-                  <div class="menu-row menu-row-static">
+                  <!-- Whether this card shows its picture (#84): one on/off
+                       row, like Edit controls. Counts while Settings → Rack
+                       pictures is Per module; Show all and Hide all there
+                       override it, so the row is disabled and says why, and
+                       keeps its own state for when Settings goes back.
+                       aria-disabled rather than disabled, because a disabled
+                       button gets no pointer events and the tooltip saying why
+                       would never show. Only offered when there is a picture
+                       to show or hide — the tone's photo, or the plugin's own.
+                       It leaves the menu open, so the card can be watched
+                       changing. -->
+                  <button
+                    class={['menu-row', { 'menu-row-active': pictureOn }]}
+                    aria-pressed={pictureOn}
+                    aria-disabled={pictureOverride !== null}
+                    onclick={() => {
+                      if (pictureOverride === null)
+                        onSetStyle({ picture: pictureOn ? 'hide' : null });
+                    }}
+                    {@attach tooltip(pictureOverride)}
+                  >
                     <ImageIcon size={15} weight="regular" aria-hidden="true" />
                     <span class="menu-row-label">Picture</span>
-                    <div class="picture-choice" role="radiogroup" aria-label="Picture">
-                      {#each PICTURE_CHOICES as choice (choice.value)}
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={pictureChoice === choice.value}
-                          class={[
-                            'picture-choice-option',
-                            { 'picture-choice-selected': pictureChoice === choice.value },
-                          ]}
-                          onclick={() =>
-                            onSetStyle({
-                              picture: choice.value === 'default' ? null : choice.value,
-                            })}
-                          {@attach tooltip(
-                            choice.value === 'default'
-                              ? `As set in Settings (${rackPictures === 'show' ? 'shown' : 'hidden'})`
-                              : null,
-                          )}>{choice.label}</button
-                        >
-                      {/each}
-                    </div>
-                  </div>
+                    <span class="menu-row-hint">{pictureOn ? 'on' : 'off'}</span>
+                  </button>
                 {/if}
                 <!-- Remove, last: the menu counterpart of dragging the card
                      onto the Remove pill, quiet at rest and red on hover the
@@ -2544,13 +2541,15 @@
       border-color 0.15s ease,
       color 0.15s ease;
   }
-  .menu-row:enabled:hover {
+  .menu-row:enabled:not([aria-disabled='true']):hover {
     color: var(--color-ink);
     border-color: color-mix(in srgb, var(--color-ink) 35%, transparent);
   }
-  /* The one row that can be offered and still refused: a missing plugin has no
-     editor to open, and the row says which plugin is missing. */
-  .menu-row:disabled {
+  /* A row that can be offered and still refused: a missing plugin has no
+     editor to open, and the row says which plugin is missing; and Picture
+     while Settings overrides it (aria-disabled, so its tooltip still shows). */
+  .menu-row:disabled,
+  .menu-row[aria-disabled='true'] {
     opacity: 0.45;
     cursor: default;
   }
@@ -2596,44 +2595,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-  /* The Picture row is a row of the menu that is not itself a button: it holds
-     three. It keeps the row's frame and colour and drops the hover a single
-     action would have. */
-  .menu-row-static {
-    flex-wrap: wrap;
-    row-gap: 6px;
-    cursor: default;
-  }
-  /* On a line of its own under the label: the panel is 218px, and three
-     uppercase words beside "Picture" left the label no room at all. */
-  .picture-choice {
-    display: flex;
-    flex-basis: 100%;
-    gap: 2px;
-  }
-  .picture-choice-option {
-    flex: 1;
-    padding: 2px 5px;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--color-muted);
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-    cursor: pointer;
-    transition:
-      color 0.15s ease,
-      border-color 0.15s ease;
-  }
-  .picture-choice-option:hover {
-    color: var(--color-ink);
-  }
-  .picture-choice-selected {
-    color: var(--color-accent);
-    border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
   }
   .menu-row-dot {
     flex: none;

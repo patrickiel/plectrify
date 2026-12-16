@@ -77,7 +77,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   drawerOpenSection: '',
   drawerCollapsedMakers: [],
   drawerPluginSize: 'medium',
-  rackPictures: 'show',
+  rackPictures: 'perModule',
   drawerPatchOrder: {},
   hiddenPlugins: [],
   catalogueHintDismissed: false,
@@ -349,7 +349,10 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       (['small', 'medium', 'large', 'xlarge'] as const).find(
         (size) => size === candidate?.drawerPluginSize,
       ) ?? 'medium',
-    rackPictures: candidate?.rackPictures === 'hide' ? 'hide' : 'show',
+    rackPictures:
+      (['perModule', 'showAll', 'hideAll'] as const).find(
+        (mode) => mode === candidate?.rackPictures,
+      ) ?? 'perModule',
     drawerPatchOrder: patchOrderMap(candidate?.drawerPatchOrder),
     hiddenPlugins: normalizeHiddenPlugins(candidate?.hiddenPlugins),
     catalogueHintDismissed: bool(
