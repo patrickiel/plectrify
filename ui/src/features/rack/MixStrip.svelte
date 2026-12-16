@@ -5,7 +5,6 @@
     CircleNotchIcon,
     DotsThreeVerticalIcon,
     HeadphonesIcon,
-    PianoKeysIcon,
     SpeakerHighIcon,
     SpeakerSlashIcon,
     TrashIcon,
@@ -14,9 +13,8 @@
   import { describeTrigger } from '../../lib/engine/midi';
   import InlineRenameInput from '../../lib/components/InlineRenameInput.svelte';
   import Popover from '../../lib/components/Popover.svelte';
-  import { cn } from '../../lib/components/classNames';
-  import { learnBadgeClass } from '../../lib/components/learnSkin';
   import { tooltip } from '../../lib/components/tooltip.svelte';
+  import menu from '../../lib/components/optionsMenu.module.css';
 
   interface Props {
     lane: LaneMix;
@@ -69,11 +67,6 @@
     onMidiLearnToggle,
     onMidiClear,
   }: Props = $props();
-
-  const mixButtonClass =
-    'inline-flex cursor-pointer items-center justify-center rounded-md border border-[color-mix(in_srgb,var(--color-ink)_12%,transparent)] bg-[color-mix(in_srgb,var(--color-ink)_3%,transparent)] p-[.3rem] text-ink transition-all duration-200 hover:border-accent hover:text-accent disabled:cursor-default disabled:opacity-30 disabled:hover:border-[color-mix(in_srgb,var(--color-ink)_12%,transparent)] disabled:hover:text-ink';
-  const dangerButtonClass =
-    'rounded-lg border-[color-mix(in_srgb,var(--color-danger)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-danger)_14%,var(--color-panel))] p-[.35rem] text-[color-mix(in_srgb,var(--color-danger)_85%,var(--color-ink))] shadow-(--shadow-panel) backdrop-blur-3xl transition-all duration-250 ease-[cubic-bezier(.25,.8,.25,1)] hover:border-danger hover:bg-[color-mix(in_srgb,var(--color-danger)_30%,var(--color-panel))] hover:text-ink hover:shadow-[0_0_14px_color-mix(in_srgb,var(--color-danger)_35%,transparent)]';
 
   // No cancel-on-leaving-edit-mode needed: the rack only mounts a MixStrip in
   // edit mode, so leaving it destroys this component and any pending rename.
@@ -187,7 +180,7 @@
       bind:open={menuOpen}
       maxHeight={360}
       gap={8}
-      panelClass="w-52"
+      panelClass="w-[236px]"
       ariaHasPopup="dialog"
       onOpen={resetOnOpen}
     >
@@ -206,14 +199,18 @@
         </button>
       {/snippet}
 
-      <div class="flex flex-col gap-[.6rem] p-[.6rem]">
-        <!-- The lane's name heads the panel and *is* the rename field: a menu
-             opened away from a narrow strip has to say which lane it belongs
-             to, and a separate NAME row underneath printed the same word again
-             with a label over it. Clicking the heading edits it, the way the
-             module card's title does. The MIDI learn rides beside it, away from
-             the mix and structural action rows. -->
-        <div class="flex h-6 items-center justify-between gap-2">
+      <!-- The module card's options menu in miniature, so the two read as one
+           object: a heading, the mix, the two switches every mixer channel
+           has, a group of settings rows, and Remove apart at the foot. The
+           labels are words rather than LVL/PAN in capitals, and on/off is
+           drawn as a pressed button, not as a coloured outline. -->
+      <div class="lane-menu">
+        <!-- The lane's name heads the panel and *is* the rename field: a
+             menu opened away from a narrow strip has to say which lane it
+             belongs to. Clicking the name edits it, the way the module
+             card's title does. -->
+        <div class="lane-head">
+          <span class="lane-head-kind">Lane</span>
           {#if editing && renaming}
             <InlineRenameInput
               value={lane.name}
@@ -225,149 +222,140 @@
           {:else if editing}
             <button
               type="button"
-              class="min-w-0 cursor-text overflow-hidden rounded-sm border border-transparent bg-transparent px-[.15rem] text-left font-mono text-[.8rem] font-bold tracking-[1.4px] text-ellipsis whitespace-nowrap text-accent hover:border-[color-mix(in_srgb,var(--color-accent)_45%,transparent)] focus-visible:border-[color-mix(in_srgb,var(--color-accent)_45%,transparent)] focus-visible:outline-none"
+              class="lane-head-name lane-head-rename"
               onclick={() => (renaming = true)}
               {@attach tooltip(`Click to rename lane ${label}`)}
             >
               {label}
             </button>
           {:else}
-            <span
-              class="min-w-0 overflow-hidden font-mono text-[.8rem] font-bold tracking-[1.4px] text-ellipsis whitespace-nowrap text-accent"
-              >{label}</span
-            >
-          {/if}
-          {#if editing}
-            <button
-              class={cn(
-                mixButtonClass,
-                learnBadgeClass(midiLearning ? 'armed' : lane.midi ? 'bound' : 'off'),
-              )}
-              aria-pressed={midiLearning}
-              onclick={() => (lane.midi ? onMidiClear?.() : onMidiLearnToggle?.())}
-              aria-label={lane.midi
-                ? `Clear lane ${label}'s MIDI trigger`
-                : `Learn a MIDI trigger for lane ${label}`}
-              {@attach tooltip(
-                lane.midi
-                  ? `${describeTrigger(lane.midi)} — click to clear`
-                  : midiLearning
-                    ? 'Listening — press a switch'
-                    : 'Learn MIDI lane trigger',
-              )}
-            >
-              <PianoKeysIcon size={14} weight={lane.midi ? 'fill' : 'regular'} />
-            </button>
+            <span class="lane-head-name">{label}</span>
           {/if}
         </div>
-        <label class="flex flex-col gap-1">
-          <span
-            class="flex justify-between font-mono text-[.6rem] leading-normal tracking-[1px] text-muted"
-            >LVL <span class="text-ink">{gainPct}%</span></span
+
+        <div class={[menu.settings, 'lane-mix']}>
+          <label class="lane-fader">
+            <span class="lane-fader-head">
+              <span class={menu.settingLabel}>Level</span>
+              <span class="lane-fader-value">{gainPct}%</span>
+            </span>
+            <input
+              class="slider"
+              type="range"
+              min="0"
+              max="2"
+              step="0.01"
+              value={lane.gain}
+              style="background:{gainFill}"
+              ondblclick={() => onMix({ gain: 1 })}
+              oninput={(e) => onMix({ gain: Number(e.currentTarget.value) })}
+              aria-label="Lane {label} level"
+            />
+          </label>
+          <label class="lane-fader">
+            <span class="lane-fader-head">
+              <span class={menu.settingLabel}>Pan</span>
+              <span class="lane-fader-value">{panLabel}</span>
+            </span>
+            <input
+              class="slider"
+              type="range"
+              min="-1"
+              max="1"
+              step="0.01"
+              value={lane.pan}
+              style="background:{panFill}"
+              ondblclick={() => onMix({ pan: 0 })}
+              oninput={(e) => onMix({ pan: Number(e.currentTarget.value) })}
+              aria-label="Lane {label} pan"
+            />
+          </label>
+        </div>
+
+        <div class="lane-toggles" role="group" aria-label="Lane {label} controls">
+          <button
+            class={['lane-toggle', { 'lane-toggle-mute': lane.muted }]}
+            onclick={() => onMix({ muted: !lane.muted })}
+            aria-pressed={lane.muted}
+            aria-label="Mute lane {label}"
           >
-          <input
-            class="slider"
-            type="range"
-            min="0"
-            max="2"
-            step="0.01"
-            value={lane.gain}
-            style="background:{gainFill}"
-            ondblclick={() => onMix({ gain: 1 })}
-            oninput={(e) => onMix({ gain: Number(e.currentTarget.value) })}
-            aria-label="Lane {label} level"
-          />
-        </label>
-
-        <label class="flex flex-col gap-1">
-          <span
-            class="flex justify-between font-mono text-[.6rem] leading-normal tracking-[1px] text-muted"
-            >PAN <span class="text-ink">{panLabel}</span></span
+            {#if lane.muted}
+              <SpeakerSlashIcon size={15} weight="regular" aria-hidden="true" />
+            {:else}
+              <SpeakerHighIcon size={15} weight="regular" aria-hidden="true" />
+            {/if}
+            Mute
+          </button>
+          <button
+            class={['lane-toggle', { 'lane-toggle-solo': lane.soloed }]}
+            onclick={() => onMix({ soloed: !lane.soloed })}
+            aria-pressed={lane.soloed}
+            aria-label="Solo lane {label}"
           >
-          <input
-            class="slider"
-            type="range"
-            min="-1"
-            max="1"
-            step="0.01"
-            value={lane.pan}
-            style="background:{panFill}"
-            ondblclick={() => onMix({ pan: 0 })}
-            oninput={(e) => onMix({ pan: Number(e.currentTarget.value) })}
-            aria-label="Lane {label} pan"
-          />
-        </label>
+            <HeadphonesIcon size={15} weight="regular" aria-hidden="true" />
+            Solo
+          </button>
+        </div>
 
-        <div
-          class="flex items-center justify-between gap-[.35rem]"
-          role="group"
-          aria-label="Lane {label} controls"
-        >
-          {#if editing}
-            <button
-              class={cn(mixButtonClass, dangerButtonClass)}
-              onclick={onRemove}
-              aria-label="Remove lane {label}"
-              {@attach tooltip('Remove lane')}
-            >
-              <TrashIcon size={15} weight="bold" aria-hidden="true" />
-            </button>
-          {/if}
-
-          <div class={['flex gap-[.35rem]', !editing && 'mr-auto']}>
-            <button
-              class={cn(
-                mixButtonClass,
-                lane.muted &&
-                  'border-danger bg-[color-mix(in_srgb,var(--color-danger)_20%,transparent)] text-danger',
-              )}
-              onclick={() => onMix({ muted: !lane.muted })}
-              aria-pressed={lane.muted}
-              aria-label="Mute lane {label}"
-              {@attach tooltip(lane.muted ? 'Unmute lane' : 'Mute lane')}
-            >
-              {#if lane.muted}<SpeakerSlashIcon size={14} weight="bold" />{:else}<SpeakerHighIcon
-                  size={14}
-                />{/if}
-            </button>
-            <button
-              class={cn(
-                mixButtonClass,
-                lane.soloed &&
-                  'border-accent bg-[color-mix(in_srgb,var(--color-accent)_20%,transparent)] text-accent',
-              )}
-              onclick={() => onMix({ soloed: !lane.soloed })}
-              aria-pressed={lane.soloed}
-              aria-label="Solo lane {label}"
-              {@attach tooltip(lane.soloed ? 'Unsolo lane' : 'Solo lane')}
-            >
-              <HeadphonesIcon size={14} weight={lane.soloed ? 'fill' : 'regular'} />
-            </button>
+        {#if editing}
+          <div class={menu.settings}>
+            <!-- Clear-first, like every learn control: Learn while unbound,
+                 Cancel while listening, Clear once bound. The menu stays open,
+                 so the binding is seen arriving on the line under the label. -->
+            <div class={menu.setting}>
+              <span class={menu.settingText}>
+                <span class={menu.settingLabel}>MIDI trigger</span>
+                <span class={[menu.settingDesc, !!lane.midi && !midiLearning && menu.settingBound]}
+                  >{lane.midi
+                    ? describeTrigger(lane.midi)
+                    : midiLearning
+                      ? 'Press a switch…'
+                      : 'Not set'}</span
+                >
+              </span>
+              <button
+                class={[menu.settingBtn, midiLearning && menu.settingBtnArmed]}
+                onclick={() => (lane.midi ? onMidiClear?.() : onMidiLearnToggle?.())}
+                aria-label={lane.midi
+                  ? `Clear lane ${label}'s MIDI trigger`
+                  : midiLearning
+                    ? `Stop listening for lane ${label}'s MIDI trigger`
+                    : `Learn a MIDI trigger for lane ${label}`}
+                >{lane.midi ? 'Clear' : midiLearning ? 'Cancel' : 'Learn'}</button
+              >
+            </div>
+            <div class={menu.setting}>
+              <span class={menu.settingText}>
+                <span class={menu.settingLabel}>Order</span>
+              </span>
+              <span class="lane-order">
+                <button
+                  class={[menu.settingBtn, menu.settingIconBtn]}
+                  onclick={onMoveUp}
+                  disabled={!canMoveUp}
+                  aria-label="Move lane {label} up"
+                  {@attach tooltip(`Move lane ${label} up`)}
+                >
+                  <CaretUpIcon size={13} weight="bold" aria-hidden="true" />
+                </button>
+                <button
+                  class={[menu.settingBtn, menu.settingIconBtn]}
+                  onclick={onMoveDown}
+                  disabled={!canMoveDown}
+                  aria-label="Move lane {label} down"
+                  {@attach tooltip(`Move lane ${label} down`)}
+                >
+                  <CaretDownIcon size={13} weight="bold" aria-hidden="true" />
+                </button>
+              </span>
+            </div>
           </div>
 
-          {#if editing}
-            <div class="flex gap-[.35rem]">
-              <button
-                class={mixButtonClass}
-                onclick={onMoveUp}
-                disabled={!canMoveUp}
-                aria-label="Move lane {label} up"
-                {@attach tooltip(`Move lane ${label} up`)}
-              >
-                <CaretUpIcon size={14} weight="bold" aria-hidden="true" />
-              </button>
-              <button
-                class={mixButtonClass}
-                onclick={onMoveDown}
-                disabled={!canMoveDown}
-                aria-label="Move lane {label} down"
-                {@attach tooltip(`Move lane ${label} down`)}
-              >
-                <CaretDownIcon size={14} weight="bold" aria-hidden="true" />
-              </button>
-            </div>
-          {/if}
-        </div>
+          <button class={menu.remove} onclick={onRemove}>
+            <TrashIcon size={14} weight="regular" aria-hidden="true" />
+            Remove lane
+          </button>
+        {/if}
       </div>
     </Popover>
   </section>
@@ -546,13 +534,140 @@
       animation: none;
     }
   }
+  /* The lane's options menu. */
+  .lane-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    font-family: var(--font-sans);
+  }
+  .lane-head {
+    display: flex;
+    height: 24px;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    padding: 0 2px;
+  }
+  .lane-head-kind {
+    flex: none;
+    color: var(--color-muted);
+    font-size: 12px;
+  }
+  .lane-head-name {
+    min-width: 0;
+    overflow: hidden;
+    padding: 1px 4px;
+    border: 1px solid transparent;
+    border-radius: var(--ctl-r-xs);
+    background: transparent;
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lane-head-rename {
+    cursor: text;
+    transition: var(--ctl-transition);
+  }
+  .lane-head-rename:hover {
+    border-color: var(--edge);
+  }
+  .lane-head-rename:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-tight);
+  }
+  .lane-mix {
+    padding: 4px 0;
+  }
+  .lane-fader {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 6px 10px 8px;
+  }
+  .lane-fader-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .lane-fader-value {
+    color: var(--ink-quiet);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Mute and Solo, the two switches every mixer channel has: labelled, side
+     by side, and lit in the colour of what they do — red takes the lane out,
+     accent puts it alone. */
+  .lane-toggles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .lane-toggle {
+    display: flex;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 0;
+    border-radius: var(--ctl-r-sm);
+    background: var(--fill-rest);
+    box-shadow: inset 0 0 0 1px var(--edge-hair);
+    color: var(--ink-body);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      var(--ctl-transition),
+      box-shadow var(--ctl-dur) ease;
+  }
+  .lane-toggle :global(svg) {
+    color: var(--ink-quiet);
+  }
+  .lane-toggle:hover {
+    background: var(--fill-hover);
+    box-shadow: inset 0 0 0 1px var(--edge);
+    color: var(--color-ink);
+  }
+  .lane-toggle:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-in);
+  }
+  .lane-toggle-mute,
+  .lane-toggle-mute:hover {
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-danger) 45%, transparent);
+    color: var(--color-danger);
+  }
+  .lane-toggle-solo,
+  .lane-toggle-solo:hover {
+    background: color-mix(in srgb, var(--color-accent) 9%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent);
+    color: var(--color-accent);
+  }
+  .lane-toggle-mute :global(svg),
+  .lane-toggle-solo :global(svg) {
+    color: inherit;
+  }
+  .lane-order {
+    display: flex;
+    flex: none;
+    gap: 4px;
+  }
   /* Custom range so the fill can originate where the control's zero sits: from
      the left for level, from the centre for the bipolar pan (fill set inline). */
   .slider {
     -webkit-appearance: none;
     appearance: none;
     width: 100%;
-    height: 5px;
+    height: 4px;
     border-radius: 999px;
     cursor: pointer;
     outline: none;
@@ -567,7 +682,7 @@
        track, so it needs to read as the brightest thing on the strip. */
     background: var(--color-lit);
     border: 1px solid color-mix(in srgb, var(--color-void) 40%, transparent);
-    box-shadow: 0 0 6px color-mix(in srgb, var(--color-accent) 45%, transparent);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--color-void) 45%, transparent);
   }
   .slider::-moz-range-thumb {
     width: 13px;
