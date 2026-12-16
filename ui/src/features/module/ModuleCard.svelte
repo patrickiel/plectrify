@@ -10,14 +10,12 @@
     ArrowsInLineVerticalIcon,
     ArrowsOutCardinalIcon,
     PianoKeysIcon,
-    PlugsConnectedIcon,
     SlidersHorizontalIcon,
     PaletteIcon,
     CaretRightIcon,
     CaretLeftIcon,
     DotsThreeVerticalIcon,
     WarningIcon,
-    ImageIcon,
   } from 'phosphor-svelte';
   import type { RackModule, RackPictures } from '../../lib/engine/types';
   import { pictureCopyFor, type PluginPicture } from '../../lib/engine/pluginThumbnails';
@@ -44,6 +42,7 @@
   import Popover from '../../lib/components/Popover.svelte';
   import InlineRenameInput from '../../lib/components/InlineRenameInput.svelte';
   import { tooltip } from '../../lib/components/tooltip.svelte';
+  import menu from '../../lib/components/optionsMenu.module.css';
   import PatchBar from './PatchBar.svelte';
   import Tone3000Logo from '../tone3000/Tone3000Logo.svelte';
   import { cellOf, knobSignature, normalizePositions, ROWS } from '../../lib/engine/knobLayout';
@@ -356,15 +355,14 @@
     e.preventDefault();
     if (!menuOpen) moreBtnEl?.click();
   }
-  /** Clear-first, like every learn control. Arming closes the menu: the next
-      thing to happen is a footswitch press, and the panel would otherwise sit
-      over the card whose "Listening" state is the only feedback there is. */
+  /** Clear-first, like every learn control. Arming leaves the menu open: the
+      trigger row says it is listening and shows the binding the moment a
+      switch is pressed, so the player sees it land without reopening. */
   function toggleModuleMidi() {
     if (module.midi) {
       onModuleMidiClear();
     } else {
       onModuleMidiLearnToggle();
-      menuOpen = false;
     }
   }
   // Options for the filterable Select dropdowns.
@@ -1338,136 +1336,150 @@
                  screen competing with what the user had just gone looking
                  for. A page shows one thing, at a height it fits in. -->
             {#if menuPage === 'main'}
-              <!-- One flat list of rows, no headings: each of these
-                   sections held a single line, so an uppercase word above
-                   each was labelling something already labelled — three
-                   headings to read before reaching four verbs. The icon
-                   says which domain a row belongs to and the hint column on
-                   the right says what pressing it does, so the menu is read
-                   down one column instead of across seven lines. Headings
-                   survive only on the Appearance page, where they caption
-                   grids of chips that genuinely cannot name themselves. -->
-              <div class="menu-rows">
-                <!-- The plugin's own editor. Labelled with the plugin's
-                     name rather than "Open plugin editor": the title above
-                     is whatever the module was renamed to, so this row is
-                     the one place the plugin behind the card is spelled out
-                     — it carried that job as a docked button before it
-                     moved in here. The verb rides in the hint column
-                     instead of in front of the name, so a long plugin name
-                     loses nothing to a prefix. -->
+              <!-- Two kinds of thing, drawn as two kinds of thing. The
+                   actions — open the plugin, edit the controls, change the
+                   look — are tiles big enough to hit without aiming; the
+                   settings below them are one group of rows, each with a
+                   line saying what it is set to, and on/off is a switch
+                   rather than an uppercase word. Remove sits apart at the
+                   foot: the one row that destroys what the others set up.
+                   The list used to be seven outlined rows of one weight,
+                   where "on" was a neon outline that looked like focus. -->
+              <!-- The plugin behind the card, spelled out: the card's title
+                   is whatever the module was renamed to, so this is the one
+                   place the menu says what it is actually running. Quiet, so
+                   the tiles still lead; the format rides along because a
+                   plugin's identity is its name and format, and a missing
+                   plugin says so here, which is also why Editor is greyed. -->
+              <div class="menu-plugin">
+                <span class="menu-plugin-name">{module.name}</span>
+                {#if module.missing}
+                  <span class="menu-plugin-missing">missing</span>
+                {:else if module.format === 'legacy'}
+                  {#if legacyExtension}<span class="menu-plugin-format">{legacyExtension}</span
+                    >{/if}
+                {:else}
+                  <span class="menu-plugin-format">VST3</span>
+                {/if}
+              </div>
+              <div class="menu-tiles">
+                <!-- The plugin's own editor. -->
                 <button
-                  class="menu-row"
+                  class="menu-tile"
                   disabled={module.missing}
                   onclick={() => {
                     onOpen();
                     menuOpen = false;
                   }}
+                  aria-label={module.missing ? `${module.name} is missing` : `Open ${module.name}`}
+                  {@attach tooltip(
+                    module.missing ? `${module.name} is missing` : `Open ${module.name}`,
+                  )}
                 >
-                  <ArrowSquareOutIcon size={15} weight="regular" aria-hidden="true" />
-                  <span class="menu-row-label">{module.name}</span>
-                  <span class="menu-row-hint">{module.missing ? 'missing' : 'open'}</span>
+                  <ArrowSquareOutIcon size={18} weight="regular" aria-hidden="true" />
+                  <span>Editor</span>
                 </button>
                 {#if canEditKnobs}
-                  <!-- The control editor's switch. Near the top because it is
-                     the one row that changes what the card *is* rather than
-                     how it looks, and it closes the panel: what it turns on
-                     is the grid underneath, which the panel would be
-                     sitting over. Absent — not disabled — on a card that
-                     cannot offer it (a missing plugin), the same way the
-                     affordances themselves are simply not there. -->
+                  <!-- The control editor's switch. It closes the panel: what
+                       it turns on is the grid underneath, which the panel
+                       would be sitting over. Absent — not disabled — on a
+                       card that cannot offer it (a missing plugin). -->
                   <button
-                    class={['menu-row', { 'menu-row-active': knobEditing }]}
+                    class={['menu-tile', { 'menu-tile-on': knobEditing }]}
                     aria-pressed={knobEditing}
                     onclick={() => {
                       onToggleKnobEditing?.();
                       menuOpen = false;
                     }}
                   >
-                    <SlidersHorizontalIcon size={15} weight="regular" aria-hidden="true" />
-                    <span class="menu-row-label">Edit controls</span>
-                    <span class="menu-row-hint">{knobEditing ? 'on' : 'off'}</span>
+                    <SlidersHorizontalIcon size={18} weight="regular" aria-hidden="true" />
+                    <span>Controls</span>
                   </button>
                 {/if}
-                <!-- Clear-first: one row that learns while unbound and clears
-                   once it is, the same contract as every knob's learn. The
-                   label carries "MIDI" itself now that no heading does —
-                   and once bound it is replaced by the trigger, which names
-                   the protocol in its own first word (`CC 64 · ch 1`). -->
+                <!-- The card's look is a page of its own (four pickers, more
+                     height than the whole menu); this tile is the way in. The
+                     swatch is the module's colour, reported from here. -->
                 <button
-                  class={['menu-row', { 'menu-row-active': !!module.midi }]}
-                  aria-pressed={moduleMidiLearning}
-                  onclick={toggleModuleMidi}
-                  aria-label={module.midi
-                    ? 'Clear the MIDI on/off trigger'
-                    : 'Learn a MIDI on/off trigger'}
+                  class="menu-tile"
+                  aria-label="Appearance"
+                  onclick={() => (menuPage = 'appearance')}
                 >
-                  <PianoKeysIcon size={15} weight="regular" aria-hidden="true" />
-                  <span class="menu-row-label"
-                    >{module.midi
-                      ? describeTrigger(module.midi)
-                      : moduleMidiLearning
-                        ? 'Listening — press a switch'
-                        : 'MIDI on/off trigger'}</span
-                  >
-                  {#if module.midi}
-                    <span class="menu-row-hint">clear</span>
-                  {:else if !moduleMidiLearning}
-                    <span class="menu-row-hint">learn</span>
-                  {/if}
+                  <PaletteIcon size={18} weight="regular" aria-hidden="true" />
+                  <span class="menu-tile-sub">
+                    Look
+                    <span
+                      class={['menu-row-dot', { 'menu-row-dot-none': !module.color }]}
+                      style={module.color ? `--swatch:${module.color}` : undefined}
+                      aria-hidden="true"
+                    ></span>
+                  </span>
                 </button>
-                {#if module.acceptsMidi && !module.missing}
-                  <!-- Whether the controllers reach the plugin itself — a
-                     wah following an expression pedal (issue #67). Only on a
-                     plugin that takes MIDI, since it means nothing anywhere
-                     else. On by default; off is for a controller also learned
-                     onto one of this card's knobs or a scene trigger, which
-                     would otherwise act twice. Leaves the menu open, so the
-                     hint flipping is the confirmation. -->
+              </div>
+              <div class={menu.settings}>
+                <!-- Clear-first, like every learn control: Learn while
+                     unbound, Cancel while listening, Clear once bound. The
+                     menu stays open throughout, so the line under the label
+                     is where the binding is seen arriving. -->
+                <div class={menu.setting}>
+                  <span class={menu.settingText}>
+                    <span class={menu.settingLabel}>On/off trigger</span>
+                    <span
+                      class={[
+                        menu.settingDesc,
+                        !!module.midi && !moduleMidiLearning && menu.settingBound,
+                      ]}
+                      >{module.midi
+                        ? describeTrigger(module.midi)
+                        : moduleMidiLearning
+                          ? 'Press a switch…'
+                          : 'Not set'}</span
+                    >
+                  </span>
                   <button
-                    class={['menu-row', { 'menu-row-active': module.receiveMidi !== false }]}
-                    aria-pressed={module.receiveMidi !== false}
+                    class={[menu.settingBtn, moduleMidiLearning && menu.settingBtnArmed]}
+                    onclick={toggleModuleMidi}
+                    aria-label={module.midi
+                      ? 'Clear the MIDI on/off trigger'
+                      : moduleMidiLearning
+                        ? 'Stop listening for a MIDI on/off trigger'
+                        : 'Learn a MIDI on/off trigger'}
+                    >{module.midi ? 'Clear' : moduleMidiLearning ? 'Cancel' : 'Learn'}</button
+                  >
+                </div>
+                {#if module.acceptsMidi && !module.missing}
+                  <!-- Whether the controllers reach the plugin itself — a wah
+                       following an expression pedal (issue #67). Only on a
+                       plugin that takes MIDI. On by default; off is for a
+                       controller also learned onto one of this card's knobs
+                       or a scene trigger, which would otherwise act twice. -->
+                  <button
+                    class={menu.setting}
+                    role="switch"
+                    aria-checked={module.receiveMidi !== false}
                     onclick={onToggleReceiveMidi}
                   >
-                    <PlugsConnectedIcon size={15} weight="regular" aria-hidden="true" />
-                    <span class="menu-row-label">Receive MIDI</span>
-                    <span class="menu-row-hint">{module.receiveMidi === false ? 'off' : 'on'}</span>
+                    <span class={menu.settingText}>
+                      <span class={menu.settingLabel}>Receive MIDI</span>
+                      <span class={menu.settingDesc}
+                        >{module.receiveMidi === false
+                          ? 'Kept from the plugin'
+                          : `Controllers reach ${module.name}`}</span
+                      >
+                    </span>
+                    <span class={menu.switch} aria-hidden="true"></span>
                   </button>
                 {/if}
-                <!-- The card's look: four pickers with sixteen icons among
-                   them, more height than the whole menu, and the part
-                   visited least — a module is coloured once, when it is
-                   built, while the rows above it are used every session. So
-                   it is a page, and this row is the way in: a caret rather
-                   than a hint word, the one row that goes somewhere instead
-                   of doing something. The swatch beside it is what the page
-                   otherwise costs — the module's colour, still reported
-                   from the list. -->
-                <button class="menu-row nav-row" onclick={() => (menuPage = 'appearance')}>
-                  <PaletteIcon size={15} weight="regular" aria-hidden="true" />
-                  <span class="menu-row-label">Appearance</span>
-                  <span
-                    class={['menu-row-dot', { 'menu-row-dot-none': !module.color }]}
-                    style={module.color ? `--swatch:${module.color}` : undefined}
-                    aria-hidden="true"
-                  ></span>
-                  <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
-                </button>
                 {#if hasPicture}
-                  <!-- Whether this card shows its picture (#84): one on/off
-                       row, like Edit controls. Counts while Settings → Rack
-                       pictures is Per module; Show all and Hide all there
-                       override it, so the row is disabled and says why, and
-                       keeps its own state for when Settings goes back.
-                       aria-disabled rather than disabled, because a disabled
-                       button gets no pointer events and the tooltip saying why
-                       would never show. Only offered when there is a picture
-                       to show or hide — the tone's photo, or the plugin's own.
-                       It leaves the menu open, so the card can be watched
-                       changing. -->
+                  <!-- Whether this card shows its picture (#84). Counts while
+                       Settings → Rack pictures is Per module; Show all and
+                       Hide all there override it, so the row is disabled,
+                       says so, and keeps its own state for when Settings goes
+                       back. aria-disabled rather than disabled, so the
+                       tooltip saying why still shows. -->
                   <button
-                    class={['menu-row', { 'menu-row-active': pictureOn }]}
-                    aria-pressed={pictureOn}
+                    class={menu.setting}
+                    role="switch"
+                    aria-checked={pictureOn}
                     aria-disabled={pictureOverride !== null}
                     onclick={() => {
                       if (pictureOverride === null)
@@ -1475,26 +1487,35 @@
                     }}
                     {@attach tooltip(pictureOverride)}
                   >
-                    <ImageIcon size={15} weight="regular" aria-hidden="true" />
-                    <span class="menu-row-label">Picture</span>
-                    <span class="menu-row-hint">{pictureOn ? 'on' : 'off'}</span>
+                    <span class={menu.settingText}>
+                      <span class={menu.settingLabel}>Picture</span>
+                      <span class={menu.settingDesc}
+                        >{rackPictures === 'showAll'
+                          ? 'Shown by Settings'
+                          : rackPictures === 'hideAll'
+                            ? 'Hidden by Settings'
+                            : pictureOn
+                              ? 'Shown on the card'
+                              : 'Hidden'}</span
+                      >
+                    </span>
+                    <span class={menu.switch} aria-hidden="true"></span>
                   </button>
                 {/if}
-                <!-- Remove, last: the menu counterpart of dragging the card
-                     onto the Remove pill, quiet at rest and red on hover the
-                     way a patch tile's delete is. Last because it is the one
-                     row that destroys what the others configure. -->
-                <button
-                  class="menu-row danger-row"
-                  onclick={() => {
-                    menuOpen = false;
-                    onRemove();
-                  }}
-                >
-                  <TrashIcon size={15} weight="regular" aria-hidden="true" />
-                  <span class="menu-row-label">Remove module</span>
-                </button>
               </div>
+              <!-- Remove, last and apart: the menu counterpart of dragging
+                   the card onto the Remove pill, quiet at rest and red on
+                   hover the way a patch tile's delete is. -->
+              <button
+                class={menu.remove}
+                onclick={() => {
+                  menuOpen = false;
+                  onRemove();
+                }}
+              >
+                <TrashIcon size={14} weight="regular" aria-hidden="true" />
+                Remove module
+              </button>
             {:else}
               <!-- The back button carries the page's title rather than
                    sitting beside one: the whole strip is the way out, so
@@ -2252,19 +2273,12 @@
      last one is open. */
   .style-sections {
     display: flex;
-    width: 218px;
+    width: 236px;
     min-height: 0;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     overflow-y: auto;
     padding: 10px;
-  }
-  /* Rows sit closer to each other than the panel's own gap: with the headings
-     gone they are one list to run an eye down, not four separate things. */
-  .menu-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
   }
   .style-heading {
     margin: 0 0 6px;
@@ -2521,52 +2535,110 @@
     color: var(--color-accent);
   }
 
-  /* A full-width action row in the options menu (the MIDI learn). Reads as a
-     line of the menu rather than as a chip, since it has a sentence to say. */
-  .menu-row {
+  /* The options menu's main page: a row of action tiles, a group of
+     settings, and Remove at the foot. Built from the control tokens rather
+     than the card's own, since the panel is portaled to <body>. */
+  /* The plugin's name over the tiles: a caption, not a heading. */
+  .menu-plugin {
     display: flex;
-    width: 100%;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
-    border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
-    border-radius: var(--dock-radius, 8px);
-    background: transparent;
+    min-width: 0;
+    align-items: baseline;
+    gap: 6px;
+    padding: 0 2px;
+  }
+  .menu-plugin-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ink-body);
+    font-size: 12px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .menu-plugin-format,
+  .menu-plugin-missing {
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+  .menu-plugin-format {
     color: var(--color-muted);
+  }
+  .menu-plugin-missing {
+    color: var(--color-hot);
+  }
+  .menu-tiles {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 6px;
+  }
+  .menu-tile {
+    display: flex;
+    min-width: 0;
+    height: 58px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 0;
+    border-radius: var(--ctl-r-sm);
+    background: var(--fill-rest);
+    box-shadow: inset 0 0 0 1px var(--edge-hair);
+    color: var(--ink-body);
     font-size: 11px;
-    font-weight: 600;
-    text-align: left;
+    font-weight: 500;
     cursor: pointer;
     transition:
-      border-color 0.15s ease,
-      color 0.15s ease;
+      var(--ctl-transition),
+      box-shadow var(--ctl-dur) ease;
   }
-  .menu-row:enabled:not([aria-disabled='true']):hover {
+  .menu-tile :global(svg) {
+    flex: none;
+    color: var(--ink-quiet);
+    transition: color var(--ctl-dur) ease;
+  }
+  .menu-tile:enabled:hover {
+    background: var(--fill-hover);
+    box-shadow: inset 0 0 0 1px var(--edge);
     color: var(--color-ink);
-    border-color: color-mix(in srgb, var(--color-ink) 35%, transparent);
   }
-  /* A row that can be offered and still refused: a missing plugin has no
-     editor to open, and the row says which plugin is missing; and Picture
-     while Settings overrides it (aria-disabled, so its tooltip still shows). */
-  .menu-row:disabled,
-  .menu-row[aria-disabled='true'] {
+  .menu-tile:enabled:hover :global(svg) {
+    color: var(--ink-body);
+  }
+  .menu-tile:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-in);
+  }
+  /* A missing plugin has no editor to open; the tooltip says which. */
+  .menu-tile:disabled {
     opacity: 0.45;
     cursor: default;
   }
-  /* The destructive row: the same quiet grey as its neighbours at rest, so
-     the menu does not shout, and unmistakably red the moment it is aimed
-     at — the same contract as a patch tile's delete button. */
-  .danger-row:enabled:hover {
-    color: var(--color-danger);
-    border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
+  .menu-tile-on {
+    background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 40%, transparent);
+    color: var(--color-accent);
   }
-  /* The Appearance row: the one row that navigates. Its caret leans on the
-     right edge where the other rows put their verb, so "goes somewhere" and
-     "does something" are told apart without reading either. */
-  .nav-row :global(svg:last-child) {
-    flex: none;
-    color: var(--color-muted);
+  .menu-tile-on :global(svg),
+  .menu-tile-on:enabled:hover :global(svg) {
+    color: var(--color-accent);
   }
+  .menu-tile-on:enabled:hover {
+    background: color-mix(in srgb, var(--color-accent) 11%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
+    color: var(--color-accent);
+  }
+  .menu-tile-sub {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .menu-tile-sub .menu-row-dot {
+    width: 8px;
+    height: 8px;
+  }
+
   /* The back button, which is also the page's title. Full width so it is hard
      to miss and easy to hit, and quieter than a menu row — it is the way out,
      not one of the choices. */
@@ -2617,25 +2689,6 @@
       ),
       transparent;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 20%, transparent);
-  }
-  .menu-row-active {
-    color: var(--color-accent);
-    border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
-  }
-  .menu-row-label {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .menu-row-hint {
-    flex: none;
-    color: var(--color-muted);
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
   }
   /* Stacked under .knob-option-mid: that button's 28px box ends 14px past the
      midline, so this clears it by 4px. */
