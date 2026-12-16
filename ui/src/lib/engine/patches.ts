@@ -1,7 +1,12 @@
 import type { Patch, PluginInfo, RackModule } from './types';
 import { pluginFormatOf, type PluginFormat } from './legacyPlugins';
-import type { ModuleIcon, ModuleStyleVariant, ModuleTexture } from './moduleAppearance';
-import { asModuleIcon, asModuleTexture, asStyleVariant } from './moduleAppearance';
+import type {
+  ModuleIcon,
+  ModulePicture,
+  ModuleStyleVariant,
+  ModuleTexture,
+} from './moduleAppearance';
+import { asModuleIcon, asModulePicture, asModuleTexture, asStyleVariant } from './moduleAppearance';
 import { normalizePositions } from './knobLayout';
 import { isTone3000Provenance, type Tone3000Provenance } from './tone3000';
 
@@ -63,6 +68,7 @@ export interface StoredPatch {
   styleVariant?: ModuleStyleVariant;
   icon?: ModuleIcon;
   texture?: ModuleTexture;
+  picture?: ModulePicture;
   knobs: Patch['knobs'];
   /** The drawer heading the user filed this patch under. See `Patch.category`;
       absent means the heading is derived from the catalogue instead. */
@@ -173,6 +179,7 @@ export function storedFromModule(module: RackModule, name: string): StoredPatch 
     styleVariant: module.styleVariant,
     icon: module.icon,
     texture: module.texture,
+    picture: module.picture,
     knobs: normalizePositions(module.params).map((p) => ({
       paramIndex: p.paramIndex,
       label: p.label,
@@ -231,6 +238,7 @@ export function isStoredPatch(value: unknown): value is StoredPatch {
     (doc.styleVariant === undefined || typeof doc.styleVariant === 'string') &&
     (doc.icon === undefined || typeof doc.icon === 'string') &&
     (doc.texture === undefined || typeof doc.texture === 'string') &&
+    (doc.picture === undefined || typeof doc.picture === 'string') &&
     Array.isArray(doc?.knobs) &&
     doc.knobs.every((k) => typeof k?.paramIndex === 'number' && typeof k?.label === 'string') &&
     (doc.category === undefined || typeof doc.category === 'string') &&
@@ -260,6 +268,7 @@ export function toPatch(id: string, doc: StoredPatch, readOnly = false, devSourc
     styleVariant: asStyleVariant(doc.styleVariant),
     icon: asModuleIcon(doc.icon),
     texture: asModuleTexture(doc.texture),
+    picture: asModulePicture(doc.picture),
     knobs: doc.knobs,
     category: doc.category,
     order: typeof doc.order === 'number' && Number.isFinite(doc.order) ? doc.order : undefined,

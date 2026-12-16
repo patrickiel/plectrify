@@ -544,6 +544,13 @@ private:
     // `pluginThumbnailStatus` reports a capture or choice the user asked for —
     // capturing, done, or failed with a reason token whose wording is the
     // page's (pluginThumbnails.ts). Automatic captures fail silently.
+    //
+    // The user's capture and choice name a *plugin* (`pluginId`, a PluginInfo
+    // id), not a module: they are asked for from the drawer, where a plugin
+    // need not be in the rack at all (issue #84). A capture is a one-plugin
+    // run of the batch below — the plugin created off the graph, its editor
+    // shown and read back — so it carries the batch's crash guard, and is
+    // standalone only for the same reason (HostCapabilities::thumbnailBatch).
     void handleRequestPluginThumbnails();
     void handleCapturePluginThumbnail (const juce::var& payload);
     void handleChoosePluginThumbnail (const juce::var& payload);
@@ -557,12 +564,15 @@ private:
     };
     std::optional<PluginIdentity> pluginIdentityOf (juce::AudioProcessorGraph::NodeID nodeID) const;
 
+    /** Name and page format of a known plugin, by PluginInfo id. */
+    std::optional<PluginIdentity> pluginIdentityOf (const juce::String& pluginId);
+
     /** Captures the open editor of `nodeUid` after `delayMs` — long enough for
-        a plugin to paint its first frame. `requested` is the user's Capture,
-        which replaces a picture and reports its outcome; otherwise it is the
-        first-open capture, which never replaces and never reports. */
-    void scheduleThumbnailCapture (juce::uint32 nodeUid, int delayMs, bool requested);
-    void captureThumbnail (juce::uint32 nodeUid, bool requested);
+        a plugin to paint its first frame. This is the first-open capture: it
+        never replaces a picture and never reports; the user's own capture is a
+        one-plugin batch run instead (`ThumbnailBatch::requested`). */
+    void scheduleThumbnailCapture (juce::uint32 nodeUid, int delayMs);
+    void captureThumbnail (juce::uint32 nodeUid);
     void emitPluginThumbnail (const juce::String& name, const juce::String& format,
                               const PluginThumbnailStore::Picture& picture);
     void emitThumbnailStatus (const PluginIdentity& who, const juce::String& phase,
@@ -582,8 +592,15 @@ private:
     // store's crash list is skipped; the marker around each is what puts a
     // plugin there (PluginThumbnailStore). Standalone only
     // (HostCapabilities::thumbnailBatch).
+    //
+    // A capture the user asked for from the drawer is a run of one with
+    // `requested` set: it is not skipped for being on the crash list (asking
+    // by hand is how a plugin gets off it), it reports its outcome as a
+    // `pluginThumbnailStatus` like any requested change, and its end leaves the
+    // last real run's summary on the Settings card alone.
     struct ThumbnailBatch
     {
+        bool requested = false;
         juce::StringArray ids;
         int next = 0;
         int captured = 0;
@@ -592,6 +609,7 @@ private:
         bool stopRequested = false;
         juce::uint32 item = 0;   ///< bumped per plugin; timers carry it to know they are current
         juce::String current;
+        juce::String currentFormat;   ///< the page's format tag for `current`, for a requested run's status
         std::unique_ptr<juce::AudioPluginInstance> instance;
         std::unique_ptr<PluginEditorWindow> window;
     };

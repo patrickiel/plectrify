@@ -18,14 +18,11 @@
     DotsThreeVerticalIcon,
     WarningIcon,
     ImageIcon,
-    CameraIcon,
-    FolderOpenIcon,
   } from 'phosphor-svelte';
-  import type { RackModule } from '../../lib/engine/types';
-  import {
-    describeThumbnailFailure,
-    type ThumbnailStatus,
-  } from '../../lib/engine/pluginThumbnails';
+  import type { RackModule, RackPictures } from '../../lib/engine/types';
+  import { pictureCopyFor, type PluginPicture } from '../../lib/engine/pluginThumbnails';
+  import { drawnPictureHeight } from '../drawer/drawerPicture';
+  import { cardPictureHeight, cardPictureWidth, showsCardPicture } from './cardPicture';
   import type { PatchGroup } from '../../lib/engine/drawerGroups';
   import type { ModuleStyleUpdate } from '../../lib/engine/EngineBridge';
   import {
@@ -33,6 +30,7 @@
     MODULE_STYLE_VARIANTS,
     MODULE_TEXTURES,
     type ModuleIcon,
+    type ModulePicture,
     type ModuleStyleVariant,
     type ModuleTexture,
   } from '../../lib/engine/moduleAppearance';
@@ -134,16 +132,15 @@
     onSetTone3000Template?: () => void;
     onOpen: () => void;
     /** The drawer's picture of the plugin this module hosts, if it has one
-        (pluginThumbnails.ts). Shared by every module hosting that plugin. */
-    thumbnail?: string;
-    /** How the last capture or choice asked for that plugin went. */
-    thumbnailStatus?: ThumbnailStatus;
-    /** Capture the plugin's editor as its drawer picture (opens the editor). */
-    onCaptureThumbnail?: () => void;
-    /** Pick an image file as its drawer picture. */
-    onChooseThumbnail?: () => void;
-    /** Forget its drawer picture. */
-    onRemoveThumbnail?: () => void;
+        (pluginThumbnails.ts). Shared by every module hosting that plugin, and
+        managed from the drawer, not from here (issue #84). */
+    pluginPicture?: PluginPicture;
+    /** Whether cards show their picture while their own choice is Default
+        (`AppSettings.rackPictures`). */
+    rackPictures?: RackPictures;
+    /** Device pixels per CSS pixel on the rack (display scale × rack zoom):
+        what decides which of the picture's copies is sharp enough. */
+    pictureScale?: number;
     /** Remove this module from the rack — the menu's counterpart to dragging
         the card onto the Remove pill, for when the pointer is already here. */
     onRemove: () => void;
@@ -194,11 +191,9 @@
     onBrowseTone3000,
     onSetTone3000Template,
     onOpen,
-    thumbnail,
-    thumbnailStatus,
-    onCaptureThumbnail,
-    onChooseThumbnail,
-    onRemoveThumbnail,
+    pluginPicture,
+    rackPictures = 'show',
+    pictureScale = 1,
     onRemove,
     onOpenTone,
     onSelectTone3000Model,
@@ -265,23 +260,9 @@
       past its own height — see the markup. Reset to the list when the menu
       closes: a page is somewhere you navigated to, and the kebab should always
       open on the same thing. */
-  let menuPage = $derived.by((): 'main' | 'appearance' | 'picture' => {
+  let menuPage = $derived.by((): 'main' | 'appearance' => {
     void menuOpen;
     return 'main';
-  });
-  /** Whether a capture or choice was asked for since the menu opened. The
-      status it reports is the plugin's last one, which may be a failure from
-      an hour ago on another module; it is only this menu's news once asked
-      here. Writable derived, reset when the menu closes. */
-  let pictureAsked = $derived.by(() => {
-    void menuOpen;
-    return false;
-  });
-  const pictureLine = $derived.by(() => {
-    if (!pictureAsked || !thumbnailStatus) return null;
-    if (thumbnailStatus.phase === 'capturing') return 'Capturing the editor…';
-    if (thumbnailStatus.phase === 'failed') return describeThumbnailFailure(thumbnailStatus.reason);
-    return null;
   });
   // The kebab itself, so the card's right-click can open the menu through it.
   let moreBtnEl = $state<HTMLButtonElement>();
@@ -408,7 +389,36 @@
       image on TONE3000's CDN, so it can simply not arrive — offline, or a tone
       taken down — and the card goes back to being an ordinary card. */
   let artworkFailed = $state(false);
-  const artwork = $derived(artworkFailed ? undefined : module.tone3000?.imageUrl);
+
+  /** Whether this card shows a picture at all: its own Show / Hide when it has
+      one, else the global setting (issue #84). */
+  const pictureShown = $derived(showsCardPicture(module.picture, rackPictures));
+  const artwork = $derived(pictureShown && !artworkFailed ? module.tone3000?.imageUrl : undefined);
+
+  /** The plugin's drawer picture, on every card that has one and is not
+      showing a tone's photo — the tone wins, and a tone whose photo never
+      arrives falls back to it. A picture that fails to load is no picture,
+      until the plugin's picture changes (a retake is a new address).
+      Writable derived: set by the image's error, reset by a new address. */
+  let pluginPictureFailed = $derived.by(() => {
+    void pluginPicture?.image;
+    return false;
+  });
+  const plugArt = $derived(
+    pictureShown && !artwork && !pluginPictureFailed ? pluginPicture : undefined,
+  );
+
+  /** Whether there is any picture the card could show, shown or not — what
+      offers the Picture choice in the menu. */
+  const hasPicture = $derived(!!module.tone3000?.imageUrl || !!pluginPicture);
+
+  /** The card's own picture choice, `default` standing for none stored. */
+  const PICTURE_CHOICES: Array<{ value: ModulePicture | 'default'; label: string }> = [
+    { value: 'default', label: 'Default' },
+    { value: 'show', label: 'Show' },
+    { value: 'hide', label: 'Hide' },
+  ];
+  const pictureChoice = $derived(module.picture ?? 'default');
 
   /** The attribution line, written once and worn by both ways into the tone —
       the mark in the header and the photograph in the body. Only the picture
@@ -447,21 +457,6 @@
     observer.observe(element);
     return () => observer.disconnect();
   }
-
-  /** One square, the same on every TONE3000 card.
-
-      Filling the measured height looked right on one card and wrong across a
-      rack: the column is taller when the tone has several captures (the
-      selector) and taller again when a knob label wraps ("THRESHO LD"), so
-      neighbouring modules ended up with visibly different pictures. These are
-      the same kind of object and should read as a row of them.
-
-      152px is the two-row knob block a TONE3000 module normally has — the
-      template mapping's six controls. The measurement is kept only as a
-      ceiling, so a card with less room (a slimmer template, a re-mapped
-      module) crops rather than overflowing. */
-  const TONE_ART_PX = 152;
-  const artSize = $derived(controlsHeight > 0 ? Math.min(TONE_ART_PX, controlsHeight) : 0);
 
   /** The tone's other captures, when it has more than one. */
   const variants = $derived(module.tone3000?.models ?? []);
@@ -509,6 +504,44 @@
   // that is unfolded is the one the user asked for, and it stays that way until
   // they say otherwise.
   const expanded = $derived(editingKnobs);
+
+  /** One height, the same on every card with a picture (`cardPictureHeight`).
+
+      Filling the measured height looked right on one card and wrong across a
+      rack: the column is taller when the tone has several captures (the
+      selector) and taller again when a knob label wraps ("THRESHO LD"), so
+      neighbouring modules ended up with visibly different pictures. These are
+      the same kind of object and should read as a row of them.
+
+      152px is the two-row knob block a TONE3000 module normally has — the
+      template mapping's six controls. The measurement is kept only as a
+      ceiling, so a card with less room (a slimmer template, a re-mapped
+      module) crops rather than overflowing.
+
+      The controls column is drawn for knobs, the edit grid or a capture
+      selector. A card with none of them and a picture has a body for the
+      picture alone, and the picture one knob row's height there, since there
+      is nothing beside it to measure. */
+  const controlsShown = $derived(module.params.length > 0 || expanded || variants.length > 1);
+  const artSize = $derived(cardPictureHeight(controlsShown ? controlsHeight : null));
+
+  /** A plugin picture keeps its own proportions at that height — an editor
+      capture is landscape, and cropped to a square it is a few unreadable
+      knobs — and is drawn from the smallest of the engine's copies that is
+      sharp at this size, not the stored original. */
+  const plugArtWidth = $derived(plugArt ? cardPictureWidth(plugArt.size, artSize) : 0);
+  const plugArtSrc = $derived(
+    plugArt && artSize > 0
+      ? pictureCopyFor(
+          plugArt,
+          drawnPictureHeight(
+            plugArt.size ?? { width: 600, height: 400 },
+            { height: artSize, minWidth: plugArtWidth },
+            pictureScale,
+          ),
+        )
+      : undefined,
+  );
 
   // Columns needed to show every knob, plus one spare column while unfolded so
   // a knob can be dragged out to the right to grow the grid.
@@ -685,6 +718,21 @@
     draggable="false"
     onerror={() => (artworkFailed = true)}
   />
+{/snippet}
+
+<!-- The plugin's drawer picture, from the copy that is sharp at the size drawn
+     (`plugArtSrc`). Not rendered until the frame has a size to pick it for. -->
+{#snippet pluginImage()}
+  {#if plugArtSrc}
+    <img
+      src={plugArtSrc}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable="false"
+      onerror={() => (pluginPictureFailed = true)}
+    />
+  {/if}
 {/snippet}
 
 <!-- class: directives here, not the class array the rest of the file uses:
@@ -885,8 +933,9 @@
 
       <!-- A TONE3000 module keeps its body with no knobs at all: the
            photograph and the capture selector are what the module *is*, not
-           decoration on its controls (#6). -->
-      {#if module.params.length > 0 || expanded || artwork || variants.length > 1}
+           decoration on its controls (#6). So does any module with a picture
+           to show, which then makes a knobless card a little taller (#84). -->
+      {#if controlsShown || artwork || plugArt}
         <div class="module-body flex flex-1 items-start gap-3 px-3 py-3">
           {#if artwork}
             <!-- The tone's own photograph, on the card rather than in the hover
@@ -932,272 +981,317 @@
                 {@render artworkImage()}
               </span>
             {/if}
+          {:else if plugArt}
+            <!-- The plugin's own drawer picture (#84), where a tone's photo
+                 sits: the same height, but the width its proportions call for,
+                 since an editor cropped to a square is a few unreadable knobs.
+                 It is the plugin's, shared by every module hosting it and
+                 managed from the drawer. Clicking it opens the plugin's editor,
+                 the way the tone's photo opens the tone's page; a missing
+                 plugin has no editor, and its picture stays inert. -->
+            {#if module.missing}
+              <span
+                class="tone-art"
+                style:width="{plugArtWidth}px"
+                style:height="{artSize}px"
+                style:visibility={artSize > 0 ? 'visible' : 'hidden'}
+              >
+                {@render pluginImage()}
+              </span>
+            {:else}
+              <button
+                type="button"
+                class="tone-art"
+                onclick={onOpen}
+                aria-label="Open {module.name}"
+                style:width="{plugArtWidth}px"
+                style:height="{artSize}px"
+                style:visibility={artSize > 0 ? 'visible' : 'hidden'}
+                {@attach tooltip(`Open ${module.name}`, {
+                  placement: 'left',
+                  positionFrom: '.module-panel',
+                })}
+              >
+                {@render pluginImage()}
+              </button>
+            {/if}
           {/if}
-          <!-- `min-w-52` when there is a capture selector: the row below takes
+          {#if controlsShown}
+            <!-- `min-w-52` when there is a capture selector: the row below takes
                the knob grid's width, and a grid of one column (4rem) left the
                trigger a sliver beside its two arrows — no name at all (#6). 13rem
                is the three-column grid of the template's six knobs, so a sparse
                card is exactly as wide as an ordinary TONE3000 one and the grid
                centres inside it. -->
-          <div
-            class={['flex flex-1 flex-col', variants.length > 1 ? 'min-w-52' : 'min-w-0']}
-            {@attach measureControls}
-          >
-            {#if variants.length > 1}
-              <!-- A tone is usually several captures of one amp — two channels at
+            <div
+              class={['flex flex-1 flex-col', variants.length > 1 ? 'min-w-52' : 'min-w-0']}
+              {@attach measureControls}
+            >
+              {#if variants.length > 1}
+                <!-- A tone is usually several captures of one amp — two channels at
                  three gain settings, say — and choosing between them is playing,
                  not editing: it belongs on the card, one click away, not behind
                  a menu. Sits above the knobs because it changes what they are
                  shaping. The names are TONE3000's own ("TB Brl 3"), which is
                  what the person who made the capture called it. -->
-              <!-- `w-0 min-w-full`: the row takes the width the knob grid decided
+                <!-- `w-0 min-w-full`: the row takes the width the knob grid decided
                  and never asks for more. A capture name is long — that is what
                  they are like — and a card sized to one would not line up with
                  anything else in the rack; the trigger truncates instead — from the
                  start, since captures of one tone share their opening words and
                  differ in the last ones ("… (mid gain)", "… (high gain)"). -->
-              <!-- No visible label: the selector sits alone above the knobs on a
+                <!-- No visible label: the selector sits alone above the knobs on a
                  card that is already a TONE3000 tone, and the names in it read
                  as captures on sight. The name it needs is on the control
                  itself, for anything not looking at the card. -->
-              <!-- The arrows audition neighbouring captures without opening
+                <!-- The arrows audition neighbouring captures without opening
                  the menu. Both sit to the right of the trigger, a paired
                  stepper. Deliberately no wheel gesture: the wheel is how the
                  rack pans, and a row that hijacked it swapped captures while
                  the player was merely scrolling past. -->
-              <!-- Choosing the capture is edit-mode work: which capture a module
+                <!-- Choosing the capture is edit-mode work: which capture a module
                  plays is part of what the module *is*, settled while building
                  the rig, and a stepper an elbow can nudge mid-song is the last
                  thing a performing rack wants. So in perform mode the arrows go
                  and the select is inert — still printing the capture's name,
                  which is the half worth keeping on stage. -->
-              <div class="mb-2 flex w-0 min-w-full items-center gap-1">
-                <Select
-                  class="min-w-0 flex-1"
-                  size="sm"
-                  variant="plain"
-                  options={variants.map((v) => ({ value: String(v.modelId), label: v.name }))}
-                  value={String(module.tone3000?.modelId ?? '')}
-                  onSelect={(v) => onSelectTone3000Model?.(Number(v))}
-                  disabled={!editing}
-                  truncate="start"
-                  aria-label="Capture"
-                />
-                {#if editing}
-                  <IconButton
-                    label="Previous capture"
-                    disabled={variantIndex <= 0}
-                    onclick={() => stepVariant(-1)}
-                  >
-                    <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
-                  </IconButton>
-                  <IconButton
-                    label="Next capture"
-                    disabled={variantIndex < 0 || variantIndex >= variants.length - 1}
-                    onclick={() => stepVariant(1)}
-                  >
-                    <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
-                  </IconButton>
-                {/if}
-              </div>
-            {/if}
-            <div
-              class="grid min-h-20 items-start justify-center gap-x-2 gap-y-2"
-              style={`grid-template-columns: repeat(${cols}, 4rem); grid-template-rows: repeat(${ROWS}, auto)`}
-            >
-              <!-- Empty cells double as drop targets (park a dragged knob here) and as
-         "+" placeholders that open the param picker in place to add a knob. -->
-              {#each emptyCells as pos (pos)}
-                <div
-                  class={[
-                    'knob-slot',
-                    { 'knob-slot-active': !!draggingKnobId, 'knob-slot-over': dragOverPos === pos },
-                  ]}
-                  style={cellStyle(pos)}
-                  role="presentation"
-                  ondragenter={() => (dragOverPos = pos)}
-                  ondragleave={() => dragOverPos === pos && (dragOverPos = null)}
-                  ondragover={(e) => e.preventDefault()}
-                  ondrop={(e) => onCellDrop(e, pos)}
-                >
-                  {#if !draggingKnobId}
-                    <Select
-                      class="knob-add"
-                      options={paramOptions}
-                      onSelect={(v) => onAddKnob(Number(v), pos)}
-                      filterPlaceholder="Filter parameters…"
-                      aria-label="Add a knob"
-                      trigger={plusPlaceholder}
-                    />
+                <div class="mb-2 flex w-0 min-w-full items-center gap-1">
+                  <Select
+                    class="min-w-0 flex-1"
+                    size="sm"
+                    variant="plain"
+                    options={variants.map((v) => ({ value: String(v.modelId), label: v.name }))}
+                    value={String(module.tone3000?.modelId ?? '')}
+                    onSelect={(v) => onSelectTone3000Model?.(Number(v))}
+                    disabled={!editing}
+                    truncate="start"
+                    aria-label="Capture"
+                  />
+                  {#if editing}
+                    <IconButton
+                      label="Previous capture"
+                      disabled={variantIndex <= 0}
+                      onclick={() => stepVariant(-1)}
+                    >
+                      <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
+                    </IconButton>
+                    <IconButton
+                      label="Next capture"
+                      disabled={variantIndex < 0 || variantIndex >= variants.length - 1}
+                      onclick={() => stepVariant(1)}
+                    >
+                      <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
+                    </IconButton>
                   {/if}
                 </div>
-              {/each}
+              {/if}
+              <div
+                class="grid min-h-20 items-start justify-center gap-x-2 gap-y-2"
+                style={`grid-template-columns: repeat(${cols}, 4rem); grid-template-rows: repeat(${ROWS}, auto)`}
+              >
+                <!-- Empty cells double as drop targets (park a dragged knob here) and as
+         "+" placeholders that open the param picker in place to add a knob. -->
+                {#each emptyCells as pos (pos)}
+                  <div
+                    class={[
+                      'knob-slot',
+                      {
+                        'knob-slot-active': !!draggingKnobId,
+                        'knob-slot-over': dragOverPos === pos,
+                      },
+                    ]}
+                    style={cellStyle(pos)}
+                    role="presentation"
+                    ondragenter={() => (dragOverPos = pos)}
+                    ondragleave={() => dragOverPos === pos && (dragOverPos = null)}
+                    ondragover={(e) => e.preventDefault()}
+                    ondrop={(e) => onCellDrop(e, pos)}
+                  >
+                    {#if !draggingKnobId}
+                      <Select
+                        class="knob-add"
+                        options={paramOptions}
+                        onSelect={(v) => onAddKnob(Number(v), pos)}
+                        filterPlaceholder="Filter parameters…"
+                        aria-label="Add a knob"
+                        trigger={plusPlaceholder}
+                      />
+                    {/if}
+                  </div>
+                {/each}
 
-              {#each positioned as p (p.knobId)}
-                <div
-                  class={[
-                    'group relative flex flex-col items-center gap-2 hover:z-50',
-                    {
-                      'knob-dragging': draggingKnobId === p.knobId,
-                      'knob-reorderable': editingKnobs,
-                    },
-                  ]}
-                  style={cellStyle(p.pos!)}
-                  role="presentation"
-                  ondragenter={() => (dragOverPos = p.pos!)}
-                  ondragleave={() => dragOverPos === p.pos! && (dragOverPos = null)}
-                  ondragover={(e) => e.preventDefault()}
-                  ondrop={(e) => onCellDrop(e, p.pos!)}
-                  animate:flip={{ duration: 260, easing: cubicOut }}
-                >
-                  {#if p.isMeter}
-                    <Meter
-                      label={p.label}
-                      value={p.value}
-                      text={p.text}
-                      bipolar={p.meterBipolar}
-                      onRename={editingKnobs ? (label) => onRenameKnob(p.knobId, label) : undefined}
-                    />
-                  {:else if p.isBoolean}
-                    <Switch
-                      label={p.label}
-                      value={p.value}
-                      text={p.text}
-                      onChange={(v) => onParam(p.paramIndex, v)}
-                      onRename={editingKnobs ? (label) => onRenameKnob(p.knobId, label) : undefined}
-                    />
-                  {:else}
-                    <Knob
-                      label={p.label}
-                      value={p.value}
-                      defaultValue={module.availableParams.find((ap) => ap.index === p.paramIndex)
-                        ?.defaultValue ?? 0.5}
-                      text={p.text}
-                      valueStrings={p.valueStrings}
-                      onChange={(v) => onParam(p.paramIndex, v)}
-                      onRename={editingKnobs ? (label) => onRenameKnob(p.knobId, label) : undefined}
-                    />
-                  {/if}
-                  <!-- Reorder handle: the drag source itself. Unlike the other hover
+                {#each positioned as p (p.knobId)}
+                  <div
+                    class={[
+                      'group relative flex flex-col items-center gap-2 hover:z-50',
+                      {
+                        'knob-dragging': draggingKnobId === p.knobId,
+                        'knob-reorderable': editingKnobs,
+                      },
+                    ]}
+                    style={cellStyle(p.pos!)}
+                    role="presentation"
+                    ondragenter={() => (dragOverPos = p.pos!)}
+                    ondragleave={() => dragOverPos === p.pos! && (dragOverPos = null)}
+                    ondragover={(e) => e.preventDefault()}
+                    ondrop={(e) => onCellDrop(e, p.pos!)}
+                    animate:flip={{ duration: 260, easing: cubicOut }}
+                  >
+                    {#if p.isMeter}
+                      <Meter
+                        label={p.label}
+                        value={p.value}
+                        text={p.text}
+                        bipolar={p.meterBipolar}
+                        onRename={editingKnobs
+                          ? (label) => onRenameKnob(p.knobId, label)
+                          : undefined}
+                      />
+                    {:else if p.isBoolean}
+                      <Switch
+                        label={p.label}
+                        value={p.value}
+                        text={p.text}
+                        onChange={(v) => onParam(p.paramIndex, v)}
+                        onRename={editingKnobs
+                          ? (label) => onRenameKnob(p.knobId, label)
+                          : undefined}
+                      />
+                    {:else}
+                      <Knob
+                        label={p.label}
+                        value={p.value}
+                        defaultValue={module.availableParams.find((ap) => ap.index === p.paramIndex)
+                          ?.defaultValue ?? 0.5}
+                        text={p.text}
+                        valueStrings={p.valueStrings}
+                        onChange={(v) => onParam(p.paramIndex, v)}
+                        onRename={editingKnobs
+                          ? (label) => onRenameKnob(p.knobId, label)
+                          : undefined}
+                      />
+                    {/if}
+                    <!-- Reorder handle: the drag source itself. Unlike the other hover
              controls it stays mounted and visible for the whole gesture, so the
              element the drag started from is never removed mid-drag. -->
-                  {#if editingKnobs}
-                    <!-- Top-right, matching the module card's own move handle —
+                    {#if editingKnobs}
+                      <!-- Top-right, matching the module card's own move handle —
                drag-to-move lives top-right everywhere. These per-knob buttons
                hug the tile's edges, so each one's tooltip opens outward on the
                side it sits on rather than over the knob it belongs to. The 7
                offset is the button's own 28px width: it parks them flush outside
                the 4rem cell, where a smaller inset reached back over the knob's
                ring (which the knob pulls out further still for fine adjust). -->
-                    <button
-                      class="knob-hover-control knob-option-btn knob-drag-btn absolute -top-7 -right-7 z-50"
-                      draggable="true"
-                      ondragstart={(e) => onKnobDragStart(e, p.knobId)}
-                      ondragend={onKnobDragEnd}
-                      aria-label="Drag to move {p.label}"
-                      {@attach tooltip(`Drag to move ${p.label}`, {
-                        placement: 'right',
-                      })}
-                    >
-                      <ArrowsOutCardinalIcon size={15} weight="bold" aria-hidden="true" />
-                    </button>
-                  {/if}
-                  {#if editingKnobs && !draggingKnobId}
-                    <!-- The two display options stack down the right edge, under the drag
-               handle: the meter toggle, and — only once it is a meter — the
-               centred-meter toggle directly below it. -->
-                    <button
-                      class={[
-                        'knob-hover-control knob-option-btn knob-option-mid absolute -right-7 z-50',
-                        { 'knob-option-active': p.isMeter },
-                      ]}
-                      onclick={() => onSetKnobMeter(p.knobId, !p.isMeter)}
-                      aria-pressed={p.isMeter}
-                      aria-label="Toggle {p.label} meter display"
-                      {@attach tooltip('Toggle meter display', {
-                        placement: 'right',
-                      })}
-                    >
-                      <GaugeIcon size={15} weight="bold" aria-hidden="true" />
-                    </button>
-                    {#if p.isMeter}
                       <button
-                        class={[
-                          'knob-hover-control knob-option-btn knob-option-below absolute -right-7 z-50',
-                          { 'knob-option-active': p.meterBipolar },
-                        ]}
-                        onclick={() => onSetKnobMeterBipolar(p.knobId, !p.meterBipolar)}
-                        aria-pressed={p.meterBipolar}
-                        aria-label="Toggle {p.label} centre meter"
-                        {@attach tooltip('Toggle centred meter', {
+                        class="knob-hover-control knob-option-btn knob-drag-btn absolute -top-7 -right-7 z-50"
+                        draggable="true"
+                        ondragstart={(e) => onKnobDragStart(e, p.knobId)}
+                        ondragend={onKnobDragEnd}
+                        aria-label="Drag to move {p.label}"
+                        {@attach tooltip(`Drag to move ${p.label}`, {
                           placement: 'right',
                         })}
                       >
-                        <ArrowsInLineVerticalIcon size={15} weight="bold" aria-hidden="true" />
+                        <ArrowsOutCardinalIcon size={15} weight="bold" aria-hidden="true" />
                       </button>
                     {/if}
-                    <button
-                      class="knob-hover-control knob-remove-btn absolute -top-7 -left-7 z-50"
-                      onclick={() => onRemoveKnob(p.knobId)}
-                      aria-label="Remove {p.label} control"
-                      {@attach tooltip(`Remove ${p.label} control`, {
-                        placement: 'left',
-                      })}
-                    >
-                      <TrashIcon size={15} weight="bold" aria-hidden="true" />
-                    </button>
-                    <!-- MIDI learn, mirroring the meter toggle across the tile: left
-               column at widget height. One control, clear-first — Learn when
-               unbound, clear when bound. Meters are read-only and get none. -->
-                    {#if !p.isMeter}
+                    {#if editingKnobs && !draggingKnobId}
+                      <!-- The two display options stack down the right edge, under the drag
+               handle: the meter toggle, and — only once it is a meter — the
+               centred-meter toggle directly below it. -->
                       <button
                         class={[
-                          'knob-hover-control knob-option-btn knob-option-mid midi-learn-btn absolute -left-7 z-50',
-                          {
-                            'knob-option-active': !!p.midi,
-                            'midi-listening': knobMidiLearningId === p.knobId,
-                          },
+                          'knob-hover-control knob-option-btn knob-option-mid absolute -right-7 z-50',
+                          { 'knob-option-active': p.isMeter },
                         ]}
-                        aria-pressed={knobMidiLearningId === p.knobId}
-                        onclick={() =>
-                          p.midi
-                            ? onKnobMidiClear(p.knobId)
-                            : onKnobMidiLearnToggle(p.knobId, !!p.isBoolean)}
-                        aria-label={p.midi
-                          ? `Clear MIDI control of ${p.label}`
-                          : `Learn MIDI control for ${p.label}`}
-                        {@attach tooltip(
-                          p.midi
-                            ? `${describeTrigger(p.midi)} — click to clear`
-                            : knobMidiLearningId === p.knobId
-                              ? 'Listening — press a switch or move a controller'
-                              : 'Learn MIDI control',
-                          { placement: 'left' },
-                        )}
+                        onclick={() => onSetKnobMeter(p.knobId, !p.isMeter)}
+                        aria-pressed={p.isMeter}
+                        aria-label="Toggle {p.label} meter display"
+                        {@attach tooltip('Toggle meter display', {
+                          placement: 'right',
+                        })}
                       >
-                        <PianoKeysIcon size={15} weight="bold" aria-hidden="true" />
+                        <GaugeIcon size={15} weight="bold" aria-hidden="true" />
                       </button>
-                    {/if}
-                    <!-- The mapping selector sits below the knob on hover so it adds no
+                      {#if p.isMeter}
+                        <button
+                          class={[
+                            'knob-hover-control knob-option-btn knob-option-below absolute -right-7 z-50',
+                            { 'knob-option-active': p.meterBipolar },
+                          ]}
+                          onclick={() => onSetKnobMeterBipolar(p.knobId, !p.meterBipolar)}
+                          aria-pressed={p.meterBipolar}
+                          aria-label="Toggle {p.label} centre meter"
+                          {@attach tooltip('Toggle centred meter', {
+                            placement: 'right',
+                          })}
+                        >
+                          <ArrowsInLineVerticalIcon size={15} weight="bold" aria-hidden="true" />
+                        </button>
+                      {/if}
+                      <button
+                        class="knob-hover-control knob-remove-btn absolute -top-7 -left-7 z-50"
+                        onclick={() => onRemoveKnob(p.knobId)}
+                        aria-label="Remove {p.label} control"
+                        {@attach tooltip(`Remove ${p.label} control`, {
+                          placement: 'left',
+                        })}
+                      >
+                        <TrashIcon size={15} weight="bold" aria-hidden="true" />
+                      </button>
+                      <!-- MIDI learn, mirroring the meter toggle across the tile: left
+               column at widget height. One control, clear-first — Learn when
+               unbound, clear when bound. Meters are read-only and get none. -->
+                      {#if !p.isMeter}
+                        <button
+                          class={[
+                            'knob-hover-control knob-option-btn knob-option-mid midi-learn-btn absolute -left-7 z-50',
+                            {
+                              'knob-option-active': !!p.midi,
+                              'midi-listening': knobMidiLearningId === p.knobId,
+                            },
+                          ]}
+                          aria-pressed={knobMidiLearningId === p.knobId}
+                          onclick={() =>
+                            p.midi
+                              ? onKnobMidiClear(p.knobId)
+                              : onKnobMidiLearnToggle(p.knobId, !!p.isBoolean)}
+                          aria-label={p.midi
+                            ? `Clear MIDI control of ${p.label}`
+                            : `Learn MIDI control for ${p.label}`}
+                          {@attach tooltip(
+                            p.midi
+                              ? `${describeTrigger(p.midi)} — click to clear`
+                              : knobMidiLearningId === p.knobId
+                                ? 'Listening — press a switch or move a controller'
+                                : 'Learn MIDI control',
+                            { placement: 'left' },
+                          )}
+                        >
+                          <PianoKeysIcon size={15} weight="bold" aria-hidden="true" />
+                        </button>
+                      {/if}
+                      <!-- The mapping selector sits below the knob on hover so it adds no
                vertical space to the edit layout. Hidden while a knob is being
                dragged so it doesn't flash under the pointer. -->
-                    <div
-                      class="knob-hover-control absolute top-full left-1/2 z-50 -translate-x-1/2"
-                    >
-                      <Select
-                        class="knob-param-select w-28"
-                        options={paramOptions}
-                        value={String(p.paramIndex)}
-                        onSelect={(v) => onRemapKnob(p.knobId, Number(v))}
-                        filterPlaceholder="Filter parameters…"
-                        aria-label="Map {p.label} to parameter"
-                      />
-                    </div>
-                  {/if}
-                </div>
-              {/each}
+                      <div
+                        class="knob-hover-control absolute top-full left-1/2 z-50 -translate-x-1/2"
+                      >
+                        <Select
+                          class="knob-param-select w-28"
+                          options={paramOptions}
+                          value={String(p.paramIndex)}
+                          onSelect={(v) => onRemapKnob(p.knobId, Number(v))}
+                          filterPlaceholder="Filter parameters…"
+                          aria-label="Map {p.label} to parameter"
+                        />
+                      </div>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
             </div>
-          </div>
+          {/if}
         </div>
       {/if}
     </div>
@@ -1395,21 +1489,40 @@
                   ></span>
                   <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
                 </button>
-                {#if onCaptureThumbnail && !module.missing}
-                  <!-- The drawer's picture of this plugin: a page of its own,
-                       like Appearance, since it holds a preview and three
-                       verbs. A thumbnail of the picture rides on the row the
-                       way the colour swatch rides on Appearance's. -->
-                  <button class="menu-row nav-row" onclick={() => (menuPage = 'picture')}>
+                {#if hasPicture}
+                  <!-- Whether this card shows its picture (#84): Default
+                       follows Settings → Rack pictures, Show and Hide hold
+                       whatever that says. Only offered when there is a
+                       picture to show or hide — the tone's photo, or the
+                       plugin's own. A choice of three rather than a toggle,
+                       because "the same as everywhere else" is a choice of
+                       its own; it leaves the menu open, like the swatches. -->
+                  <div class="menu-row menu-row-static">
                     <ImageIcon size={15} weight="regular" aria-hidden="true" />
-                    <span class="menu-row-label">Drawer picture</span>
-                    {#if thumbnail}
-                      <img src={thumbnail} alt="" class="menu-row-thumb" />
-                    {:else}
-                      <span class="menu-row-hint">none</span>
-                    {/if}
-                    <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
-                  </button>
+                    <span class="menu-row-label">Picture</span>
+                    <div class="picture-choice" role="radiogroup" aria-label="Picture">
+                      {#each PICTURE_CHOICES as choice (choice.value)}
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={pictureChoice === choice.value}
+                          class={[
+                            'picture-choice-option',
+                            { 'picture-choice-selected': pictureChoice === choice.value },
+                          ]}
+                          onclick={() =>
+                            onSetStyle({
+                              picture: choice.value === 'default' ? null : choice.value,
+                            })}
+                          {@attach tooltip(
+                            choice.value === 'default'
+                              ? `As set in Settings (${rackPictures === 'show' ? 'shown' : 'hidden'})`
+                              : null,
+                          )}>{choice.label}</button
+                        >
+                      {/each}
+                    </div>
+                  </div>
                 {/if}
                 <!-- Remove, last: the menu counterpart of dragging the card
                      onto the Remove pill, quiet at rest and red on hover the
@@ -1425,56 +1538,6 @@
                   <TrashIcon size={15} weight="regular" aria-hidden="true" />
                   <span class="menu-row-label">Remove module</span>
                 </button>
-              </div>
-            {:else if menuPage === 'picture'}
-              <button class="menu-back" onclick={() => (menuPage = 'main')}>
-                <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
-                <span>Drawer picture</span>
-              </button>
-              <div class="picture-page">
-                <!-- What the drawer chip shows, large, so the choice between
-                     keeping it and recapturing is made looking at it. -->
-                <div class="picture-preview">
-                  {#if thumbnail}
-                    <img src={thumbnail} alt={`Picture of ${module.name}`} />
-                  {:else}
-                    <span>No picture yet. One is taken the first time the editor opens.</span>
-                  {/if}
-                </div>
-                <div class="menu-rows">
-                  <button
-                    class="menu-row"
-                    disabled={thumbnailStatus?.phase === 'capturing' && pictureAsked}
-                    onclick={() => {
-                      pictureAsked = true;
-                      onCaptureThumbnail?.();
-                    }}
-                  >
-                    <CameraIcon size={15} weight="regular" aria-hidden="true" />
-                    <span class="menu-row-label">Capture from editor</span>
-                    <span class="menu-row-hint">{thumbnail ? 'retake' : 'capture'}</span>
-                  </button>
-                  <button
-                    class="menu-row"
-                    onclick={() => {
-                      pictureAsked = true;
-                      onChooseThumbnail?.();
-                    }}
-                  >
-                    <FolderOpenIcon size={15} weight="regular" aria-hidden="true" />
-                    <span class="menu-row-label">Choose image…</span>
-                    <span class="menu-row-hint">file</span>
-                  </button>
-                  {#if thumbnail}
-                    <button class="menu-row danger-row" onclick={() => onRemoveThumbnail?.()}>
-                      <TrashIcon size={15} weight="regular" aria-hidden="true" />
-                      <span class="menu-row-label">Remove picture</span>
-                    </button>
-                  {/if}
-                </div>
-                {#if pictureLine}
-                  <p class="picture-status" role="status">{pictureLine}</p>
-                {/if}
               </div>
             {:else}
               <!-- The back button carries the page's title rather than
@@ -1859,8 +1922,9 @@
     cursor: default;
   }
 
-  /* The tone's photograph, down the left of the body: as tall as whatever the
-     capture selector and the knob rows settle on, and square.
+  /* The card's picture, down the left of the body: as tall as whatever the
+     capture selector and the knob rows settle on — square for a tone's
+     photograph, the plugin picture's own proportions otherwise.
 
      A frame with the image absolutely inside it, rather than the image itself
      stretched. A picture is 1200px wide before anything styles it, and an
@@ -2575,48 +2639,43 @@
     flex-direction: column;
     gap: 12px;
   }
-  /* The drawer picture page: a preview the width of the panel at the stored
-     picture's 3:2, then the rows, then one line of news. */
-  .picture-page {
+  /* The Picture row is a row of the menu that is not itself a button: it holds
+     three. It keeps the row's frame and colour and drops the hover a single
+     action would have. */
+  .menu-row-static {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    cursor: default;
+  }
+  /* On a line of its own under the label: the panel is 218px, and three
+     uppercase words beside "Picture" left the label no room at all. */
+  .picture-choice {
     display: flex;
-    flex-direction: column;
-    gap: 8px;
+    flex-basis: 100%;
+    gap: 2px;
   }
-  .picture-preview {
-    display: flex;
-    aspect-ratio: 3 / 2;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
-    border-radius: var(--dock-radius, 8px);
-    background: color-mix(in srgb, var(--color-void) 35%, transparent);
+  .picture-choice-option {
+    flex: 1;
+    padding: 2px 5px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
     color: var(--color-muted);
-    font-size: 11px;
-    text-align: center;
-    padding: 0;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+      color 0.15s ease,
+      border-color 0.15s ease;
   }
-  .picture-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+  .picture-choice-option:hover {
+    color: var(--color-ink);
   }
-  .picture-preview span {
-    padding: 0 16px;
-  }
-  .picture-status {
-    margin: 0;
-    color: var(--color-muted);
-    font-size: 11px;
-    line-height: 1.35;
-  }
-  .menu-row-thumb {
-    flex: none;
-    width: 24px;
-    height: 16px;
-    border-radius: 2px;
-    object-fit: cover;
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-ink) 15%, transparent);
+  .picture-choice-selected {
+    color: var(--color-accent);
+    border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
   }
   .menu-row-dot {
     flex: none;

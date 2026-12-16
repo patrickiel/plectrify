@@ -117,8 +117,8 @@
   let pluginScan = $state<PluginScanState>({ status: 'idle', pluginCount: 0 });
   let blacklistedPlugins = $state<BlacklistedPlugin[]>([]);
   let pluginFolders = $state<string[]>([]);
-  // The drawer's pictures of plugins, shown on its chips and offered from a
-  // module's menu (see pluginThumbnails.ts).
+  // The drawer's pictures of plugins, shown on its entries and on module cards
+  // and managed from the drawer (see pluginThumbnails.ts).
   let pluginThumbnails = $state.raw<PluginThumbnailState>(EMPTY_THUMBNAILS);
   // The catalogue is owned here for the rack's module drawer, which files
   // patches under their package's category. The Packages panel keeps its own
@@ -472,6 +472,7 @@
       {pluginScan}
       {blacklistedPlugins}
       {pluginThumbnails}
+      pictureCapture={caps.thumbnailBatch}
       legacyExtension={appInfo.buildInfo?.legacyPlugins === true
         ? legacyPluginExtension(appInfo.platform)
         : undefined}

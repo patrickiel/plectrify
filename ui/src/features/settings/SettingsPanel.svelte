@@ -710,6 +710,21 @@
           onSelect={setTheme}
         />
       </CardRow>
+      <!-- Pictures on the module cards (#84): a TONE3000 tone's photo, or the
+           plugin's drawer picture. The default for every module still at
+           Default in its own menu, not a master switch, so a module set to
+           Show or Hide there keeps its choice. -->
+      <CardRow label="Rack pictures" class="font-sans text-[.8rem] font-medium">
+        <SegmentedControl
+          label="Rack pictures"
+          value={appSettings.rackPictures}
+          options={[
+            { value: 'show', label: 'Show' },
+            { value: 'hide', label: 'Hide' },
+          ]}
+          onSelect={(value) => onSetAppSettings({ rackPictures: value })}
+        />
+      </CardRow>
     </Card>
     <!-- TONE3000's Select flow lists one model architecture at a time, so a
          tone only ever published as A1 or Custom cannot be found while

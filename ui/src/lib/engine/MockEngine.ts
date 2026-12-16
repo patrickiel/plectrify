@@ -37,7 +37,13 @@ import { DEFAULT_STATUS_STATE } from './types';
 import { DEFAULT_APP_SETTINGS, normalizeAppSettings } from './appSettings';
 import { knobMeterPatch } from './contentMidi';
 import { noiseGateShapeFromEngine, noiseGateSteadyReductionDb } from './noiseGate';
-import { asModuleColor, asModuleIcon, asModuleTexture, asStyleVariant } from './moduleAppearance';
+import {
+  asModuleColor,
+  asModuleIcon,
+  asModulePicture,
+  asModuleTexture,
+  asStyleVariant,
+} from './moduleAppearance';
 import { firstFreePos, moveKnobToPos, normalizePositions } from './knobLayout';
 import { laneName, makeLane, nextLaneName, normalizeRoutingState } from './routing';
 import { moveModuleInRack, resolveInsert, swapModulesInRack } from './rackMove';
@@ -1655,6 +1661,7 @@ export class MockEngine implements EngineBridge {
       styleVariant: patch.styleVariant,
       icon: patch.icon,
       texture: patch.texture,
+      picture: patch.picture,
       tone3000: patch.tone3000,
       params: withMockState(knobsFromPatch(patch), patch.state),
     };
@@ -2171,6 +2178,8 @@ export class MockEngine implements EngineBridge {
         next.icon = style.icon === null ? undefined : asModuleIcon(style.icon);
       if (style.texture !== undefined)
         next.texture = style.texture === null ? undefined : asModuleTexture(style.texture);
+      if (style.picture !== undefined)
+        next.picture = style.picture === null ? undefined : asModulePicture(style.picture);
       return next;
     });
     this.emit();
@@ -2274,6 +2283,7 @@ export class MockEngine implements EngineBridge {
             styleVariant: patch.styleVariant ?? m.styleVariant,
             icon: patch.icon ?? m.icon,
             texture: patch.texture ?? m.texture,
+            picture: patch.picture ?? m.picture,
             // Unconditional, unlike the look: this is which tone is playing
             // now, so an ordinary patch loaded over a TONE3000 one clears it.
             tone3000: patch.tone3000,
@@ -2979,26 +2989,29 @@ export class MockEngine implements EngineBridge {
     );
   }
 
-  capturePluginThumbnail(moduleId: string): void {
-    const module = this.rack.find((m) => m.id === moduleId);
-    if (!module || module.missing) return;
-    const format = module.format ?? 'vst3';
-    this.thumbnailStatus(module.name, format, 'capturing');
+  capturePluginThumbnail(pluginId: string): void {
+    // A one-plugin run, as in the engine: nothing else while a run is going.
+    if (this.mockBatch) return;
+    const plugin = MOCK_PLUGINS.find((p) => p.id === pluginId);
+    if (!plugin) return;
+    const format = plugin.format ?? 'vst3';
+    this.thumbnailStatus(plugin.name, format, 'capturing');
     window.setTimeout(() => {
       // `plectrifyBlankCapture = true` in the console shows the failure line.
       if ((window as { plectrifyBlankCapture?: boolean }).plectrifyBlankCapture) {
-        this.thumbnailStatus(module.name, format, 'failed', 'blank');
+        this.thumbnailStatus(plugin.name, format, 'failed', 'blank');
         return;
       }
-      this.storeThumbnail(module.name, format, mockEditorFace(module.name));
-      this.thumbnailStatus(module.name, format, 'done');
+      this.storeThumbnail(plugin.name, format, mockEditorFace(plugin.name));
+      this.thumbnailStatus(plugin.name, format, 'done');
     }, 700);
   }
 
-  choosePluginThumbnail(moduleId: string): void {
-    const module = this.rack.find((m) => m.id === moduleId);
-    if (!module || module.missing) return;
-    const format = module.format ?? 'vst3';
+  choosePluginThumbnail(pluginId: string): void {
+    const plugin = MOCK_PLUGINS.find((p) => p.id === pluginId);
+    if (!plugin) return;
+    const name = plugin.name;
+    const format = plugin.format ?? 'vst3';
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/png,image/jpeg,image/gif';
@@ -3018,12 +3031,12 @@ export class MockEngine implements EngineBridge {
         g.fillStyle = '#1c1c1f';
         g.fillRect(0, 0, canvas.width, canvas.height);
         g.drawImage(img, 0, 0, canvas.width, canvas.height);
-        this.storeThumbnail(module.name, format, canvas.toDataURL('image/jpeg', 0.85));
-        this.thumbnailStatus(module.name, format, 'done');
+        this.storeThumbnail(name, format, canvas.toDataURL('image/jpeg', 0.85));
+        this.thumbnailStatus(name, format, 'done');
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        this.thumbnailStatus(module.name, format, 'failed', 'unreadable');
+        this.thumbnailStatus(name, format, 'failed', 'unreadable');
       };
       img.src = url;
     };

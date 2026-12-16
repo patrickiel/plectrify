@@ -111,6 +111,13 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({}).drawerPluginSize).toBe('medium');
   });
 
+  it('defaults rack pictures to shown and admits only show or hide', () => {
+    expect(normalizeAppSettings({}).rackPictures).toBe('show');
+    expect(normalizeAppSettings({ rackPictures: 'hide' }).rackPictures).toBe('hide');
+    expect(normalizeAppSettings({ rackPictures: 'show' }).rackPictures).toBe('show');
+    expect(normalizeAppSettings({ rackPictures: 'none' }).rackPictures).toBe('show');
+  });
+
   it('keeps well-formed drawer patch orders and drops malformed entries', () => {
     expect(
       normalizeAppSettings({ drawerPatchOrder: { 'patches:Pedal': ['b', 'a'] } }).drawerPatchOrder,

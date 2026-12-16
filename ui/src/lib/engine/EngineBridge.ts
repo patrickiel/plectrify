@@ -24,7 +24,12 @@ import type { PluginFormat } from './legacyPlugins';
 import type { UpdateInstallState } from './updateInstall';
 import type { InstallFinished, InstallProgress, CatalogueState } from './catalogue';
 import type { Tone3000InstallEvent, Tone3000State } from './tone3000';
-import type { ModuleIcon, ModuleStyleVariant, ModuleTexture } from './moduleAppearance';
+import type {
+  ModuleIcon,
+  ModulePicture,
+  ModuleStyleVariant,
+  ModuleTexture,
+} from './moduleAppearance';
 
 /** A partial update to a module card's look. Per field, `undefined` leaves the
     current value alone and `null` clears it back to the default — so one call
@@ -34,6 +39,7 @@ export interface ModuleStyleUpdate {
   styleVariant?: ModuleStyleVariant | null;
   icon?: ModuleIcon | null;
   texture?: ModuleTexture | null;
+  picture?: ModulePicture | null;
 }
 
 /** Host controls the UI may write. Live/read-only fields stay out so every
@@ -199,7 +205,7 @@ export interface EngineBridge {
       restarts and travels with rigs); an empty name reverts to the plugin name. */
   renameModule(moduleId: string, name: string): void;
   /** Apply a partial update to the module card's look — accent colour, style
-      variant, icon, texture (see `ModuleStyleUpdate` for the undefined/null
+      variant, icon, texture, picture (see `ModuleStyleUpdate` for the undefined/null
       semantics). Persisted by the engine and travels with rigs and patches. */
   setModuleStyle(moduleId: string, style: ModuleStyleUpdate): void;
   /** Bind (or clear with null) the MIDI press trigger that toggles this
@@ -465,13 +471,17 @@ export interface EngineBridge {
       first picture by itself the first time a plugin's own editor is opened.
       Returns an unsubscribe function. */
   subscribePluginThumbnails(listener: (state: PluginThumbnailState) => void): () => void;
-  /** Capture the editor of the plugin `moduleId` hosts as its picture,
-      replacing any it had. Opens the editor if it is closed — a capture
-      reads back what is on screen. The outcome arrives as a status. */
-  capturePluginThumbnail(moduleId: string): void;
-  /** Let the user pick an image file for the plugin `moduleId` hosts. No
-      path crosses the bridge: the engine opens the OS file dialog. */
-  choosePluginThumbnail(moduleId: string): void;
+  /** Capture the editor of the plugin `pluginId` (a `PluginInfo.id`) as its
+      picture, replacing any it had. Asked for from the drawer, where the
+      plugin need not be in the rack: the engine creates it off the signal
+      chain, shows its editor for a moment and reads it back — a one-plugin
+      run of `captureAllPluginThumbnails`, crash guard included, and like it
+      standalone only (HostCapabilities.thumbnailBatch). Capturing a plugin
+      by hand takes it off the crash list. The outcome arrives as a status. */
+  capturePluginThumbnail(pluginId: string): void;
+  /** Let the user pick an image file for the plugin `pluginId`. No path
+      crosses the bridge: the engine opens the OS file dialog. */
+  choosePluginThumbnail(pluginId: string): void;
   /** Forget a plugin's picture; its drawer chip goes back to plain text. */
   removePluginThumbnail(plugin: { name: string; format?: PluginFormat }): void;
   /** Capture the pictures of many plugins in one run: each is loaded, its

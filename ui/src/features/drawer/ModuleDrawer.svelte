@@ -28,6 +28,7 @@
     EMPTY_THUMBNAILS,
     thumbnailFor,
     thumbnailSizeFor,
+    thumbnailStatusFor,
     type PictureSize,
     type PluginThumbnailState,
   } from '../../lib/engine/pluginThumbnails';
@@ -63,6 +64,7 @@
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import DrawerShelf from './DrawerShelf.svelte';
   import PatchTile from './PatchTile.svelte';
+  import PluginPictureMenu from './PluginPictureMenu.svelte';
   import Tone3000Logo from '../tone3000/Tone3000Logo.svelte';
 
   /**
@@ -86,6 +88,16 @@
     /** Pictures of plugins (pluginThumbnails.ts): a chip with one carries it
         small, and its tooltip shows it large. Chips without stay text. */
     thumbnails?: PluginThumbnailState;
+    /** Whether a plugin's picture can be captured from its editor here —
+        `HostCapabilities.thumbnailBatch`, off inside a DAW. Choosing an image
+        and removing a picture are offered either way. */
+    pictureCapture?: boolean;
+    /** The picture actions of a plugin entry's picture menu (issue #84):
+        capture its editor (the plugin is created off the signal chain for a
+        moment), choose an image file, or forget the picture. */
+    onCapturePicture?: (plugin: PluginInfo) => void;
+    onChoosePicture?: (plugin: PluginInfo) => void;
+    onRemovePicture?: (plugin: PluginInfo) => void;
     /** Plugins the user left out of the Plugins section (persisted app
         setting). Nothing else here is narrowed by it: `plugins` stays the whole
         library, so a patch tile for a hidden plugin still drags. */
@@ -179,6 +191,10 @@
     pluginScan,
     blacklisted,
     thumbnails = EMPTY_THUMBNAILS,
+    pictureCapture = false,
+    onCapturePicture,
+    onChoosePicture,
+    onRemovePicture,
     hiddenPlugins,
     height,
     onSetHeight,
@@ -544,6 +560,9 @@
     return drawerPictureFor(thumbnails, plugin, height) ?? '';
   }
 
+  /** The picture menu's preview box (`w-64` less its padding, at 3:2). */
+  const MENU_PREVIEW: PictureBox = { height: 163, minWidth: 244 };
+
   function startPluginDrag(e: DragEvent, plugin: PluginInfo) {
     if (!e.dataTransfer) return;
     e.dataTransfer.effectAllowed = 'copy';
@@ -718,56 +737,84 @@
       </h4>
     {/snippet}
 
+    <!-- The picture button of a plugin entry, placed over it by `position`.
+         It sits beside the draggable entry rather than inside it (see the
+         wrappers below), so it is offered without the entry's drag. -->
+    {#snippet pictureMenu(
+      plugin: PluginInfo,
+      picture: string | undefined,
+      size: PictureSize | undefined,
+      position: string,
+    )}
+      {#if onChoosePicture && onRemovePicture}
+        <PluginPictureMenu
+          pluginName={plugin.name}
+          preview={picture ? drawnPicture(plugin, size, MENU_PREVIEW) : undefined}
+          status={thumbnailStatusFor(thumbnails, plugin)}
+          canCapture={pictureCapture && !!onCapturePicture}
+          captureBusy={thumbnails.batch.running}
+          onCapture={() => onCapturePicture?.(plugin)}
+          onChoose={() => onChoosePicture(plugin)}
+          onRemove={() => onRemovePicture(plugin)}
+          class={['absolute z-10', position]}
+        />
+      {/if}
+    {/snippet}
+
     {#snippet pluginChip(
       plugin: PluginInfo,
       picture: string | undefined,
       size: PictureSize | undefined,
     )}
-      <span
-        class={[
-          'plugin-chip group flex cursor-grab items-center gap-1 rounded-lg border border-ink/20 bg-panel py-1 pr-2 pl-1 text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
-          revealedIds.has(plugin.id) && 'animate-reveal-pulse',
-        ]}
-        data-reveal-id={plugin.id}
-        role="listitem"
-        draggable="true"
-        ondragstart={(e) => startPluginDrag(e, plugin)}
-        ondragend={onDragEnd}
-        {@attach tooltip('Drag to add or replace', { image: picture })}
-      >
-        <!-- The same grip every draggable thing in the drawer
+      <span class="group/entry relative flex-none" role="listitem">
+        <span
+          class={[
+            'plugin-chip group flex cursor-grab items-center gap-1 rounded-lg border border-ink/20 bg-panel py-1 pr-2 pl-1 text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
+            revealedIds.has(plugin.id) && 'animate-reveal-pulse',
+          ]}
+          data-reveal-id={plugin.id}
+          role="group"
+          aria-label={plugin.name}
+          draggable="true"
+          ondragstart={(e) => startPluginDrag(e, plugin)}
+          ondragend={onDragEnd}
+          {@attach tooltip('Drag to add or replace', { image: picture })}
+        >
+          <!-- The same grip every draggable thing in the drawer
                carries (see BrowseTone3000Tile, PatchTile): one
                mark that means "take hold of this". -->
-        <DotsSixVerticalIcon
-          size={14}
-          weight="bold"
-          class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
-          aria-hidden="true"
-        />
-        {#if picture}
-          <!-- The plugin's own face, at a size that keeps the chip
+          <DotsSixVerticalIcon
+            size={14}
+            weight="bold"
+            class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
+            aria-hidden="true"
+          />
+          {#if picture}
+            <!-- The plugin's own face, at a size that keeps the chip
                its usual height; the tooltip shows it large. Not
                draggable and not a hit target: the chip is what is
                dragged (see PatchTile on <img> drags). Drawn from the
                engine's smallest copy that is sharp here (drawerPicture.ts). -->
-          <img
-            src={drawnPicture(plugin, size, CHIP_PICTURE)}
-            alt=""
-            draggable="false"
-            loading="lazy"
-            decoding="async"
-            class="pointer-events-none -my-0.5 h-5 w-[30px] flex-none rounded-[3px] object-cover ring-1 ring-ink/15"
-          />
-        {/if}
-        {plugin.name}
-        {#if plugin.format === 'legacy' && legacyExtension}
-          <!-- The one thing that distinguishes a legacy plugin from
+            <img
+              src={drawnPicture(plugin, size, CHIP_PICTURE)}
+              alt=""
+              draggable="false"
+              loading="lazy"
+              decoding="async"
+              class="pointer-events-none -my-0.5 h-5 w-[30px] flex-none rounded-[3px] object-cover ring-1 ring-ink/15"
+            />
+          {/if}
+          {plugin.name}
+          {#if plugin.format === 'legacy' && legacyExtension}
+            <!-- The one thing that distinguishes a legacy plugin from
                a VST3 of the same name: what its file is called. -->
-          <span
-            class="ml-auto flex-none rounded-sm border border-ink/15 px-1 font-mono text-[.6rem] leading-[1.3] text-muted"
-            >{legacyExtension}</span
-          >
-        {/if}
+            <span
+              class="ml-auto flex-none rounded-sm border border-ink/15 px-1 font-mono text-[.6rem] leading-[1.3] text-muted"
+              >{legacyExtension}</span
+            >
+          {/if}
+        </span>
+        {@render pictureMenu(plugin, picture, size, 'top-1/2 right-1 -translate-y-1/2')}
       </span>
     {/snippet}
 
@@ -786,62 +833,66 @@
            for, as the chip's does (issue #66); only medium adds the picture
            large, since large and xlarge already show it at that size. A
            plugin with no picture yet keeps a 3:2 tile with a quiet placeholder. -->
-      <span
-        class={[
-          'plugin-chip group inline-flex flex-col overflow-hidden rounded-lg border border-ink/20 bg-panel text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
-          revealedIds.has(plugin.id) && 'animate-reveal-pulse',
-        ]}
-        data-reveal-id={plugin.id}
-        role="listitem"
-        draggable="true"
-        ondragstart={(e) => startPluginDrag(e, plugin)}
-        ondragend={onDragEnd}
-        {@attach tooltip('Drag to add or replace', {
-          image: pluginSize === 'medium' ? picture : undefined,
-        })}
-      >
+      <span class="group/entry relative inline-flex flex-none" role="listitem">
         <span
           class={[
-            'flex flex-none items-center justify-center border-b border-ink/10 bg-ink/5',
-            tile.height,
+            'plugin-chip group inline-flex flex-col overflow-hidden rounded-lg border border-ink/20 bg-panel text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
+            revealedIds.has(plugin.id) && 'animate-reveal-pulse',
           ]}
+          data-reveal-id={plugin.id}
+          role="group"
+          aria-label={plugin.name}
+          draggable="true"
+          ondragstart={(e) => startPluginDrag(e, plugin)}
+          ondragend={onDragEnd}
+          {@attach tooltip('Drag to add or replace', {
+            image: pluginSize === 'medium' ? picture : undefined,
+          })}
         >
-          {#if picture}
-            <!-- Each tile has its own picture's shape. Its width and height
+          <span
+            class={[
+              'flex flex-none items-center justify-center border-b border-ink/10 bg-ink/5',
+              tile.height,
+            ]}
+          >
+            {#if picture}
+              <!-- Each tile has its own picture's shape. Its width and height
                  are the size the engine sent, which the browser lays the tile
                  out by before the lazy picture has loaded, so nothing moves
                  when it arrives. -->
-            <img
-              src={drawnPicture(plugin, size, tile.box)}
-              width={size?.width}
-              height={size?.height}
-              alt=""
-              draggable="false"
-              loading="lazy"
-              decoding="async"
-              class={['pointer-events-none h-full w-auto object-cover', tile.width]}
+              <img
+                src={drawnPicture(plugin, size, tile.box)}
+                width={size?.width}
+                height={size?.height}
+                alt=""
+                draggable="false"
+                loading="lazy"
+                decoding="async"
+                class={['pointer-events-none h-full w-auto object-cover', tile.width]}
+              />
+            {:else}
+              <span class={['flex h-full items-center justify-center', tile.empty]}>
+                <PlugIcon size={tile.icon} class="text-muted opacity-35" aria-hidden="true" />
+              </span>
+            {/if}
+          </span>
+          <span class="flex w-0 min-w-full items-center gap-1 py-1 pr-2 pl-1">
+            <DotsSixVerticalIcon
+              size={14}
+              weight="bold"
+              class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
+              aria-hidden="true"
             />
-          {:else}
-            <span class={['flex h-full items-center justify-center', tile.empty]}>
-              <PlugIcon size={tile.icon} class="text-muted opacity-35" aria-hidden="true" />
-            </span>
-          {/if}
+            <span class="min-w-0 flex-1 truncate">{plugin.name}</span>
+            {#if plugin.format === 'legacy' && legacyExtension}
+              <span
+                class="flex-none rounded-sm border border-ink/15 px-1 font-mono text-[.6rem] leading-[1.3] text-muted"
+                >{legacyExtension}</span
+              >
+            {/if}
+          </span>
         </span>
-        <span class="flex w-0 min-w-full items-center gap-1 py-1 pr-2 pl-1">
-          <DotsSixVerticalIcon
-            size={14}
-            weight="bold"
-            class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
-            aria-hidden="true"
-          />
-          <span class="min-w-0 flex-1 truncate">{plugin.name}</span>
-          {#if plugin.format === 'legacy' && legacyExtension}
-            <span
-              class="flex-none rounded-sm border border-ink/15 px-1 font-mono text-[.6rem] leading-[1.3] text-muted"
-              >{legacyExtension}</span
-            >
-          {/if}
-        </span>
+        {@render pictureMenu(plugin, picture, size, 'top-1 right-1')}
       </span>
     {/snippet}
 

@@ -1,5 +1,10 @@
 import type { Tone3000Provenance } from './tone3000';
-import type { ModuleIcon, ModuleStyleVariant, ModuleTexture } from './moduleAppearance';
+import type {
+  ModuleIcon,
+  ModulePicture,
+  ModuleStyleVariant,
+  ModuleTexture,
+} from './moduleAppearance';
 import type { PluginFormat } from './legacyPlugins';
 
 /** One parameter the hosted plugin exposes — the raw material the user maps
@@ -101,6 +106,10 @@ export interface RackModule {
   icon?: ModuleIcon;
   /** CSS material laid under the card's tint. UI-only; unset means none. */
   texture?: ModuleTexture;
+  /** Whether the card shows its picture (the TONE3000 photo, else the
+      plugin's drawer picture). Unset means Default — follow
+      `AppSettings.rackPictures`. UI-only, saved like `color`. */
+  picture?: ModulePicture;
   bypassed: boolean;
   /** True when the hosted plugin takes MIDI at all — the only modules that
       offer the "Receive MIDI" switch. Absent means it does not (or is
@@ -284,7 +293,8 @@ export interface Patch {
       plugins with different state. Absent means `'vst3'` — see `RackModule`. */
   pluginFormat?: PluginFormat;
   /** The module card's look this patch was saved from — title override,
-      accent colour, style variant, icon and texture, as on `RackModule`.
+      accent colour, style variant, icon, texture and picture choice, as on
+      `RackModule`.
       Loading applies whichever of these the patch carries; unset means the
       card keeps what it has. */
   displayName?: string;
@@ -292,6 +302,7 @@ export interface Patch {
   styleVariant?: ModuleStyleVariant;
   icon?: ModuleIcon;
   texture?: ModuleTexture;
+  picture?: ModulePicture;
   knobs: KnobDef[];
   /** The drawer heading the user filed this patch under — a single heading,
       not a path. Absent means "derive one": an installed pack's patch takes
@@ -472,6 +483,9 @@ export type Tone3000Architecture = (typeof TONE3000_ARCHITECTURES)[number];
 /** The drawer's four plugin sizes, smallest first. */
 export type DrawerPluginSize = 'small' | 'medium' | 'large' | 'xlarge';
 
+/** Whether module cards show their picture (issue #84). */
+export type RackPictures = 'show' | 'hide';
+
 export interface AppSettings {
   /** Visual scale applied to the rack workspace (0.5 to 1.5). */
   rackZoom: number;
@@ -505,6 +519,12 @@ export interface AppSettings {
       `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.
       See pluginThumbnails.ts. */
   drawerPluginSize: DrawerPluginSize;
+  /** Whether a module card shows its picture — the TONE3000 tone's photo, or
+      else its plugin's drawer picture — for every module whose own choice
+      (`RackModule.picture`) is Default. Not a master switch: a module set to
+      Show or Hide keeps that whatever this says. The signal chain only; the
+      drawer's pictures follow `drawerPluginSize`. `show` is the default. */
+  rackPictures: RackPictures;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in
       display order (a Shift-drag inside the drawer writes it). Patches a
       section holds that are not listed follow the ordered ones in the default

@@ -13,8 +13,12 @@ import { visiblePlugins } from './hiddenPlugins';
  * identity — name + format, exactly as `hiddenPlugins` does — so a plugin moved
  * to another folder keeps its picture.
  *
+ * A module card shows the same picture (issue #84), unless the card's own
+ * choice or the global setting hides it, and a TONE3000 tone's photo wins over
+ * it. The picture's actions live on the drawer's plugin entries.
+ *
  * A capture or choice the user asked for also reports how it went, so the
- * module menu can say "capturing…" and, when it did not work, why.
+ * drawer's picture menu can say "capturing…" and, when it did not work, why.
  */
 
 /** Why a capture or choice the user asked for produced no picture. Tokens, so
@@ -261,20 +265,45 @@ export function thumbnailFor(
   return state.images.get(pluginIdentityKey(plugin.name, plugin.format));
 }
 
+/** Everything known about one plugin's picture: its address, its size when
+    the engine sent one, and its smaller copies, shortest first. */
+export interface PluginPicture {
+  image: string;
+  size?: PictureSize;
+  copies: readonly PictureCopy[];
+}
+
+/** A plugin's picture, if it has one — what a module card is handed, so it
+    can pick the copy its own measured size needs (`pictureCopyFor`). */
+export function pluginPictureFor(
+  state: PluginThumbnailState,
+  plugin: { name: string; format?: PluginFormat },
+): PluginPicture | undefined {
+  const key = pluginIdentityKey(plugin.name, plugin.format);
+  const image = state.images.get(key);
+  if (image === undefined) return undefined;
+  return { image, size: state.sizes.get(key), copies: state.copies.get(key) ?? [] };
+}
+
 /**
- * What the drawer shows for a plugin whose tile needs a picture `height`
- * device pixels tall: the shortest of the engine's copies at least that tall,
- * or the picture itself when none is (or the engine sent none).
+ * What to draw for a picture that needs to be `height` device pixels tall: the
+ * shortest of the engine's copies at least that tall, or the picture itself
+ * when none is (or the engine sent none). A browser decodes a picture at its
+ * own size however small it is drawn, so a rack of cards must not each decode
+ * a 600×400 original.
  */
+export function pictureCopyFor(picture: PluginPicture, height: number): string {
+  return picture.copies.find((c) => c.height >= height)?.image ?? picture.image;
+}
+
+/** `pictureCopyFor` for a plugin the drawer shows. */
 export function drawerPictureFor(
   state: PluginThumbnailState,
   plugin: { name: string; format?: PluginFormat },
   height: number,
 ): string | undefined {
-  const key = pluginIdentityKey(plugin.name, plugin.format);
-  const image = state.images.get(key);
-  if (image === undefined) return undefined;
-  return state.copies.get(key)?.find((c) => c.height >= height)?.image ?? image;
+  const picture = pluginPictureFor(state, plugin);
+  return picture && pictureCopyFor(picture, height);
 }
 
 /** The size of a plugin's picture, when the engine sent one. */
@@ -293,7 +322,7 @@ export function thumbnailStatusFor(
   return state.status.get(pluginIdentityKey(plugin.name, plugin.format));
 }
 
-/** One line for the module menu, saying what went wrong and what to do. */
+/** One line for the picture menu, saying what went wrong and what to do. */
 export function describeThumbnailFailure(reason: ThumbnailFailure | undefined): string {
   switch (reason) {
     case 'blank':
