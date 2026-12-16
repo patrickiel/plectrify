@@ -1169,8 +1169,8 @@ held every picture's bytes whether shown or not).
 **Module cards show the same picture** (issue #84), left of the controls where
 a TONE3000 tone's photo sits — the tone's photo wins, and the plugin picture
 takes over only if the photo fails to load. Same height as that square
-(`features/module/cardPicture.ts`: at most 152 px, one knob row on a card with
-no controls), but the picture's own proportions within ¾–2½, drawn from the
+(`features/module/cardPicture.ts`: 152 px on every card, whatever controls sit
+beside it — a card with fewer grows to it), but the picture's own proportions within ¾–2½, drawn from the
 shortest copy that covers it (`pictureCopyFor`); clicking it opens the
 plugin's editor. Whether it shows is `RackModule.picture` (`show` / `hide`,
 absent = Default, saved with the card's look in rigs, sessions, host state

@@ -22,7 +22,7 @@
   import type { RackModule, RackPictures } from '../../lib/engine/types';
   import { pictureCopyFor, type PluginPicture } from '../../lib/engine/pluginThumbnails';
   import { drawnPictureHeight } from '../drawer/drawerPicture';
-  import { cardPictureHeight, cardPictureWidth, showsCardPicture } from './cardPicture';
+  import { CARD_PICTURE_PX, cardPictureWidth, showsCardPicture } from './cardPicture';
   import type { PatchGroup } from '../../lib/engine/drawerGroups';
   import type { ModuleStyleUpdate } from '../../lib/engine/EngineBridge';
   import {
@@ -436,28 +436,6 @@
       : null,
   );
 
-  /** The controls column (capture selector + knob grid), measured, and the
-      square the artwork is drawn at.
-
-      Measured rather than sized in CSS, and not for want of trying: a flex
-      item's *width* is resolved before the cross-axis stretch that would give
-      it a height, so `align-self: stretch; aspect-ratio: 1` computes a width of
-      zero — the frame's picture is positioned out of flow, so there is no
-      content to size it from either. The artwork was there all along, nought
-      pixels wide.
-
-      Observing the column rather than the body avoids the obvious feedback
-      loop: the artwork is a sibling of what it measures, never a part of it. */
-  let controlsHeight = $state(0);
-
-  /** Attached to the controls column below — the attachment is handed the
-      element, so nothing has to be mirrored into a `bind:this`. */
-  function measureControls(element: HTMLElement) {
-    const observer = new ResizeObserver(() => (controlsHeight = element.offsetHeight));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }
-
   /** The tone's other captures, when it has more than one. */
   const variants = $derived(module.tone3000?.models ?? []);
 
@@ -505,25 +483,18 @@
   // they say otherwise.
   const expanded = $derived(editingKnobs);
 
-  /** One height, the same on every card with a picture (`cardPictureHeight`).
-
-      Filling the measured height looked right on one card and wrong across a
-      rack: the column is taller when the tone has several captures (the
-      selector) and taller again when a knob label wraps ("THRESHO LD"), so
-      neighbouring modules ended up with visibly different pictures. These are
-      the same kind of object and should read as a row of them.
-
-      152px is the two-row knob block a TONE3000 module normally has — the
-      template mapping's six controls. The measurement is kept only as a
-      ceiling, so a card with less room (a slimmer template, a re-mapped
-      module) crops rather than overflowing.
-
-      The controls column is drawn for knobs, the edit grid or a capture
+  /** The controls column is drawn for knobs, the edit grid or a capture
       selector. A card with none of them and a picture has a body for the
-      picture alone, and the picture one knob row's height there, since there
-      is nothing beside it to measure. */
+      picture alone. */
   const controlsShown = $derived(module.params.length > 0 || expanded || variants.length > 1);
-  const artSize = $derived(cardPictureHeight(controlsShown ? controlsHeight : null));
+
+  /** One height, the same on every card with a picture (`CARD_PICTURE_PX`),
+      whatever is beside it. These are the same kind of object and should read
+      as a row of them. Sizing it to the controls column made neighbours
+      differ: taller with a capture selector or a wrapped knob label
+      ("THRESHO LD"), and a thumbnail on a card with one knob row or none
+      (#84). A card with fewer controls grows to the picture instead. */
+  const artSize = CARD_PICTURE_PX;
 
   /** A plugin picture keeps its own proportions at that height — an editor
       capture is landscape, and cropped to a square it is a few unreadable
@@ -531,7 +502,7 @@
       sharp at this size, not the stored original. */
   const plugArtWidth = $derived(plugArt ? cardPictureWidth(plugArt.size, artSize) : 0);
   const plugArtSrc = $derived(
-    plugArt && artSize > 0
+    plugArt
       ? pictureCopyFor(
           plugArt,
           drawnPictureHeight(
@@ -628,8 +599,8 @@
   let resizeAnim: Animation | null = null;
 
   /** Attached to the panel. The card also resizes for reasons the tween
-      tween never sees — the tone art arrives a frame after mount (`artSize`
-      is measured), a knob label wraps, a capture selector mounts. `prevSize`
+      tween never sees — a picture's size arrives after mount, a knob label
+      wraps, a capture selector mounts. `prevSize`
       has to follow those, or the next toggle the effect *does* see animates
       from a size the card left long ago: the first rename on a TONE3000 card
       snapped it back to its pre-art width and grew it from there. The
@@ -946,10 +917,9 @@
 
                  Left of both the capture selector and the grid, so it reads as
                  the module's identity rather than as decoration attached to one
-                 control. It takes the body's full height and squares off that
-                 measurement (see `.tone-art`), so it grows with the knob rows
-                 rather than being a fixed stamp that looks lost beside two of
-                 them.
+                 control. It is drawn at the one height every card's picture
+                 has (see `artSize`), so a row of modules reads as a row of
+                 pictures.
 
                  It is the second way to the tone's own page — the same link the
                  header's mark carries, on the thing someone is actually looking
@@ -965,7 +935,6 @@
                 aria-label="View “{module.tone3000?.title}” on TONE3000"
                 style:width="{artSize}px"
                 style:height="{artSize}px"
-                style:visibility={artSize > 0 ? 'visible' : 'hidden'}
                 {@attach tooltip(toneTip, { placement: 'left', positionFrom: '.module-panel' })}
               >
                 {@render artworkImage()}
@@ -975,7 +944,6 @@
                 class="tone-art"
                 style:width="{artSize}px"
                 style:height="{artSize}px"
-                style:visibility={artSize > 0 ? 'visible' : 'hidden'}
                 {@attach tooltip(toneTip, { placement: 'left', positionFrom: '.module-panel' })}
               >
                 {@render artworkImage()}
@@ -990,12 +958,7 @@
                  the way the tone's photo opens the tone's page; a missing
                  plugin has no editor, and its picture stays inert. -->
             {#if module.missing}
-              <span
-                class="tone-art"
-                style:width="{plugArtWidth}px"
-                style:height="{artSize}px"
-                style:visibility={artSize > 0 ? 'visible' : 'hidden'}
-              >
+              <span class="tone-art" style:width="{plugArtWidth}px" style:height="{artSize}px">
                 {@render pluginImage()}
               </span>
             {:else}
@@ -1006,7 +969,6 @@
                 aria-label="Open {module.name}"
                 style:width="{plugArtWidth}px"
                 style:height="{artSize}px"
-                style:visibility={artSize > 0 ? 'visible' : 'hidden'}
                 {@attach tooltip(`Open ${module.name}`, {
                   placement: 'left',
                   positionFrom: '.module-panel',
@@ -1023,10 +985,7 @@
                is the three-column grid of the template's six knobs, so a sparse
                card is exactly as wide as an ordinary TONE3000 one and the grid
                centres inside it. -->
-            <div
-              class={['flex flex-1 flex-col', variants.length > 1 ? 'min-w-52' : 'min-w-0']}
-              {@attach measureControls}
-            >
+            <div class={['flex flex-1 flex-col', variants.length > 1 ? 'min-w-52' : 'min-w-0']}>
               {#if variants.length > 1}
                 <!-- A tone is usually several captures of one amp — two channels at
                  three gain settings, say — and choosing between them is playing,
@@ -1922,16 +1881,15 @@
     cursor: default;
   }
 
-  /* The card's picture, down the left of the body: as tall as whatever the
-     capture selector and the knob rows settle on — square for a tone's
-     photograph, the plugin picture's own proportions otherwise.
+  /* The card's picture, down the left of the body, at one height on every
+     card (see `artSize`) — square for a tone's photograph, the plugin
+     picture's own proportions otherwise.
 
      A frame with the image absolutely inside it, rather than the image itself
      stretched. A picture is 1200px wide before anything styles it, and an
      <img> laid out as a flex item contributes that to the row — which is how
      the card once ended up several thousand pixels across. Out of flow it
-     contributes nothing, and the frame is given both dimensions from the
-     measured height of the controls beside it (see `artSize`). */
+     contributes nothing, and the frame is given both dimensions inline. */
   .tone-art {
     position: relative;
     flex: none;
