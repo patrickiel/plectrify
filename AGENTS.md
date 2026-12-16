@@ -1172,10 +1172,13 @@ takes over only if the photo fails to load. Same height as that square
 (`features/module/cardPicture.ts`: 152 px on every card, whatever controls sit
 beside it — a card with fewer grows to it), but the picture's own proportions within ¾–2½, drawn from the
 shortest copy that covers it (`pictureCopyFor`); clicking it opens the
-plugin's editor. Whether it shows is `RackModule.picture` (`show` / `hide`,
-absent = Default, saved with the card's look in rigs, sessions, host state
-and patches, read through `asModulePicture`) over `AppSettings.rackPictures`,
-which is the default for modules at Default rather than a master switch.
+plugin's editor. Whether it shows is Settings → Rack pictures first
+(`AppSettings.rackPictures`): `showAll` and `hideAll` override every card,
+and only at `perModule`, the default, does the card's own choice count —
+`RackModule.picture`, Show or Hide in the module menu, absent = Show and only
+`hide` written, saved with the card's look in rigs, sessions, host state and
+patches, read through `asModulePicture`. An override leaves those choices
+untouched, so going back to Per module restores them.
 
 ### Persistence (all under the per-user data root)
 

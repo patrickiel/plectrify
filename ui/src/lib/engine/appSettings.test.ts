@@ -111,11 +111,12 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({}).drawerPluginSize).toBe('medium');
   });
 
-  it('defaults rack pictures to shown and admits only show or hide', () => {
-    expect(normalizeAppSettings({}).rackPictures).toBe('show');
-    expect(normalizeAppSettings({ rackPictures: 'hide' }).rackPictures).toBe('hide');
-    expect(normalizeAppSettings({ rackPictures: 'show' }).rackPictures).toBe('show');
-    expect(normalizeAppSettings({ rackPictures: 'none' }).rackPictures).toBe('show');
+  it('defaults rack pictures to per module and admits only the three modes', () => {
+    expect(normalizeAppSettings({}).rackPictures).toBe('perModule');
+    expect(normalizeAppSettings({ rackPictures: 'showAll' }).rackPictures).toBe('showAll');
+    expect(normalizeAppSettings({ rackPictures: 'hideAll' }).rackPictures).toBe('hideAll');
+    expect(normalizeAppSettings({ rackPictures: 'hide' }).rackPictures).toBe('perModule');
+    expect(normalizeAppSettings({ rackPictures: 'none' }).rackPictures).toBe('perModule');
   });
 
   it('keeps well-formed drawer patch orders and drops malformed entries', () => {

@@ -58,9 +58,10 @@ export function asModuleColor(v: unknown): string | undefined {
 }
 
 /** Whether the card shows its picture — the TONE3000 tone's photo, or else the
-    plugin's drawer picture (issue #84). Absent means *Default*: the card follows
-    `AppSettings.rackPictures`. A stored `show` or `hide` overrides that either
-    way, so it is a per-module choice rather than a second master switch. */
+    plugin's drawer picture (issue #84). Absent means `show`, which is never
+    written, like `subtle`; only `hide` is stored. It counts only while
+    `AppSettings.rackPictures` is `perModule`: Show all and Hide all in
+    Settings override every card. */
 export const MODULE_PICTURES = ['show', 'hide'] as const;
 export type ModulePicture = (typeof MODULE_PICTURES)[number];
 

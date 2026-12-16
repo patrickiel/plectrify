@@ -107,8 +107,8 @@ export interface RackModule {
   /** CSS material laid under the card's tint. UI-only; unset means none. */
   texture?: ModuleTexture;
   /** Whether the card shows its picture (the TONE3000 photo, else the
-      plugin's drawer picture). Unset means Default — follow
-      `AppSettings.rackPictures`. UI-only, saved like `color`. */
+      plugin's drawer picture). Unset means Show. Counts only while
+      `AppSettings.rackPictures` is `perModule`. UI-only, saved like `color`. */
   picture?: ModulePicture;
   bypassed: boolean;
   /** True when the hosted plugin takes MIDI at all — the only modules that
@@ -483,8 +483,9 @@ export type Tone3000Architecture = (typeof TONE3000_ARCHITECTURES)[number];
 /** The drawer's four plugin sizes, smallest first. */
 export type DrawerPluginSize = 'small' | 'medium' | 'large' | 'xlarge';
 
-/** Whether module cards show their picture (issue #84). */
-export type RackPictures = 'show' | 'hide';
+/** Whether module cards show their picture (issue #84): each card's own
+    choice, or every card's picture shown or hidden whatever the card says. */
+export type RackPictures = 'perModule' | 'showAll' | 'hideAll';
 
 export interface AppSettings {
   /** Visual scale applied to the rack workspace (0.5 to 1.5). */
@@ -519,11 +520,12 @@ export interface AppSettings {
       `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.
       See pluginThumbnails.ts. */
   drawerPluginSize: DrawerPluginSize;
-  /** Whether a module card shows its picture — the TONE3000 tone's photo, or
-      else its plugin's drawer picture — for every module whose own choice
-      (`RackModule.picture`) is Default. Not a master switch: a module set to
-      Show or Hide keeps that whatever this says. The signal chain only; the
-      drawer's pictures follow `drawerPluginSize`. `show` is the default. */
+  /** Whether module cards show their picture — the TONE3000 tone's photo, or
+      else the plugin's drawer picture. `perModule` (the default) lets each
+      card decide (`RackModule.picture`); `showAll` and `hideAll` override
+      every card's choice without changing it, so going back to `perModule`
+      restores them. The signal chain only; the drawer's pictures follow
+      `drawerPluginSize`. */
   rackPictures: RackPictures;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in
       display order (a Shift-drag inside the drawer writes it). Patches a

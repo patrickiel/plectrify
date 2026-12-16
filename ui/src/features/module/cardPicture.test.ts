@@ -2,16 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { cardPictureWidth, showsCardPicture } from './cardPicture';
 
 describe('showsCardPicture', () => {
-  it('follows the global setting while the module is at Default', () => {
-    expect(showsCardPicture(undefined, 'show')).toBe(true);
-    expect(showsCardPicture(undefined, 'hide')).toBe(false);
+  it("follows the module's own choice at Per module, showing by default", () => {
+    expect(showsCardPicture(undefined, 'perModule')).toBe(true);
+    expect(showsCardPicture('show', 'perModule')).toBe(true);
+    expect(showsCardPicture('hide', 'perModule')).toBe(false);
   });
 
-  it("keeps a module's own choice whatever the global setting says", () => {
-    expect(showsCardPicture('show', 'hide')).toBe(true);
-    expect(showsCardPicture('hide', 'show')).toBe(false);
-    expect(showsCardPicture('show', 'show')).toBe(true);
-    expect(showsCardPicture('hide', 'hide')).toBe(false);
+  it("overrides every module's choice at Show all and Hide all", () => {
+    expect(showsCardPicture('hide', 'showAll')).toBe(true);
+    expect(showsCardPicture(undefined, 'showAll')).toBe(true);
+    expect(showsCardPicture('show', 'hideAll')).toBe(false);
+    expect(showsCardPicture(undefined, 'hideAll')).toBe(false);
   });
 });
 
