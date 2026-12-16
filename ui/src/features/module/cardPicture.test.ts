@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BARE_CARD_PICTURE_PX,
-  CARD_PICTURE_PX,
-  cardPictureHeight,
-  cardPictureWidth,
-  showsCardPicture,
-} from './cardPicture';
+import { cardPictureWidth, showsCardPicture } from './cardPicture';
 
 describe('showsCardPicture', () => {
   it('follows the global setting while the module is at Default', () => {
@@ -18,21 +12,6 @@ describe('showsCardPicture', () => {
     expect(showsCardPicture('hide', 'show')).toBe(false);
     expect(showsCardPicture('show', 'show')).toBe(true);
     expect(showsCardPicture('hide', 'hide')).toBe(false);
-  });
-});
-
-describe('cardPictureHeight', () => {
-  it('matches the controls beside it, up to the TONE3000 square', () => {
-    expect(cardPictureHeight(96)).toBe(96);
-    expect(cardPictureHeight(300)).toBe(CARD_PICTURE_PX);
-  });
-
-  it('waits for the measurement', () => {
-    expect(cardPictureHeight(0)).toBe(0);
-  });
-
-  it('is one knob row on a card with no controls', () => {
-    expect(cardPictureHeight(null)).toBe(BARE_CARD_PICTURE_PX);
   });
 });
 
