@@ -9,6 +9,8 @@ import {
   describeThumbnailFailure,
   EMPTY_THUMBNAILS,
   drawerPictureFor,
+  pictureCopyFor,
+  pluginPictureFor,
   thumbnailFor,
   thumbnailSizeFor,
   thumbnailStatusFor,
@@ -248,5 +250,39 @@ describe('drawerPictureFor', () => {
   it('drops the copies with the picture', () => {
     const removed = applyThumbnailEvent(state, { name: 'Amp', image: '' });
     expect(removed.copies.size).toBe(0);
+  });
+});
+
+describe('pluginPictureFor', () => {
+  const full = 'juce://juce.backend/plugin-thumbnails/a.jpg';
+  const small = 'juce://juce.backend/plugin-thumbnails/a.h96.jpg';
+
+  it('gathers the picture, its size and its copies for a module card', () => {
+    const state = applyThumbnailEvent(EMPTY_THUMBNAILS, {
+      name: 'Amp',
+      format: 'legacy',
+      image: full,
+      width: 600,
+      height: 400,
+      copies: [{ height: 96, image: small }],
+    });
+    const picture = pluginPictureFor(state, { name: 'Amp', format: 'legacy' });
+    expect(picture).toEqual({
+      image: full,
+      size: { width: 600, height: 400 },
+      copies: [{ height: 96, image: small }],
+    });
+    expect(pictureCopyFor(picture!, 90)).toBe(small);
+    expect(pictureCopyFor(picture!, 200)).toBe(full);
+    expect(pluginPictureFor(state, { name: 'Amp' })).toBeUndefined();
+  });
+
+  it('is a bare picture when the engine sent no size or copies', () => {
+    const state = applyThumbnailEvent(EMPTY_THUMBNAILS, { name: 'Amp', image: full });
+    expect(pluginPictureFor(state, { name: 'Amp' })).toEqual({
+      image: full,
+      size: undefined,
+      copies: [],
+    });
   });
 });

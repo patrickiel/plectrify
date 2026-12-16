@@ -1132,9 +1132,15 @@ with `PW_RENDERFULLCONTENT` on Windows, `XGetImage` on Linux, and on macOS
 SDK headers, still in the OS, and needing no Screen Recording permission for
 the process's own window) with NSView caching as the fallback. Blank captures
 (`PluginThumbnailStore::looksBlank`) are discarded, and JUCE's generic
-parameter panel is never captured — it looks the same for every plugin. The
-module menu's *Drawer picture* page retakes it, lets the user choose an image
-file (the engine's dialog: the page names no path) or removes it. Pictures are
+parameter panel is never captured — it looks the same for every plugin. Each
+drawer plugin entry has a picture button (shown on hover/focus, a sibling of the
+draggable entry so pressing it never starts a drag) whose menu captures the
+editor, lets the user choose an image file (the engine's dialog: the page names
+no path) or removes the picture (issue #84). Those name a *plugin*
+(`pluginId`), not a module, since the plugin need not be in the rack: a capture
+from there is a one-plugin run of the batch below (`ThumbnailBatch::requested`),
+so it is standalone only, ignores the crash list and takes the plugin off it on
+success; inside a DAW the menu offers choose and remove alone. Pictures are
 keyed by name + format like `hiddenPlugins` and scaled to fit 600×400 as JPEG.
 The page is never sent their bytes: each `pluginThumbnail` event carries the
 picture's size and **addresses** the web view serves (`provideUiResource`
@@ -1159,6 +1165,17 @@ carried. What the browser keeps decoded after a scroll is a cache it releases
 under memory pressure, so the page does not unload pictures far from view. Two heavier versions were measured first and dropped: copies made in
 the page (held memory, stalled scrolling) and copies sent as data URLs (the page
 held every picture's bytes whether shown or not).
+
+**Module cards show the same picture** (issue #84), left of the controls where
+a TONE3000 tone's photo sits — the tone's photo wins, and the plugin picture
+takes over only if the photo fails to load. Same height as that square
+(`features/module/cardPicture.ts`: at most 152 px, one knob row on a card with
+no controls), but the picture's own proportions within ¾–2½, drawn from the
+shortest copy that covers it (`pictureCopyFor`); clicking it opens the
+plugin's editor. Whether it shows is `RackModule.picture` (`show` / `hide`,
+absent = Default, saved with the card's look in rigs, sessions, host state
+and patches, read through `asModulePicture`) over `AppSettings.rackPictures`,
+which is the default for modules at Default rather than a master switch.
 
 ### Persistence (all under the per-user data root)
 

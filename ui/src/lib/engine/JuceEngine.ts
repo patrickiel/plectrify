@@ -41,8 +41,19 @@ import {
   pruneLooperSessions,
 } from './looperSessions';
 import { sanitizeTrigger } from './midi';
-import type { ModuleIcon, ModuleStyleVariant, ModuleTexture } from './moduleAppearance';
-import { asModuleColor, asModuleIcon, asModuleTexture, asStyleVariant } from './moduleAppearance';
+import type {
+  ModuleIcon,
+  ModulePicture,
+  ModuleStyleVariant,
+  ModuleTexture,
+} from './moduleAppearance';
+import {
+  asModuleColor,
+  asModuleIcon,
+  asModulePicture,
+  asModuleTexture,
+  asStyleVariant,
+} from './moduleAppearance';
 import { knobMeterPatch } from './contentMidi';
 import {
   DEFAULT_APP_INFO,
@@ -230,6 +241,8 @@ interface ModuleMeta {
   styleVariant?: ModuleStyleVariant;
   icon?: ModuleIcon;
   texture?: ModuleTexture;
+  /** Show/hide the card's picture. See `RackModule.picture`. */
+  picture?: ModulePicture;
   /** Learned MIDI press trigger toggling the module's bypass. See `RackModule.midi`. */
   midi?: MidiTrigger;
   /** The TONE3000 tone loaded onto this module. See `RackModule.tone3000`. */
@@ -1108,6 +1121,8 @@ export class JuceEngine implements EngineBridge {
       m.icon = style.icon === null ? undefined : asModuleIcon(style.icon);
     if (style.texture !== undefined)
       m.texture = style.texture === null ? undefined : asModuleTexture(style.texture);
+    if (style.picture !== undefined)
+      m.picture = style.picture === null ? undefined : asModulePicture(style.picture);
     this.afterMetaChange(moduleId, false);
   }
 
@@ -1509,6 +1524,7 @@ export class JuceEngine implements EngineBridge {
     if (patch.styleVariant !== undefined) m.styleVariant = patch.styleVariant;
     if (patch.icon !== undefined) m.icon = patch.icon;
     if (patch.texture !== undefined) m.texture = patch.texture;
+    if (patch.picture !== undefined) m.picture = patch.picture;
     // Assigned unconditionally, unlike the look above: this says which tone the
     // module is playing *now*, so loading an ordinary patch over a TONE3000 one
     // has to clear it. A stale credit is worse than none.
@@ -2462,12 +2478,12 @@ export class JuceEngine implements EngineBridge {
     for (const listener of this.pluginThumbnailListeners) listener(next);
   }
 
-  capturePluginThumbnail(moduleId: string): void {
-    backend()?.emitEvent('capturePluginThumbnail', { id: moduleId });
+  capturePluginThumbnail(pluginId: string): void {
+    backend()?.emitEvent('capturePluginThumbnail', { pluginId });
   }
 
-  choosePluginThumbnail(moduleId: string): void {
-    backend()?.emitEvent('choosePluginThumbnail', { id: moduleId });
+  choosePluginThumbnail(pluginId: string): void {
+    backend()?.emitEvent('choosePluginThumbnail', { pluginId });
   }
 
   captureAllPluginThumbnails(pluginIds: string[]): void {
@@ -3013,6 +3029,7 @@ export class JuceEngine implements EngineBridge {
         styleVariant: meta.styleVariant,
         icon: meta.icon,
         texture: meta.texture,
+        picture: meta.picture,
         tone3000: meta.tone3000,
         bypassed: n.bypassed,
         acceptsMidi: n.acceptsMidi,
@@ -3214,6 +3231,7 @@ export class JuceEngine implements EngineBridge {
         styleVariant: patch.styleVariant,
         icon: patch.icon,
         texture: patch.texture,
+        picture: patch.picture,
         tone3000: patch.tone3000,
         knobs: normalizePositions(
           patch.knobs.map((k) => ({
@@ -3503,6 +3521,7 @@ export class JuceEngine implements EngineBridge {
         styleVariant: meta.styleVariant,
         icon: meta.icon,
         texture: meta.texture,
+        picture: meta.picture,
         midi: meta.midi,
         tone3000: meta.tone3000,
         laneId: capturedNodes.find((n) => n.id === t.id)?.laneId,
@@ -3545,6 +3564,7 @@ export class JuceEngine implements EngineBridge {
         styleVariant: asStyleVariant(m.styleVariant),
         icon: asModuleIcon(m.icon),
         texture: asModuleTexture(m.texture),
+        picture: asModulePicture(m.picture),
         midi: sanitizeTrigger(m.midi),
         // Same gate as the triggers and appearance ids: a hand-edited rig must
         // not plant a half-built credit — or an image URL — in the live meta.
@@ -3823,6 +3843,7 @@ export class JuceEngine implements EngineBridge {
         styleVariant: asStyleVariant(m.styleVariant),
         icon: asModuleIcon(m.icon),
         texture: asModuleTexture(m.texture),
+        picture: asModulePicture(m.picture),
         midi: sanitizeTrigger(m.midi),
         tone3000: isTone3000Provenance(m.tone3000) ? m.tone3000 : undefined,
         knobs: m.knobs.map((k) => ({ ...k, knobId: uid('knob'), midi: sanitizeTrigger(k.midi) })),
@@ -4082,6 +4103,7 @@ export class JuceEngine implements EngineBridge {
           styleVariant: meta.styleVariant,
           icon: meta.icon,
           texture: meta.texture,
+          picture: meta.picture,
           midi: meta.midi,
           tone3000: meta.tone3000,
           laneId: node.laneId,

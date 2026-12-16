@@ -75,10 +75,14 @@ open **Settings** and drag it from the drawer onto **Hidden plugins**. That list
 bring it back; a rescan does not, and a rig or patch that uses a hidden plugin keeps working.
 
 The first time you open a plugin's editor, Plectrify takes a picture of it for the drawer, so
-the plugin is easier to spot next time; hover it for a larger view. To retake the picture, or
-to choose an image file for a plugin whose editor cannot be captured, open a module's menu
-and pick **Drawer picture**. **Settings → Plugin pictures** takes the pictures of every plugin
-in one go: each opens in its own window for a couple of seconds.
+the plugin is easier to spot next time; hover it for a larger view. To take or retake the
+picture, choose an image file for a plugin whose editor cannot be captured, or remove it, hover
+the plugin in the drawer and click its picture button. **Settings → Plugin pictures** takes the
+pictures of every plugin in one go: each opens in its own window for a couple of seconds.
+
+Modules in the rack show the same picture beside their controls; a module playing a TONE3000
+tone shows the tone's photo instead. **Settings → Rack pictures** shows or hides them on every
+module, and **Picture** in a module's menu overrides that for that one module.
 
 ## 4. Add your first module
 

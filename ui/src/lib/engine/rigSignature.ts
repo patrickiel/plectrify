@@ -136,6 +136,7 @@ export function rigSignature(rack: RackModule[], routing: RoutingState, scenes: 
       styleVariant: m.styleVariant,
       icon: m.icon,
       texture: m.texture,
+      picture: m.picture,
       bypassed: m.bypassed,
       // Off is the only stored state; on stays absent so the signature of a
       // rig saved before the switch existed does not change.

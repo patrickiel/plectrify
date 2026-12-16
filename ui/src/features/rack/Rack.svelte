@@ -79,11 +79,7 @@
   import SplitModeToggle, { type SplitMode } from './SplitModeToggle.svelte';
   import TopToolbar from './TopToolbar.svelte';
   import { isNamPlugin } from '../../lib/engine/tone3000';
-  import {
-    thumbnailFor,
-    thumbnailStatusFor,
-    type PluginThumbnailState,
-  } from '../../lib/engine/pluginThumbnails';
+  import { pluginPictureFor, type PluginThumbnailState } from '../../lib/engine/pluginThumbnails';
 
   interface Props {
     engine: EngineBridge;
@@ -115,9 +111,12 @@
         blacklist dialog here acts on it. */
     blacklistedPlugins: BlacklistedPlugin[];
     /** The drawer's pictures of plugins (App-owned): shown on the drawer's
-        chips, and offered for capture, choice and removal from a module's
-        menu. */
+        entries and on module cards, and captured, chosen and removed from the
+        drawer's picture menus. */
     pluginThumbnails: PluginThumbnailState;
+    /** Whether a plugin's picture can be captured from its editor here
+        (`HostCapabilities.thumbnailBatch`, standalone only). */
+    pictureCapture?: boolean;
     /** The legacy plugin format's file extension on this platform — the badge
         a legacy plugin's tile and module carry (see legacyPlugins.ts). */
     legacyExtension?: string;
@@ -184,6 +183,7 @@
     pluginScan,
     blacklistedPlugins,
     pluginThumbnails,
+    pictureCapture = false,
     legacyExtension,
     platform,
     onBrowseTone3000,
@@ -1096,6 +1096,9 @@
   // 2.5 device pixels at 125% scaling, and can never land clean. Reading
   // devicePixelRatio() in the derived is what subscribes to monitor changes.
   const routeScale = $derived(deviceScale(devicePixelRatio(), rackZoom));
+  /** Device pixels per CSS pixel on a module card, which picks the copy of
+      its picture that is sharp at the size it is drawn. */
+  const cardPictureScale = $derived(devicePixelRatio() * (rackZoom || 1));
   const routeGrid = $derived<RouteGrid>({
     scale: routeScale,
     thickness: snapThickness(ROUTE_THICKNESS, routeScale),
@@ -1683,11 +1686,9 @@
                   ? () => setTone3000Template(m)
                   : undefined}
                 onOpen={() => engine.openEditor(m.id)}
-                thumbnail={thumbnailFor(pluginThumbnails, m)}
-                thumbnailStatus={thumbnailStatusFor(pluginThumbnails, m)}
-                onCaptureThumbnail={() => engine.capturePluginThumbnail(m.id)}
-                onChooseThumbnail={() => engine.choosePluginThumbnail(m.id)}
-                onRemoveThumbnail={() => engine.removePluginThumbnail(m)}
+                pluginPicture={pluginPictureFor(pluginThumbnails, m)}
+                rackPictures={appSettings.rackPictures}
+                pictureScale={cardPictureScale}
                 onRemove={() => engine.removeModule(m.id)}
                 onSelectTone3000Model={(modelId) => void engine.tone3000SelectModel(m.id, modelId)}
                 onOpenTone={m.tone3000?.url
@@ -2196,6 +2197,10 @@
               {pluginScan}
               blacklisted={blacklistedPlugins}
               thumbnails={pluginThumbnails}
+              {pictureCapture}
+              onCapturePicture={(plugin) => engine.capturePluginThumbnail(plugin.id)}
+              onChoosePicture={(plugin) => engine.choosePluginThumbnail(plugin.id)}
+              onRemovePicture={(plugin) => engine.removePluginThumbnail(plugin)}
               hiddenPlugins={appSettings.hiddenPlugins}
               {legacyExtension}
               height={appSettings.drawerHeight}
