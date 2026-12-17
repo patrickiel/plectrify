@@ -77,8 +77,8 @@ void main() {
 }`,
 
   // A graphic equalizer: 32 columns of LEDs with peak-hold caps, the unlit
-  // segments faintly visible as they are on real hardware. One colour, the
-  // app's accent, running hotter towards white near the top of a column.
+  // segments faintly visible as they are on real hardware. The app's accent
+  // at the foot of a column, cooling to grey towards the top.
   equalizer: `
 void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
@@ -97,12 +97,11 @@ void main() {
     if (y >= 0.) {
       float seg = (floor(y * segs) + .5) / segs;
       float gap = smoothstep(.1, .22, fract(y * segs));
-      vec3 led = uAccent * mix(.55, 1., smoothstep(0., .6, seg));
-      led = mix(led, vec3(1.), .35 * smoothstep(.7, 1., seg));
+      vec3 led = mix(uAccent * .9, vec3(.62, .66, .68), smoothstep(.15, .95, seg));
       float lit = step(seg, s.r);
       col += led * column * gap * (lit * .95 + .05);
       float cap = smoothstep(1.4, .4, abs(y - s.g) * segs) * step(.03, s.g);
-      col += mix(uAccent, vec3(1.), .5) * column * cap * .85;
+      col += vec3(.8, .83, .85) * column * cap * .8;
     } else {
       // A faint reflection on the floor below the meter.
       float ry = -y;
