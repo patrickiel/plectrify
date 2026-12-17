@@ -47,8 +47,8 @@ export const PATCH_PICTURE_HEIGHT_PX = 80;
 
 /** The height of a patch tile's plugin picture at each of the drawer's sizes
     (`AppSettings.drawerPluginSize`, which the switch in the drawer's header
-    sets for patches and plugins alike): none at small, where a tile stays the
-    compact knob preview; the knob grid's height at medium; the plugin tiles'
+    sets for patches and plugins alike): none at small, where a tile is its name
+    alone; the knob grid's height at medium; the plugin tiles'
     own picture heights at large and extra large. */
 export const PATCH_PICTURE_HEIGHTS: Record<DrawerPluginSize, number | undefined> = {
   small: undefined,

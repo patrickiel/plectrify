@@ -6,7 +6,7 @@
     TagIcon,
     TrashIcon,
   } from 'phosphor-svelte';
-  import type { Patch, RackPictures } from '../../lib/engine/types';
+  import type { DrawerPluginSize, Patch, RackPictures } from '../../lib/engine/types';
   import { showsCardPicture } from '../module/cardPicture';
   import { applyLookChange, type LookChange } from '../../lib/engine/moduleAppearance';
   import Popover from '../../lib/components/Popover.svelte';
@@ -56,6 +56,12 @@
         all three, see drawerPicture.ts). Keyed by name + format, so a dimmed
         tile has one too. */
     pluginPicture?: { src: string; width: number; height: number };
+    /** The drawer's size (`AppSettings.drawerPluginSize`, its View menu).
+        Small is names only: no knob preview, picture or photo, just the header
+        (and a TONE3000 tone's credit). Above it a tone's photo grows with
+        each step. The plugin
+        picture's size arrives already sized in `pluginPicture`. */
+    size?: DrawerPluginSize;
     /** `AppSettings.rackPictures`, which decides with the patch's own choice
         whether the picture shows — the same rule as the card's. */
     rackPictures?: RackPictures;
@@ -102,6 +108,7 @@
     revealed = false,
     pluginPicture,
     rackPictures = 'perModule',
+    size = 'medium',
     onDragStart,
     onDragEnd,
     onRename,
@@ -156,7 +163,20 @@
       to being an ordinary patch tile. */
   let artworkFailed = $state(false);
 
-  const artwork = $derived(artworkFailed ? undefined : patch.tone3000?.imageUrl);
+  /** The drawer's names-only size: the tile is its header (and a tone's
+      credit), with no preview at all. */
+  const compact = $derived(size === 'small');
+
+  const artwork = $derived(artworkFailed || compact ? undefined : patch.tone3000?.imageUrl);
+
+  /** The TONE3000 photo's box at each drawer size above small: medium is the
+      tile it always was, large and extra large grow it at the same shape. */
+  const ARTWORK_BOX = {
+    small: { cls: '', maxWidth: undefined },
+    medium: { cls: 'h-22 w-48', maxWidth: undefined },
+    large: { cls: 'h-32 w-70', maxWidth: '18.5rem' },
+    xlarge: { cls: 'h-48 w-105', maxWidth: '27.25rem' },
+  } as const satisfies Record<DrawerPluginSize, { cls: string; maxWidth: string | undefined }>;
 
   /** The plugin picture failed to load; reset when a different copy is
       handed in (a retake, or another zoom), which may well arrive. */
@@ -312,7 +332,9 @@
 <div
   class={[
     'patch-tile group relative flex w-fit flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
-    !(picture && !artwork) && 'max-w-56',
+    // The usual cap, unless a larger photo or a plugin picture sets its own
+    // (the style below).
+    (artwork ? !ARTWORK_BOX[size].maxWidth : !picture) && 'max-w-56',
     shown.color && 'tile-tinted',
     shown.styleVariant === 'bold' && 'variant-bold',
     shown.styleVariant === 'outline' && 'variant-outline',
@@ -320,7 +342,11 @@
     revealed && 'animate-reveal-pulse',
   ]}
   style={shown.color ? `--module-color:${shown.color}` : undefined}
-  style:max-width={picture && !artwork ? `calc(14rem + ${picture.width + 12}px)` : undefined}
+  style:max-width={artwork
+    ? ARTWORK_BOX[size].maxWidth
+    : picture
+      ? `calc(14rem + ${picture.width + 12}px)`
+      : undefined}
   style:width={editSize ? `${editSize.width}px` : undefined}
   style:height={editSize ? `${editSize.height}px` : undefined}
   data-reveal-id={patch.id}
@@ -491,90 +517,97 @@
     {/if}
   </div>
 
-  <div class="flex min-h-9 flex-1 flex-col px-2 pt-1.5 pb-2">
-    {#if editingCategory}
-      <InlineRenameInput
-        value={patch.category ?? ''}
-        ariaLabel="Category for patch {patch.name} (empty for automatic)"
-        class="text-input min-w-0 px-1 py-0 text-[length:var(--drawer-font-label,.7rem)]"
-        onCommit={commitCategory}
-        onCancel={closeCategory}
-      />
-    {:else if artwork}
-      <!-- No crossOrigin, same reasoning as Tone3000Badge: a plain image load
+  <!-- At small the drawer lists names only (its View menu says so): no knob
+       preview and no picture, only a TONE3000 tone's credit, which their terms
+       ask to be on the tile. A plain patch is then its header alone. -->
+  {#if !compact || editingCategory || patch.tone3000}
+    <div class={['flex flex-1 flex-col px-2 pb-2', compact ? 'pt-1.5' : 'min-h-9 pt-1.5']}>
+      {#if editingCategory}
+        <InlineRenameInput
+          value={patch.category ?? ''}
+          ariaLabel="Category for patch {patch.name} (empty for automatic)"
+          class="text-input min-w-0 px-1 py-0 text-[length:var(--drawer-font-label,.7rem)]"
+          onCommit={commitCategory}
+          onCancel={closeCategory}
+        />
+      {:else if compact}
+        <!-- Names only. -->
+      {:else if artwork}
+        <!-- No crossOrigin, same reasoning as Tone3000Badge: a plain image load
            succeeds where a CORS request would fail on any CDN response that
            happens to lack the header. -->
-      <img
-        src={artwork}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        referrerpolicy="no-referrer"
-        draggable="false"
-        onerror={() => (artworkFailed = true)}
-        class="h-22 w-48 rounded-md object-cover"
-      />
-    {:else if layout.shown.length > 0}
-      <div class="flex items-start gap-1">
-        {#if picture}
-          {@render pluginPictureBox(picture)}
-        {/if}
-        <div
-          class="grid gap-x-1.5 gap-y-1"
-          style:grid-template-columns="repeat({layout.cols}, 2.75rem)"
-          style:grid-template-rows="repeat({ROWS}, auto)"
-        >
-          {#each layout.shown as knob (knob.pos)}
-            {@const cell = cellOf(knob.pos ?? 0)}
-            <span
-              class="flex w-11 flex-col items-center gap-0.5"
-              style:grid-column={cell.col + 1}
-              style:grid-row={cell.row + 1}
-            >
-              <span class="mini-knob" aria-hidden="true"></span>
-              <span
-                class="w-full truncate text-center text-[length:var(--drawer-font-micro,.6rem)] tracking-[.02em] text-muted uppercase"
-                >{knob.label}</span
-              >
-            </span>
-          {/each}
-        </div>
-        {#if layout.hidden > 0}
-          <span
-            class="mt-1.5 rounded bg-ink/10 px-1 py-px text-[length:var(--drawer-font-label,.7rem)] text-muted"
-            {@attach tooltip(`${layout.hidden} more ${layout.hidden === 1 ? 'knob' : 'knobs'}`)}
-            >+{layout.hidden}</span
+        <img
+          src={artwork}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerpolicy="no-referrer"
+          draggable="false"
+          onerror={() => (artworkFailed = true)}
+          class={['rounded-md object-cover', ARTWORK_BOX[size].cls]}
+        />
+      {:else if layout.shown.length > 0}
+        <div class="flex items-start gap-1">
+          {#if picture}
+            {@render pluginPictureBox(picture)}
+          {/if}
+          <div
+            class="grid gap-x-1.5 gap-y-1"
+            style:grid-template-columns="repeat({layout.cols}, 2.75rem)"
+            style:grid-template-rows="repeat({ROWS}, auto)"
           >
-        {/if}
-      </div>
-    {:else if picture}
-      <div class="flex items-center gap-2">
-        {@render pluginPictureBox(picture)}
-        <span class="min-w-0 truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
+            {#each layout.shown as knob (knob.pos)}
+              {@const cell = cellOf(knob.pos ?? 0)}
+              <span
+                class="flex w-11 flex-col items-center gap-0.5"
+                style:grid-column={cell.col + 1}
+                style:grid-row={cell.row + 1}
+              >
+                <span class="mini-knob" aria-hidden="true"></span>
+                <span
+                  class="w-full truncate text-center text-[length:var(--drawer-font-micro,.6rem)] tracking-[.02em] text-muted uppercase"
+                  >{knob.label}</span
+                >
+              </span>
+            {/each}
+          </div>
+          {#if layout.hidden > 0}
+            <span
+              class="mt-1.5 rounded bg-ink/10 px-1 py-px text-[length:var(--drawer-font-label,.7rem)] text-muted"
+              {@attach tooltip(`${layout.hidden} more ${layout.hidden === 1 ? 'knob' : 'knobs'}`)}
+              >+{layout.hidden}</span
+            >
+          {/if}
+        </div>
+      {:else if picture}
+        <div class="flex items-center gap-2">
+          {@render pluginPictureBox(picture)}
+          <span class="min-w-0 truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
+            >{patch.pluginName}</span
+          >
+        </div>
+      {:else}
+        <span class="truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
           >{patch.pluginName}</span
         >
-      </div>
-    {:else}
-      <span class="truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
-        >{patch.pluginName}</span
-      >
-    {/if}
+      {/if}
 
-    {#if patch.tone3000}
-      <!-- Where this tone came from, and who made it. Attribution is an
+      {#if patch.tone3000}
+        <!-- Where this tone came from, and who made it. Attribution is an
            obligation under TONE3000's terms, not decoration — so it rides on
            the tile itself rather than living only in a tooltip. -->
-      <div class="mt-1.5">
-        <Tone3000Badge
-          provenance={patch.tone3000}
-          size="compact"
-          missing={captureMissing}
-          {onRepair}
-          onOpen={onOpenTone}
-        />
-      </div>
-    {/if}
-  </div>
+        <div class={[!compact && 'mt-1.5']}>
+          <Tone3000Badge
+            provenance={patch.tone3000}
+            size="compact"
+            missing={captureMissing}
+            {onRepair}
+            onOpen={onOpenTone}
+          />
+        </div>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>

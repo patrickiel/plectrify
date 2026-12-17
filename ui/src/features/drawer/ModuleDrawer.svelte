@@ -41,20 +41,17 @@
     visiblePlugins,
   } from '../../lib/engine/hiddenPlugins';
   import type { CatalogueState } from '../../lib/engine/catalogue';
-  import {
-    isSectionOnBranch,
-    packageDrawerItems,
-    packageIdForPatch,
-    parentSectionKey,
-  } from '../../lib/engine/drawerGroups';
+  import { packageDrawerItems, packageIdForPatch } from '../../lib/engine/drawerGroups';
   import { DrawerDrag } from './drawerDrag.svelte';
   import {
     buildDrawerTree,
     firstSectionWith,
     isTone3000Root,
     isUncategorised,
-    NO_SECTION,
-    resolveOpenKey,
+    isSectionOpen,
+    resolveOpenKeys,
+    withSectionClosed,
+    withSectionOpened,
     type DrawerSection,
     type PatchNode,
     hasBothFormats,
@@ -70,7 +67,8 @@
 
   /**
    * The edit-mode module drawer: everything a module can be made from, laid
-   * out to be dragged onto the rack's insert points. One accordion list under
+   * out to be dragged onto the rack's insert points. One list of collapsible
+   * sections under
    * one filter — patch categories first (a patch is a ready-made module:
    * knobs, look and tone), then bare plugins bucketed by manufacturer.
    * Clicking a tile places nothing: the insert point is the user's to choose,
@@ -114,13 +112,12 @@
         collapses. */
     collapsed: boolean;
     onSetCollapsed: (collapsed: boolean) => void;
-    /** Key of the accordion section left open (persisted app setting). At
-        most one section is open at a time — 'none' means all closed — and an
-        empty or stale key falls back to the first section at render time
-        rather than being migrated, so a rescan or a renamed category costs
-        nothing. */
-    openSection: string;
-    onSetOpenSection: (key: string) => void;
+    /** Keys of the sections left open (persisted app setting), any number at
+        once — `null` until the user first opens or closes one, which shows the
+        first section open. A stale key is inert rather than migrated, so a
+        rescan or a renamed category costs nothing (see resolveOpenKeys). */
+    openSections: string[] | null;
+    onSetOpenSections: (keys: string[]) => void;
     /** Maker headings in the Plugins section that are closed (persisted app
         setting). A filter shows every match whatever this says. */
     collapsedMakers: string[];
@@ -210,8 +207,8 @@
     onSetHeight,
     collapsed,
     onSetCollapsed,
-    openSection,
-    onSetOpenSection,
+    openSections,
+    onSetOpenSections,
     collapsedMakers,
     onSetCollapsedMakers,
     pluginSize = 'medium',
@@ -277,7 +274,7 @@
     sections: () => tree.allSections,
     lowered: () => lowered,
     isOpen: (section) => isOpen(section),
-    onSetOpenSection: (key) => onSetOpenSection(key),
+    onOpenSection: (key) => openSection(key),
     onSetPatchCategory: (patchId, category) => onSetPatchCategory(patchId, category),
     onReorderPatches: (sectionKey, patchIds) => onReorderPatches(sectionKey, patchIds),
     onRackDragEnd: () => onDragEnd(),
@@ -323,30 +320,31 @@
     }),
   );
 
-  const effectiveOpenKey = $derived(resolveOpenKey(openSection, tree));
+  const openKeys = $derived(resolveOpenKeys(openSections, tree));
 
-  /** Open means on the open branch: the stored key names the deepest open
-      node, and every ancestor of it is open with it. A filter holds every
+  /** Open means in the open list, or above something that is: a stored key
+      holds every ancestor of it open with it. A filter holds every
       surviving section open, because a match hidden behind a collapsed
       heading reads as no match at all; clicks while filtering persist nothing
       (see selectSection), so clearing the filter returns to the chosen one. */
   function isOpen(section: DrawerSection): boolean {
-    if (filterActive) return true;
-    const open = effectiveOpenKey;
-    return open !== undefined && isSectionOnBranch(section.key, open);
+    return filterActive || isSectionOpen(section.key, openKeys);
   }
 
-  /** A closed row opens (with its ancestors, by the rule above); an open one
-      closes its branch, handing the open state back to its parent so the
-      levels above stay where they were. */
+  /** Open a section, leaving the others as they are. */
+  function openSection(key: string) {
+    if (!isSectionOpen(key, openKeys)) onSetOpenSections(withSectionOpened(openKeys, key));
+  }
+
+  /** A closed row opens beside whatever else is open; an open one closes
+      with everything below it, leaving the levels above and every other
+      section where they were. */
   function selectSection(section: DrawerSection) {
     if (filterActive) return;
-    if (!isOpen(section)) {
-      onSetOpenSection(section.key);
-      return;
-    }
-    onSetOpenSection(
-      (section.kind === 'patches' ? parentSectionKey(section.path) : undefined) ?? NO_SECTION,
+    onSetOpenSections(
+      isOpen(section)
+        ? withSectionClosed(openKeys, section.key)
+        : withSectionOpened(openKeys, section.key),
     );
   }
 
@@ -470,14 +468,14 @@
       const wasCollapsed = collapsed;
       if (wasCollapsed) onSetCollapsed(false);
 
-      // The sections list is derived from the filter just cleared. Strict
-      // single-open means only one section can show the reveal: the first
-      // (in list order) holding one of the ids — scrollToFirst lands the eye
-      // there anyway, and the pulse marks the rest wherever they sit.
+      // The sections list is derived from the filter just cleared. The first
+      // section (in list order) holding one of the ids is opened beside
+      // whatever is open already — scrollToFirst lands the eye there anyway,
+      // and the pulse marks the rest wherever they sit.
       await tick();
       const wanted = new Set(ids);
       const hit = firstSectionWith(tree.allSections, wanted);
-      if (hit && hit.key !== effectiveOpenKey && !isUncategorised(hit)) onSetOpenSection(hit.key);
+      if (hit && !isUncategorised(hit)) openSection(hit.key);
       // A closed maker group hides its plugins just as a closed section does.
       if (hit?.kind === 'plugins') {
         const hidden = hit.groups
@@ -674,6 +672,7 @@
             revealed={revealedIds.has(entry.patch.id)}
             pluginPicture={patchTilePicture(entry.patch)}
             {rackPictures}
+            size={pluginSize}
             onDragStart={(payload) => {
               // A plain drag leaves for the rack, but stays armed for the
               // mid-drag conversion — coming back over the drawer.

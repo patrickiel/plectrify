@@ -2219,8 +2219,8 @@
               onSetHeight={(px) => onSetAppSettings({ drawerHeight: px })}
               collapsed={appSettings.drawerCollapsed}
               onSetCollapsed={(c) => onSetAppSettings({ drawerCollapsed: c })}
-              openSection={appSettings.drawerOpenSection}
-              onSetOpenSection={(key) => onSetAppSettings({ drawerOpenSection: key })}
+              openSections={appSettings.drawerOpenSections}
+              onSetOpenSections={(keys) => onSetAppSettings({ drawerOpenSections: keys })}
               collapsedMakers={appSettings.drawerCollapsedMakers}
               onSetCollapsedMakers={(makers) => onSetAppSettings({ drawerCollapsedMakers: makers })}
               pluginSize={appSettings.drawerPluginSize}

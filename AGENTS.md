@@ -1190,7 +1190,9 @@ left of the mini knob grid and as tall as it (`patchPictureWidth`,
 the same rule — the patch's own Picture choice, overridden by Rack pictures —
 since a tile previews the card its drop creates, and sized by the drawer's
 size, chosen in the View menu of the drawer's header (`DrawerViewMenu`,
-beside the plugin-type filter) and acting on patch tiles and plugins alike (none at Small, `PATCH_PICTURE_HEIGHTS`). TONE3000 tiles keep
+beside the plugin-type filter) and acting on patch tiles and plugins alike: Small is names only on every patch tile, and a TONE3000
+tile's photo grows with the size like the plugin picture
+(`PATCH_PICTURE_HEIGHTS`). TONE3000 tiles keep
 the tone's photo. An override leaves those choices
 untouched, so going back to Per module restores them.
 

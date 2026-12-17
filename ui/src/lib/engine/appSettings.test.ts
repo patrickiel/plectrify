@@ -88,12 +88,25 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({}).activeRigId).toBe('');
   });
 
-  it('keeps the persisted drawer section and drops non-string values', () => {
-    expect(normalizeAppSettings({ drawerOpenSection: 'plugins:CHOWDSP' }).drawerOpenSection).toBe(
-      'plugins:CHOWDSP',
-    );
-    expect(normalizeAppSettings({ drawerOpenSection: 7 }).drawerOpenSection).toBe('');
-    expect(normalizeAppSettings({}).drawerOpenSection).toBe('');
+  it('keeps the open drawer sections, dropping junk and repeats', () => {
+    const stored = { drawerOpenSections: ['plugins', 7, '', 'patches:Amps', 'plugins'] };
+    expect(normalizeAppSettings(stored).drawerOpenSections).toEqual(['plugins', 'patches:Amps']);
+    expect(normalizeAppSettings({ drawerOpenSections: [] }).drawerOpenSections).toEqual([]);
+    expect(normalizeAppSettings({}).drawerOpenSections).toBeNull();
+  });
+
+  it('reads the one-at-a-time accordion key into the open sections', () => {
+    const one = (drawerOpenSection: unknown) =>
+      normalizeAppSettings({ drawerOpenSection }).drawerOpenSections;
+    expect(one('patches:TONE3000')).toEqual(['patches:TONE3000']);
+    expect(one('none')).toEqual([]);
+    expect(one('')).toBeNull();
+    expect(one(7)).toBeNull();
+    // A list, once written, wins over the key an older build left beside it.
+    expect(
+      normalizeAppSettings({ drawerOpenSections: ['plugins'], drawerOpenSection: 'none' })
+        .drawerOpenSections,
+    ).toEqual(['plugins']);
   });
 
   it('keeps the closed maker groups, dropping junk and repeats', () => {

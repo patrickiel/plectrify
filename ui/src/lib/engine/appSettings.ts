@@ -74,7 +74,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   editMode: false,
   drawerHeight: 248,
   drawerCollapsed: false,
-  drawerOpenSection: '',
+  drawerOpenSections: null,
   drawerCollapsedMakers: [],
   drawerPluginSize: 'medium',
   rackPictures: 'perModule',
@@ -198,6 +198,17 @@ function sceneMap(value: unknown): Record<string, string> {
     and pruning them here would need the patch list, which settings validation
     deliberately does not have. */
 /** Distinct non-empty strings; anything else is dropped. */
+/** The drawer's open sections. A list stored by this build is kept; failing
+    that, the one key the one-at-a-time accordion stored before it
+    (`drawerOpenSection`) becomes a list of one — `'none'` its all-closed
+    state, empty its never-chosen one. */
+function openSections(candidate: Record<string, unknown> | null): string[] | null {
+  if (Array.isArray(candidate?.drawerOpenSections)) return stringList(candidate.drawerOpenSections);
+  const legacy = candidate?.drawerOpenSection;
+  if (typeof legacy !== 'string' || legacy === '') return null;
+  return legacy === 'none' ? [] : [legacy];
+}
+
 function stringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((v): v is string => typeof v === 'string' && v !== ''))];
@@ -342,8 +353,7 @@ export function normalizeAppSettings(value: unknown): AppSettings {
         )
       : DEFAULT_APP_SETTINGS.drawerHeight,
     drawerCollapsed: bool(candidate?.drawerCollapsed, DEFAULT_APP_SETTINGS.drawerCollapsed),
-    drawerOpenSection:
-      typeof candidate?.drawerOpenSection === 'string' ? candidate.drawerOpenSection : '',
+    drawerOpenSections: openSections(candidate as Record<string, unknown> | null),
     drawerCollapsedMakers: stringList(candidate?.drawerCollapsedMakers),
     drawerPluginSize:
       (['small', 'medium', 'large', 'xlarge'] as const).find(
