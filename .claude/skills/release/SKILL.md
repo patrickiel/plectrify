@@ -64,7 +64,7 @@ can ping `@everyone`:
 set -o pipefail
 id=$(jq -Rs '{content: ., allowed_mentions: {parse: []}}' < <file> \
   | curl -sS --fail-with-body -H 'Content-Type: application/json' \
-      --data-binary @- "$(cat ~/.plectrify/discord-webhook)?wait=true" \
+      --data-binary @- "$(tr -d '[:space:]' < ~/.plectrify/discord-webhook)?wait=true" \
   | jq -er .id) && touch <file>.posted && echo "posted: $id"
 ```
 
