@@ -565,7 +565,7 @@
 
   /** The plugin picture a patch tile draws beside its knob grid (issue #90):
       the patch's plugin's, by the same name + format identity the card the
-      drop creates uses, at the height the drawer's size switch asks for and
+      drop creates uses, at the height the drawer's View menu asks for and
       the copy that covers that box at this scale. None at small. */
   function patchTilePicture(patch: Patch) {
     const pictureHeight = PATCH_PICTURE_HEIGHTS[pluginSize];
@@ -627,7 +627,7 @@
     onFilterFocus={() => {
       if (collapsed) onSetCollapsed(false);
     }}
-    sizeSwitch={onSetPluginSize ? { value: pluginSize, onSelect: onSetPluginSize } : undefined}
+    sizeSwitch={{ value: pluginSize, onSelect: (size) => onSetPluginSize?.(size) }}
     formatToggle={showFormatToggle && legacyExtension
       ? { value: format, legacyExtension, onSelect: (next) => (formatChoice = next) }
       : undefined}
