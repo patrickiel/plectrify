@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cardPictureWidth, showsCardPicture } from './cardPicture';
+import {
+  ASSUMED_PICTURE_SIZE,
+  COVER_MIN_WIDTH_PX,
+  coverMinWidth,
+  showsCardPicture,
+} from './cardPicture';
 
 describe('showsCardPicture', () => {
   it("follows the module's own choice at Per module, showing by default", () => {
@@ -16,18 +21,21 @@ describe('showsCardPicture', () => {
   });
 });
 
-describe('cardPictureWidth', () => {
-  it("keeps an editor capture's own proportions", () => {
-    expect(cardPictureWidth({ width: 600, height: 400 }, 152)).toBe(228);
-    expect(cardPictureWidth({ width: 400, height: 400 }, 152)).toBe(152);
+describe('coverMinWidth', () => {
+  it("widens a cover to a landscape capture's own proportions", () => {
+    expect(coverMinWidth({ width: 600, height: 356 }, 168)).toBe(283);
+  });
+
+  it('never goes below the floor', () => {
+    expect(coverMinWidth({ width: 489, height: 400 }, 168)).toBe(COVER_MIN_WIDTH_PX);
+    expect(coverMinWidth(undefined)).toBe(COVER_MIN_WIDTH_PX);
   });
 
   it('trims only extreme shapes', () => {
-    expect(cardPictureWidth({ width: 2000, height: 100 }, 100)).toBe(250);
-    expect(cardPictureWidth({ width: 100, height: 1000 }, 100)).toBe(75);
+    expect(coverMinWidth({ width: 2000, height: 100 }, 168)).toBe(420);
   });
 
-  it('assumes a capture when the size is unknown', () => {
-    expect(cardPictureWidth(undefined, 80)).toBe(120);
+  it('assumes an editor capture when the size is unknown', () => {
+    expect(coverMinWidth(ASSUMED_PICTURE_SIZE, 168)).toBe(252);
   });
 });
