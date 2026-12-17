@@ -8,6 +8,7 @@ import {
   backgroundName,
   isBackgroundChoice,
   normalizeBackgroundChoice,
+  normalizeBackgroundBlur,
   normalizeBackgroundDim,
   normalizeBackgroundFilter,
   normalizeCustomBackgrounds,
@@ -49,6 +50,10 @@ describe('background choices', () => {
   });
 
   it('clamps the dim and defaults it when absent', () => {
+    expect(normalizeBackgroundBlur(undefined)).toBe(0);
+    expect(normalizeBackgroundBlur(7.6)).toBe(8);
+    expect(normalizeBackgroundBlur(99)).toBe(24);
+    expect(normalizeBackgroundBlur(-3)).toBe(0);
     expect(normalizeBackgroundDim(undefined)).toBe(DEFAULT_BACKGROUND_DIM);
     expect(normalizeBackgroundDim('x')).toBe(DEFAULT_BACKGROUND_DIM);
     expect(normalizeBackgroundDim(2)).toBe(MAX_BACKGROUND_DIM);
@@ -91,8 +96,23 @@ describe('resolveRackBackground', () => {
   });
 
   it('prefixes the bundle base for built-in pictures', () => {
-    const resolved = resolveRackBackground(undefined, 'builtin:neon', [], './');
-    expect(resolved.kind === 'image' && resolved.src).toBe('./backgrounds/neon.webp');
+    const resolved = resolveRackBackground(undefined, 'builtin:stage-red', [], './');
+    expect(resolved.kind === 'image' && resolved.src).toBe('./backgrounds/stage-red.webp');
+  });
+});
+
+describe('removed choices', () => {
+  it('fall back to none', () => {
+    for (const gone of [
+      'builtin:neon',
+      'builtin:aurora',
+      'builtin:scope',
+      'live:tunnel',
+      'live:echo',
+      'live:aurora',
+    ]) {
+      expect(normalizeBackgroundChoice(gone)).toBe('none');
+    }
   });
 });
 

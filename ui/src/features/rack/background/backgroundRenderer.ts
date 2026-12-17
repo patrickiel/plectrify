@@ -64,6 +64,7 @@ export class BackgroundRenderer {
 
   private source: RendererSource | null = null;
   private filter: BackgroundFilter = 'none';
+  private accent: [number, number, number] = [0, 1, 0.8];
   private paused = false;
   private lost = false;
   private readonly reducedMotion: boolean;
@@ -137,6 +138,17 @@ export class BackgroundRenderer {
   setFilter(filter: BackgroundFilter): void {
     if (filter === this.filter) return;
     this.filter = filter;
+    this.restart();
+  }
+
+  /** The app's accent, which the scope draws its trace in. Any CSS colour;
+      brought to full brightness, so the light theme's darker accent keeps its
+      hue and still glows on the effect's dark ground. */
+  setAccent(rgb: [number, number, number]): void {
+    const peak = Math.max(...rgb, 1e-3);
+    const next = rgb.map((c) => c / peak) as [number, number, number];
+    if (next.every((c, i) => Math.abs(c - this.accent[i]) < 1e-3)) return;
+    this.accent = next;
     this.restart();
   }
 
@@ -233,16 +245,12 @@ export class BackgroundRenderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.specTex);
       gl.uniform1i(program.uniform('uSpec'), 0);
-      if (effect === 'echo') {
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, this.frames[this.ping].tex);
-        gl.uniform1i(program.uniform('uPrev'), 1);
-      }
       gl.uniform2f(program.uniform('uRes'), this.canvas.width, this.canvas.height);
       gl.uniform1f(program.uniform('uTime'), time);
       gl.uniform1f(program.uniform('uLevel'), this.level);
       gl.uniform1f(program.uniform('uKick'), this.kick);
       gl.uniform1f(program.uniform('uTravel'), this.travel);
+      gl.uniform3f(program.uniform('uAccent'), ...this.accent);
       const fold = (from: number) => {
         let sum = 0;
         for (let i = from; i < from + 4; i++) sum += this.bands[i];

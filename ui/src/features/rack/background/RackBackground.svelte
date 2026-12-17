@@ -22,6 +22,8 @@
     background: ResolvedBackground;
     /** 0..0.9: how far the dim layer covers the background. */
     dim: number;
+    /** CSS pixels of blur on the picture or effect, not on the dim layer. */
+    blur: number;
     filter: BackgroundFilter;
     /** Standby: a still frame, and the spectrum disarmed. */
     paused: boolean;
@@ -29,7 +31,7 @@
     subscribeSpectrum: (listener: (frame: SpectrumFrame) => void) => () => void;
   }
 
-  let { background, dim, filter, paused, watchSpectrum, subscribeSpectrum }: Props = $props();
+  let { background, dim, blur, filter, paused, watchSpectrum, subscribeSpectrum }: Props = $props();
 
   /** The picture WebGL could not draw, so CSS draws it instead. */
   let failedImage = $state<string | null>(null);
@@ -75,6 +77,29 @@
     });
     observer.observe(canvas);
 
+    // The scope draws in the app's accent, which the theme changes. Any CSS
+    // colour is read back through a 2D context's fillStyle, which normalises
+    // it to #rrggbb.
+    const probe = document.createElement('canvas').getContext('2d');
+    const readAccent = () => {
+      const value = getComputedStyle(canvas).getPropertyValue('--color-accent').trim();
+      if (!probe || !value) return;
+      probe.fillStyle = '#000';
+      probe.fillStyle = value;
+      const hex = String(probe.fillStyle);
+      const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+      if (match)
+        renderer.setAccent(
+          [1, 2, 3].map((i) => parseInt(match[i], 16) / 255) as [number, number, number],
+        );
+    };
+    readAccent();
+    const themeWatch = new MutationObserver(readAccent);
+    themeWatch.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'class', 'style'],
+    });
+
     // Effect: the renderer lives outside Svelte; this hands it the chosen
     // source, filter and pause state whenever they change.
     $effect(() => {
@@ -100,6 +125,7 @@
 
     return () => {
       observer.disconnect();
+      themeWatch.disconnect();
       renderer.destroy();
     };
   };
@@ -107,14 +133,23 @@
 
 {#if background.kind !== 'none'}
   <div class="pointer-events-none absolute inset-0 -z-1 overflow-hidden" aria-hidden="true">
-    {#if viaCss && imageSrc}
-      <div
-        class="absolute inset-0 bg-cover bg-center"
-        style:background-image="url('{imageSrc}')"
-      ></div>
-    {:else if viaCanvas}
-      <canvas class="absolute inset-0 size-full" {@attach draw}></canvas>
-    {/if}
+    <!-- Blurred, the layer is grown past the edges by twice the radius: a
+         blur fades towards transparent at its own border, which would show as
+         a pale frame around the workspace. -->
+    <div
+      class="absolute"
+      style:inset={blur > 0 ? `${-2 * blur}px` : '0'}
+      style:filter={blur > 0 ? `blur(${blur}px)` : undefined}
+    >
+      {#if viaCss && imageSrc}
+        <div
+          class="absolute inset-0 bg-cover bg-center"
+          style:background-image="url('{imageSrc}')"
+        ></div>
+      {:else if viaCanvas}
+        <canvas class="absolute inset-0 size-full" {@attach draw}></canvas>
+      {/if}
+    </div>
     {#if filter !== 'none' && filter !== 'pixel'}
       <div class={['absolute inset-0', `scanlines-${filter}`]}></div>
     {/if}

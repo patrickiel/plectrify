@@ -29,16 +29,18 @@ export interface BuiltinBackground {
     pixel computed, so there is nothing to license. */
 export const BUILTIN_BACKGROUNDS: readonly BuiltinBackground[] = [
   { id: 'builtin:stage', name: 'Stage', file: 'stage' },
+  { id: 'builtin:stage-red', name: 'Red light', file: 'stage-red' },
+  { id: 'builtin:stage-tungsten', name: 'Tungsten', file: 'stage-tungsten' },
+  { id: 'builtin:stage-cross', name: 'Crossfire', file: 'stage-cross' },
+  { id: 'builtin:stage-uplight', name: 'Uplight', file: 'stage-uplight' },
+  { id: 'builtin:stage-single', name: 'Spotlight', file: 'stage-single' },
   { id: 'builtin:bokeh', name: 'Bokeh', file: 'bokeh' },
   { id: 'builtin:smoke', name: 'Smoke', file: 'smoke' },
   { id: 'builtin:tolex', name: 'Tolex', file: 'tolex' },
-  { id: 'builtin:neon', name: 'Neon', file: 'neon' },
-  { id: 'builtin:aurora', name: 'Aurora', file: 'aurora' },
-  { id: 'builtin:scope', name: 'Scope', file: 'scope' },
 ];
 
 /** The live effects, each one fragment shader (backgroundRenderer.ts). */
-export const LIVE_EFFECTS = ['scope', 'equalizer', 'silk', 'tunnel', 'echo', 'aurora'] as const;
+export const LIVE_EFFECTS = ['scope', 'equalizer', 'silk'] as const;
 export type LiveEffect = (typeof LIVE_EFFECTS)[number];
 
 export interface LiveBackground {
@@ -51,9 +53,6 @@ export const LIVE_BACKGROUNDS: readonly LiveBackground[] = [
   { id: 'live:scope', effect: 'scope', name: 'Scope' },
   { id: 'live:equalizer', effect: 'equalizer', name: 'Equalizer' },
   { id: 'live:silk', effect: 'silk', name: 'Silk' },
-  { id: 'live:tunnel', effect: 'tunnel', name: 'Tunnel' },
-  { id: 'live:echo', effect: 'echo', name: 'Echo' },
-  { id: 'live:aurora', effect: 'aurora', name: 'Aurora' },
 ];
 
 /** One of the user's own images, as the engine reports it. */
@@ -92,6 +91,11 @@ export const BACKGROUND_FILTER_NAMES: Record<BackgroundFilter, string> = {
 export const MIN_BACKGROUND_DIM = 0;
 export const MAX_BACKGROUND_DIM = 0.9;
 export const DEFAULT_BACKGROUND_DIM = 0.5;
+
+/** Blur, in CSS pixels: a busy picture pushed out of focus, so it reads as a
+    backdrop rather than as something to look at. Off by default. */
+export const MAX_BACKGROUND_BLUR = 24;
+export const DEFAULT_BACKGROUND_BLUR = 0;
 
 /** One frame of the engine's spectrum stream: 32 log-spaced bands, low to
     high, and the overall level, each 0..255. */
@@ -132,6 +136,14 @@ export function normalizeBackgroundDim(value: unknown): number {
     return DEFAULT_BACKGROUND_DIM;
   }
   return Math.min(MAX_BACKGROUND_DIM, Math.max(MIN_BACKGROUND_DIM, Math.round(n * 100) / 100));
+}
+
+export function normalizeBackgroundBlur(value: unknown): number {
+  const n = Number(value);
+  if (value === null || value === undefined || value === '' || !Number.isFinite(n)) {
+    return DEFAULT_BACKGROUND_BLUR;
+  }
+  return Math.min(MAX_BACKGROUND_BLUR, Math.max(0, Math.round(n)));
 }
 
 export function normalizeBackgroundFilter(value: unknown): BackgroundFilter {

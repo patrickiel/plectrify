@@ -17,6 +17,7 @@
  *   uTravel   time integrated at a speed that follows the level
  *   uBA, uBB  the 32 bands folded into 8, low to high
  *   uSpec     32×1 texture: r = band level, g = its peak hold
+ *   uAccent   the app's accent colour, brought to full brightness
  */
 
 export const VERTEX = `attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
@@ -30,6 +31,7 @@ precision mediump float;
 uniform vec2 uRes;
 uniform float uTime, uLevel, uKick, uTravel;
 uniform vec4 uBA, uBB;
+uniform vec3 uAccent;
 uniform sampler2D uSpec;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
 float n1(float x) { float i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(h1(i), h1(i + 1.), f); }
@@ -49,9 +51,9 @@ const EFFECTS = {
   scope: `
 void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
-  vec3 col = vec3(.004, .016, .012);
+  vec3 col = uAccent * .012;
   vec2 cell = abs(fract(vec2(uv.x * 10., uv.y * 8.) + .5) - .5) * vec2(uRes.x / 10., uRes.y / 8.);
-  col += vec3(.1, .3, .2) * .07 * step(min(cell.x, cell.y), .6);
+  col += uAccent * .025 * step(min(cell.x, cell.y), .6);
   float y = 0., dy = 0.;
   float amp = .13 * (.12 + uLevel);
   for (int k = 0; k < 8; k++) {
@@ -67,7 +69,9 @@ void main() {
   float slope = dy * amp * uRes.y / uRes.x;
   float d = abs(ypx) / sqrt(1. + slope * slope);
   float trace = exp(-d * d / 1.4) + .35 * exp(-d / 5.) + .12 * exp(-d / 22.);
-  col += vec3(.45, 1., .65) * trace * (.35 + .9 * uLevel);
+  // The trace is the app's accent, whitening at its core like a real
+  // phosphor driven hard.
+  col += mix(uAccent, vec3(1.), .25 * exp(-d * d / .8)) * trace * (.35 + .9 * uLevel);
   col *= 1. - .6 * pow(length(uv - .5) * 1.3, 2.);
   gl_FragColor = vec4(col, 1.);
 }`,
@@ -126,71 +130,6 @@ void main() {
   vec3 pal = .5 + .5 * cos(6.2831 * (vec3(.58, .66, .80) + .16 * q.x + .10 * q.y + t * .35));
   vec3 col = pal * fil * (.35 + .9 * uLevel) + pal * .035;
   col *= 1. - .55 * dot(p, p);
-  gl_FragColor = vec4(col, 1.);
-}`,
-
-  // The demoscene tunnel: depth as 1/r, angle as the other axis. The spectrum
-  // wraps around it, so each band lights its own slice of every ring.
-  tunnel: `
-void main() {
-  vec2 p = (gl_FragCoord.xy - .5 * uRes) / uRes.y;
-  p += .03 * vec2(sin(uTime * .31), cos(uTime * .23));
-  float r = length(p), a = atan(p.y, p.x);
-  float z = .32 / max(r, .001) + uTravel;
-  float seg = a / 6.2831 + .5;
-  float b = spec(abs(seg * 2. - 1.));
-  float ring = pow(1. - abs(fract(z * 1.2) * 2. - 1.), 14.);
-  float spoke = pow(1. - abs(fract(seg * 24. + z * .04) * 2. - 1.), 22.);
-  float fade = smoothstep(.03, .45, r);
-  vec3 c1 = mix(vec3(.12, .5, 1.), vec3(1., .28, .75), .5 + .5 * sin(z * .35));
-  vec3 col = c1 * ring * (.25 + 1.6 * b + 1.2 * uKick) * fade;
-  col += vec3(.45, .3, 1.) * spoke * .18 * fade * (.3 + b);
-  col += c1 * .03 * fade;
-  col *= 1. - .35 * dot(p, p);
-  gl_FragColor = vec4(col, 1.);
-}`,
-
-  // Milkdrop's core trick: last frame, zoomed and turned, decaying under a new
-  // shape. uPrev is the previous frame (backgroundRenderer ping-pongs).
-  echo: `
-uniform sampler2D uPrev;
-void main() {
-  float asp = uRes.x / uRes.y;
-  vec2 uv = gl_FragCoord.xy / uRes;
-  vec2 c = uv - .5; c.x *= asp;
-  float ang = .004 + .012 * mids();
-  mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-  vec2 c2 = R * c * (.982 - .025 * bass());
-  c2 += .0035 * vec2(sin(c.y * 7. + uTime * .8), cos(c.x * 6. - uTime * .9));
-  vec3 prev = texture2D(uPrev, vec2(c2.x / asp, c2.y) + .5).rgb;
-  prev = max(prev * .952 - 1.5 / 255., 0.);
-  float r = length(c), a = atan(c.y, c.x);
-  float rr = .2 + .07 * uLevel
-    + .035 * uBA.x * sin(3. * a + uTime * .7) + .03 * uBA.z * sin(5. * a - uTime)
-    + .025 * uBB.x * sin(8. * a + uTime * 1.3) + .02 * uBB.z * sin(13. * a - uTime * 1.7);
-  float line = smoothstep(.0065, .0, abs(r - rr));
-  vec3 hue = .5 + .5 * cos(6.2831 * (vec3(0., .33, .67) + uTime * .025 + .08 * sin(a)));
-  gl_FragColor = vec4(prev + hue * line * (.08 + 1.1 * uLevel + .6 * uKick), 1.);
-}`,
-
-  // Curtains: a sharp hem, vertical rays, fading upwards — one curtain per
-  // band group, each rising with its own part of the spectrum.
-  aurora: `
-void main() {
-  vec2 uv = gl_FragCoord.xy / uRes;
-  vec2 p = uv; p.x *= uRes.x / uRes.y;
-  vec3 col = mix(vec3(.004, .008, .02), vec3(.015, .03, .05), 1. - uv.y);
-  for (int i = 0; i < 3; i++) {
-    float fi = float(i);
-    float b = i == 0 ? bass() : i == 1 ? mids() : highs();
-    float hem = .34 + .13 * fi + .07 * sin(p.x * 1.3 + uTime * .06 + fi * 2.) + .03 * sin(p.x * 3.7 - uTime * .1 + fi);
-    float up = uv.y - hem;
-    float prof = smoothstep(-.004, .012, up) * exp(-max(up, 0.) / (.1 + .12 * b));
-    float rays = (.35 + .9 * pow(n1(p.x * 55. + fi * 13. + uTime * .2), 2.)) * (.55 + .6 * n1(p.x * 7. - uTime * .05 + fi * 5.));
-    vec3 tint = i == 2 ? mix(vec3(.3, .8, 1.), vec3(.9, .35, .8), clamp(up / .3, 0., 1.))
-                       : mix(vec3(.3, 1., .55), vec3(.6, .3, .95), clamp(up / .3, 0., 1.));
-    col += tint * prof * rays * (.12 + 1.2 * b) * (1. - .25 * fi);
-  }
   gl_FragColor = vec4(col, 1.);
 }`,
 } as const;

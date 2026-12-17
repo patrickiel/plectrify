@@ -12,6 +12,7 @@
     BACKGROUND_FILTER_NAMES,
     BUILTIN_BACKGROUNDS,
     LIVE_BACKGROUNDS,
+    MAX_BACKGROUND_BLUR,
     MAX_BACKGROUND_DIM,
     builtinPreviewUrl,
     describeBackgroundError,
@@ -100,27 +101,30 @@
     engine.removeBackgroundImage(id);
   }
 
-  // The dim is a slider, and every settings write rewrites settings.json, so
-  // a drag is written at most five times a second and once more on release.
-  let dimDraft = $state<number | null>(null);
-  const dim = $derived(dimDraft ?? appSettings.rackBackgroundDim);
-  let dimTimer: ReturnType<typeof setTimeout> | undefined;
-  function setDim(value: number, final: boolean): void {
-    dimDraft = value;
+  // Dim and blur are sliders, and every settings write rewrites settings.json,
+  // so a drag is written at most five times a second and once more on release.
+  type SliderKey = 'rackBackgroundDim' | 'rackBackgroundBlur';
+  let drafts = $state<Partial<Record<SliderKey, number>>>({});
+  const dim = $derived(drafts.rackBackgroundDim ?? appSettings.rackBackgroundDim);
+  const blur = $derived(drafts.rackBackgroundBlur ?? appSettings.rackBackgroundBlur);
+  const timers: Partial<Record<SliderKey, ReturnType<typeof setTimeout>>> = {};
+  function setSlider(key: SliderKey, value: number, final: boolean): void {
+    drafts[key] = value;
     if (final) {
-      clearTimeout(dimTimer);
-      dimTimer = undefined;
-      onSetAppSettings({ rackBackgroundDim: value });
-      dimDraft = null;
+      clearTimeout(timers[key]);
+      delete timers[key];
+      onSetAppSettings({ [key]: value });
+      delete drafts[key];
       return;
     }
-    if (dimTimer !== undefined) return;
-    dimTimer = setTimeout(() => {
-      dimTimer = undefined;
-      if (dimDraft !== null) onSetAppSettings({ rackBackgroundDim: dimDraft });
+    if (timers[key] !== undefined) return;
+    timers[key] = setTimeout(() => {
+      delete timers[key];
+      const draft = drafts[key];
+      if (draft !== undefined) onSetAppSettings({ [key]: draft });
     }, 200);
   }
-  onDestroy(() => clearTimeout(dimTimer));
+  onDestroy(() => Object.values(timers).forEach((timer) => clearTimeout(timer)));
 
   const filterOptions = BACKGROUND_FILTERS.map((value) => ({
     value,
@@ -134,9 +138,9 @@
       : 'border-[color-mix(in_srgb,var(--color-ink)_12%,transparent)] hover:border-[color-mix(in_srgb,var(--color-ink)_35%,transparent)]',
   ];
   const captionClass =
-    'block truncate px-[.3rem] py-[.15rem] text-[.65rem] leading-[1.3] text-[color-mix(in_srgb,var(--color-ink)_70%,transparent)]';
+    'block truncate px-[.35rem] pt-[.25rem] pb-[.3rem] text-[.65rem] leading-[1.3] text-[color-mix(in_srgb,var(--color-ink)_70%,transparent)]';
   const headingClass =
-    'px-[.6rem] pt-[.45rem] pb-[.2rem] text-[.62rem] font-medium tracking-[.08em] text-muted uppercase';
+    'px-[.6rem] pt-[.75rem] pb-[.4rem] text-[.62rem] font-medium tracking-[.08em] text-muted uppercase';
 </script>
 
 {#snippet tile(choice: string | undefined, label: string, preview: string | null)}
@@ -198,7 +202,7 @@
   </p>
 
   <p class={headingClass}>Pictures</p>
-  <div class="grid grid-cols-3 gap-[.35rem] px-[.6rem]">
+  <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
     {#if scope === 'rig'}
       {@render tile(undefined, 'Same as all rigs', null)}
     {/if}
@@ -209,14 +213,14 @@
   </div>
 
   <p class={headingClass}>Live · reacts to what you play</p>
-  <div class="grid grid-cols-3 gap-[.35rem] px-[.6rem]">
+  <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
     {#each LIVE_BACKGROUNDS as background (background.id)}
       {@render tile(background.id, background.name, livePreviewUrl(background, base))}
     {/each}
   </div>
 
   <p class={headingClass}>Your images</p>
-  <div class="grid grid-cols-3 gap-[.35rem] px-[.6rem]">
+  <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
     {#each customs as image (image.id)}
       <div class="group relative">
         {@render tile(`custom:${image.id}`, 'Your image', image.preview)}
@@ -250,20 +254,30 @@
         {/if}
       </div>
     {/each}
+    <!-- Built like a picture tile — a preview-sized area and a caption under
+         it — so it lines up with the tiles beside it instead of wrapping its
+         label into a shorter box. -->
     <button
       type="button"
-      class="flex aspect-video w-full flex-col items-center justify-center gap-[.15rem] rounded-[.3rem] border border-dashed border-[color-mix(in_srgb,var(--color-ink)_20%,transparent)] text-[.65rem] text-muted hover:border-[color-mix(in_srgb,var(--color-ink)_40%,transparent)] hover:text-ink"
+      class="group block w-full rounded-[.3rem] border border-dashed border-[color-mix(in_srgb,var(--color-ink)_22%,transparent)] text-left text-muted outline-none hover:border-[color-mix(in_srgb,var(--color-ink)_45%,transparent)] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent"
+      title="Choose an image of your own"
       onclick={chooseImage}
     >
-      <PlusIcon size={14} />
-      Choose image…
+      <span class="flex aspect-video w-full items-center justify-center">
+        <span
+          class="flex size-[1.6rem] items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-ink)_7%,transparent)] group-hover:bg-[color-mix(in_srgb,var(--color-ink)_12%,transparent)]"
+        >
+          <PlusIcon size={13} weight="bold" />
+        </span>
+      </span>
+      <span class={captionClass}>Add image…</span>
     </button>
   </div>
   {#if error}
     <p class="px-[.6rem] pt-[.3rem] text-[.7rem] leading-[1.35] text-danger">{error}</p>
   {/if}
 
-  <div class="pt-[.45rem]">
+  <div class="pt-[.7rem] pb-[.2rem]">
     <CardRow label="Dim" class="font-sans text-[.8rem] font-medium">
       <span class="flex items-center gap-[.5rem]">
         <input
@@ -275,11 +289,30 @@
           aria-label="Dim the background"
           aria-valuetext={`${Math.round(dim * 100)}%`}
           value={dim}
-          oninput={(e) => setDim(Number(e.currentTarget.value), false)}
-          onchange={(e) => setDim(Number(e.currentTarget.value), true)}
+          oninput={(e) => setSlider('rackBackgroundDim', Number(e.currentTarget.value), false)}
+          onchange={(e) => setSlider('rackBackgroundDim', Number(e.currentTarget.value), true)}
         />
         <span class="w-[2.4rem] text-right font-mono text-[.7rem] text-muted"
           >{Math.round(dim * 100)}%</span
+        >
+      </span>
+    </CardRow>
+    <CardRow label="Blur" class="font-sans text-[.8rem] font-medium">
+      <span class="flex items-center gap-[.5rem]">
+        <input
+          type="range"
+          class="w-[7.5rem] accent-accent"
+          min="0"
+          max={MAX_BACKGROUND_BLUR}
+          step="1"
+          aria-label="Blur the background"
+          aria-valuetext={blur === 0 ? 'Off' : `${blur} pixels`}
+          value={blur}
+          oninput={(e) => setSlider('rackBackgroundBlur', Number(e.currentTarget.value), false)}
+          onchange={(e) => setSlider('rackBackgroundBlur', Number(e.currentTarget.value), true)}
+        />
+        <span class="w-[2.4rem] text-right font-mono text-[.7rem] text-muted"
+          >{blur === 0 ? 'Off' : `${blur}px`}</span
         >
       </span>
     </CardRow>
