@@ -28,6 +28,7 @@
     type PluginThumbnailState,
   } from '../../lib/engine/pluginThumbnails';
   import {
+    DRAWER_PICTURE_HEIGHTS,
     PATCH_PICTURE_HEIGHTS,
     drawnPictureHeight,
     patchPictureWidth,
@@ -529,21 +530,21 @@
       width: 'min-w-14 max-w-44',
       empty: 'w-27',
       icon: 20,
-      box: { height: 72, minWidth: 56 },
+      box: { height: DRAWER_PICTURE_HEIGHTS.medium!, minWidth: 56 },
     },
     large: {
       height: 'h-32',
       width: 'min-w-24 max-w-80',
       empty: 'w-48',
       icon: 28,
-      box: { height: 128, minWidth: 96 },
+      box: { height: DRAWER_PICTURE_HEIGHTS.large!, minWidth: 96 },
     },
     xlarge: {
       height: 'h-48',
       width: 'min-w-36 max-w-[30rem]',
       empty: 'w-72',
       icon: 36,
-      box: { height: 192, minWidth: 144 },
+      box: { height: DRAWER_PICTURE_HEIGHTS.xlarge!, minWidth: 144 },
     },
   } as const;
 

@@ -8,6 +8,11 @@
   } from 'phosphor-svelte';
   import type { DrawerPluginSize, Patch, RackPictures } from '../../lib/engine/types';
   import { showsCardPicture } from '../module/cardPicture';
+  import { DRAWER_PICTURE_HEIGHTS, TONE_PHOTO_ASPECT } from './drawerPicture';
+
+  /** The narrowest cap on a TONE3000 tile's width, in CSS pixels (see
+      artworkBox). */
+  const TONE_TILE_MIN_CAP = 176;
   import { applyLookChange, type LookChange } from '../../lib/engine/moduleAppearance';
   import Popover from '../../lib/components/Popover.svelte';
   import LookPicker from '../module/LookPicker.svelte';
@@ -169,14 +174,17 @@
 
   const artwork = $derived(artworkFailed || compact ? undefined : patch.tone3000?.imageUrl);
 
-  /** The TONE3000 photo's box at each drawer size above small: medium is the
-      tile it always was, large and extra large grow it at the same shape. */
-  const ARTWORK_BOX = {
-    small: { cls: '', maxWidth: undefined },
-    medium: { cls: 'h-22 w-48', maxWidth: undefined },
-    large: { cls: 'h-32 w-70', maxWidth: '18.5rem' },
-    xlarge: { cls: 'h-48 w-105', maxWidth: '27.25rem' },
-  } as const satisfies Record<DrawerPluginSize, { cls: string; maxWidth: string | undefined }>;
+  /** The TONE3000 photo's box: as tall as every other picture in the drawer
+      at this size (a plugin tile's), and at least as wide as the photo's wide
+      shape. The tile may grow past that to `TONE_TILE_MIN_CAP` — a plugin
+      tile's widest at medium — so the tone's credit line stays whole, and the
+      photo then fills the tile's width; the title is cut short rather than
+      widening it further. */
+  const artworkBox = $derived.by(() => {
+    const height = DRAWER_PICTURE_HEIGHTS[size] ?? 0;
+    const width = Math.round(height * TONE_PHOTO_ASPECT);
+    return { height, width, cap: Math.max(width, TONE_TILE_MIN_CAP) };
+  });
 
   /** The plugin picture failed to load; reset when a different copy is
       handed in (a retake, or another zoom), which may well arrive. */
@@ -332,9 +340,9 @@
 <div
   class={[
     'patch-tile group relative flex w-fit flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
-    // The usual cap, unless a larger photo or a plugin picture sets its own
-    // (the style below).
-    (artwork ? !ARTWORK_BOX[size].maxWidth : !picture) && 'max-w-56',
+    // The usual cap, unless a photo or a plugin picture sets its own (the
+    // style below).
+    !artwork && !picture && 'max-w-56',
     shown.color && 'tile-tinted',
     shown.styleVariant === 'bold' && 'variant-bold',
     shown.styleVariant === 'outline' && 'variant-outline',
@@ -343,7 +351,7 @@
   ]}
   style={shown.color ? `--module-color:${shown.color}` : undefined}
   style:max-width={artwork
-    ? ARTWORK_BOX[size].maxWidth
+    ? `${artworkBox.cap + 2}px`
     : picture
       ? `calc(14rem + ${picture.width + 12}px)`
       : undefined}
@@ -517,11 +525,33 @@
     {/if}
   </div>
 
+  {#if artwork && !editingCategory}
+    <!-- The tone's photo, edge to edge under the title as a plugin tile's
+         picture is under its name, and the same height as one. No
+         crossOrigin, same reasoning as Tone3000Badge: a plain image load
+         succeeds where a CORS request would fail on any CDN response that
+         happens to lack the header. -->
+    <img
+      src={artwork}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerpolicy="no-referrer"
+      draggable="false"
+      onerror={() => (artworkFailed = true)}
+      class="block w-full flex-none border-b border-ink/10 object-cover"
+      style:min-width="{artworkBox.width}px"
+      style:height="{artworkBox.height}px"
+    />
+  {/if}
+
   <!-- At small the drawer lists names only (its View menu says so): no knob
        preview and no picture, only a TONE3000 tone's credit, which their terms
        ask to be on the tile. A plain patch is then its header alone. -->
   {#if !compact || editingCategory || patch.tone3000}
-    <div class={['flex flex-1 flex-col px-2 pb-2', compact ? 'pt-1.5' : 'min-h-9 pt-1.5']}>
+    <div
+      class={['flex flex-1 flex-col px-2', compact || artwork ? 'py-1.5' : 'min-h-9 pt-1.5 pb-2']}
+    >
       {#if editingCategory}
         <InlineRenameInput
           value={patch.category ?? ''}
@@ -533,19 +563,7 @@
       {:else if compact}
         <!-- Names only. -->
       {:else if artwork}
-        <!-- No crossOrigin, same reasoning as Tone3000Badge: a plain image load
-           succeeds where a CORS request would fail on any CDN response that
-           happens to lack the header. -->
-        <img
-          src={artwork}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerpolicy="no-referrer"
-          draggable="false"
-          onerror={() => (artworkFailed = true)}
-          class={['rounded-md object-cover', ARTWORK_BOX[size].cls]}
-        />
+        <!-- Drawn above, edge to edge. -->
       {:else if layout.shown.length > 0}
         <div class="flex items-start gap-1">
           {#if picture}
@@ -596,7 +614,7 @@
         <!-- Where this tone came from, and who made it. Attribution is an
            obligation under TONE3000's terms, not decoration — so it rides on
            the tile itself rather than living only in a tooltip. -->
-        <div class={[!compact && 'mt-1.5']}>
+        <div class={[!compact && !artwork && 'mt-1.5']}>
           <Tone3000Badge
             provenance={patch.tone3000}
             size="compact"

@@ -38,24 +38,29 @@ export function drawnPictureHeight(picture: PictureSize, box: PictureBox, scale:
   return Math.min(picture.height, Math.max(1, Math.ceil(picture.height * cover * scale)));
 }
 
-/** The height of the plugin picture on a patch tile (issue #90) at the
-    drawer's medium size: the height of the tile's knob grid — two rows of a
-    22px knob, its label and the gaps — so the picture sits beside the grid as
-    the card's cover sits above its controls, without measuring every tile in a
-    library of hundreds. */
-export const PATCH_PICTURE_HEIGHT_PX = 80;
-
-/** The height of a patch tile's plugin picture at each of the drawer's sizes
-    (`AppSettings.drawerPluginSize`, which the switch in the drawer's header
-    sets for patches and plugins alike): none at small, where a tile is its name
-    alone; the knob grid's height at medium; the plugin tiles'
-    own picture heights at large and extra large. */
-export const PATCH_PICTURE_HEIGHTS: Record<DrawerPluginSize, number | undefined> = {
+/** The height of every picture in the drawer at each of its sizes
+    (`AppSettings.drawerPluginSize`, chosen in its View menu): the plugin
+    tiles' pictures, the plugin picture on a patch tile and a TONE3000 tile's
+    photo alike, so a size reads as one size whatever the tile is. None at
+    small, which is names only. */
+export const DRAWER_PICTURE_HEIGHTS: Record<DrawerPluginSize, number | undefined> = {
   small: undefined,
-  medium: PATCH_PICTURE_HEIGHT_PX,
+  medium: 72,
   large: 128,
   xlarge: 192,
 };
+
+/** The patch tiles' picture heights: the drawer's (see above). The knob grid
+    beside a picture is about 80 px tall, so at medium the picture stretches
+    the few pixels to it rather than leave a step. */
+export const PATCH_PICTURE_HEIGHTS = DRAWER_PICTURE_HEIGHTS;
+
+/** The medium height, what `patchPictureWidth` assumes when given none. */
+export const PATCH_PICTURE_HEIGHT_PX = DRAWER_PICTURE_HEIGHTS.medium!;
+
+/** A TONE3000 tile's photo is drawn at this shape: their artwork is a wide
+    photograph, and the engine sends no size for it. */
+export const TONE_PHOTO_ASPECT = 16 / 9;
 
 /** How many times its height a patch tile's picture may be wide. A tile is a
     preview beside a row of others; past this a banner-shaped picture is
