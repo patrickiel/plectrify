@@ -5,10 +5,28 @@
 # Publishes nothing and needs no secrets.
 name: CI
 
+# Skipped when a change touches nothing the gate reads: Markdown, the site and
+# the agent tooling under .claude/. The site's Svelte files stay in, because
+# ui/src/lib/effectGuard.test.ts checks them. main has no required status
+# checks, so a skipped run leaves nothing waiting.
 on:
   push:
     branches: [main]
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!.claude/**'
+      - '!site/**'
+      - 'site/src/**/*.svelte'
+      - 'site/src/**/*.svelte.ts'
   pull_request:
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!.claude/**'
+      - '!site/**'
+      - 'site/src/**/*.svelte'
+      - 'site/src/**/*.svelte.ts'
   workflow_dispatch:
 
 concurrency:
