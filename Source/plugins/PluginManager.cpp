@@ -2,6 +2,7 @@
 #include "AppPaths.h"
 #include "PluginBinary.h"
 #include "PluginScanWorker.h"
+#include "StaleScanEntries.h"
 
 PluginManager::PluginManager() : juce::Thread ("Plectrify plugin scan")
 {
@@ -315,6 +316,20 @@ void PluginManager::run()
                 saveToSettings();
             if (pluginScannedCallback != nullptr)
                 pluginScannedCallback (listChanged);
+        }
+
+        // A file rebuilt under a new class ID now has its new entry beside
+        // the old one, which can never load and rescans the file every time
+        // (issue #94). Only entries a successful scan of the file did not
+        // find again go; see StaleScanEntries.h for why that is the rule.
+        if (plectrify::scanentries::removeEntriesNotFoundAgain (
+                knownPlugins, format->getName(), scannedFiles[(size_t) f],
+                [format] (const juce::PluginDescription& d) { return format->pluginNeedsRescanning (d); }))
+        {
+            lastCount = knownPlugins.getNumTypes();
+            saveToSettings();
+            if (pluginScannedCallback != nullptr)
+                pluginScannedCallback (true);
         }
     }
 
