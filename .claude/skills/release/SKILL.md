@@ -24,7 +24,7 @@ to the next. Never merge a PR yourself, as with `implement-issue`.
 | 2 Release workflow | tag `vX.Y.Z` + GitHub **pre-release** with all three platforms' assets | you dispatch after a yes; user approves the `apt-signing` gate | rebuildable while pre-release (re-run deletes tag + release, **hand-edited notes are lost**) |
 | 3 Verify | notes rewritten, pre-release Discord post, `verify-live`, user installs and plays each build | user tests, you write notes and the post | yes |
 | 4 Promote | flips the release to **latest**: download buttons, in-app update and APT move to it | you dispatch after an explicit yes | **no**: a promoted version is immutable |
-| 5 Announce | Discord post | user posts it by hand | n/a |
+| 5 Announce | Discord post | you post it through the webhook once Promote has finished | no: it is public |
 
 ## Discord drafts, on every run
 
@@ -41,11 +41,41 @@ Write the draft to the scratchpad as `discord-X.Y.Z-prerelease.md` or
 Before the version exists, draft it from the commits that will ship and say it
 is provisional; redraft it from the rewritten notes once those exist.
 
-**Copy it to the clipboard once it is released**: the pre-release post when
-the pre-release has every asset and the notes are applied, the release post
-when Promote has finished and `isLatest` is true. Never before, because the
-link would point at something that isn't there or isn't tested. Copy the post
-alone, with no code fence:
+**The pre-release post is never posted.** Once the pre-release has every
+asset and the notes are applied, copy it to the clipboard (commands below) and
+say so; the user decides whether and where it goes.
+
+**The release post is posted automatically**, and only once Promote has
+finished and `gh release list` shows vX.Y.Z with `isLatest` true and
+`isPrerelease` false: the moment it went from pre-release to Latest. Never
+before, because until then the download buttons still serve the previous
+version. The user asked for this post to go out without a further yes, so
+don't ask again; the promotion is what stands in for one. Post it once: if the
+run is resumed, check the scratchpad for a `.posted` marker (and ask if unsure)
+rather than posting a second time.
+
+The post goes through a Discord webhook for the release channel. Its URL is a
+secret: it lives in `~/.plectrify/discord-webhook` (mode 600, beside the
+signing keys), never in the repo, a command line, a log or this conversation.
+Post the file's text as the message, with mentions disabled so nothing in it
+can ping `@everyone`:
+
+```sh
+set -o pipefail
+id=$(jq -Rs '{content: ., allowed_mentions: {parse: []}}' < <file> \
+  | curl -sS --fail-with-body -H 'Content-Type: application/json' \
+      --data-binary @- "$(cat ~/.plectrify/discord-webhook)?wait=true" \
+  | jq -er .id) && touch <file>.posted && echo "posted: $id"
+```
+
+A message id back means it posted; report it. A failure posts nothing: report
+the error and fall back to the clipboard. If the webhook file is missing,
+don't look for the URL anywhere else. Copy the post to the clipboard instead
+and tell the user how to set the webhook up (Discord: the release channel's
+settings → Integrations → Webhooks → New Webhook → Copy Webhook URL, then
+`! install -m 600 /dev/null ~/.plectrify/discord-webhook && wl-paste >
+~/.plectrify/discord-webhook`, which keeps the URL off the screen). Clipboard,
+with no code fence:
 
 ```sh
 wl-copy < <file>                       # Linux, Wayland ($WAYLAND_DISPLAY set)
@@ -53,8 +83,6 @@ xclip -selection clipboard < <file>    # Linux, X11
 pbcopy < <file>                        # macOS
 powershell -c "Get-Content -Raw <file> | Set-Clipboard"   # Windows
 ```
-
-Say that it is on the clipboard. The user posts it by hand.
 
 ## 0. Find out where things stand
 
@@ -233,9 +261,10 @@ Draft the post from the template in RELEASING.md step 5, working from the
 - Never write "VST2", and don't lead with older plugins.
 - Leave out "VST3" and "ASIO" entirely.
 
-Hand the post over as one fenced block ready to paste, and once Promote has
-finished, copy it to the clipboard (see *Discord drafts*). The user posts it
-themselves, and only after Promote has finished.
+Show the post as one fenced block with its count. Once Promote has finished
+and the release is Latest, post it through the webhook (see *Discord drafts*)
+and report the message id; without a webhook, copy it to the clipboard for the
+user to post.
 
 ## Never
 
