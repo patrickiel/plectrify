@@ -50,8 +50,8 @@ struct HostCapabilities
     // installer, verify it, run it silently, quit, come back as the new
     // version (Source/update/UpdateInstaller.h). The Windows and macOS
     // standalone only. The plugin cannot quit the DAW, and the installer
-    // replaces the very bundle the DAW has loaded; Linux updates through APT —
-    // the page keeps its "Download"/"What's new" button there.
+    // replaces the very bundle the DAW has loaded. On Linux the standalone
+    // switches it on itself where it can run APT (MainComponent::capabilities).
     // Capturing every plugin's editor for the drawer in one run: it loads and
     // opens editors the user never opened, one at a time, and one that
     // crashes takes the process with it. Declined by the plugin, where that

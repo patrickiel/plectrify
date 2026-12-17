@@ -211,6 +211,39 @@ namespace
                 "any other failure is not a decline");
         expect (! macPromptWasDeclined (""), "silence is not a decline");
     }
+
+    void testLinuxCommand()
+    {
+        const juce::File work ("/tmp/plectrify-update-Ab12Cd");
+        const auto command = linuxInstallCommand (work);
+
+        expectEquals (command[0], "/usr/bin/pkexec", "polkit asks for the password");
+        expectEquals (command[1], "/bin/sh", "the job is a shell script");
+        expectEquals (command[2], "-c", "given as text");
+        expectEquals (command[3], linuxInstallScript(), "the script is fixed text");
+        expectEquals (command[5], work.getFullPathName(), "the work directory is $1");
+        expectEquals (juce::String (command.size()), "6", "nothing else is passed");
+        expect (! command[3].contains (work.getFullPathName()), "no value is spliced into the script");
+
+        const auto root = linuxInstallScript();
+        expect (root.indexOf ("authorised") < root.indexOf ("apt-get"), "the marker is written before apt runs");
+        expect (root.contains ("Dir::Etc::sourcelist=/etc/apt/sources.list.d/plectrify.sources"),
+                "only Plectrify's source is refreshed");
+        expect (root.contains ("Dir::Etc::sourceparts=-"), "every other source is left out of the refresh");
+        expect (root.contains ("--only-upgrade") && root.contains (" plectrify || exit 92"),
+                "only the plectrify package is upgraded");
+        expect (root.contains ("DPkg::Lock::Timeout="), "a held dpkg lock is waited for");
+        expect (! root.contains ("apt-get upgrade") && ! root.contains ("dist-upgrade"),
+                "the system as a whole is never upgraded");
+
+        expectEquals (linuxOutcome (0), "", "exit 0 is success");
+        expectEquals (linuxOutcome (126), "cancelled", "a dismissed dialog goes back to the offer");
+        expectEquals (linuxOutcome (127), "denied", "a refused authorisation is its own error");
+        expectEquals (linuxOutcome (91), "aptUpdate", "the refresh failing");
+        expectEquals (linuxOutcome (92), "apt", "the upgrade failing");
+        expectEquals (linuxOutcome (93), "notNewer", "nothing newer installed");
+        expectEquals (linuxOutcome (1), "launch", "anything else");
+    }
 }
 
 int main()
@@ -220,6 +253,7 @@ int main()
     testManifest();
     testUrlsAndArguments();
     testMacCommand();
+    testLinuxCommand();
 
     if (failures == 0)
         std::cout << "UpdateManifest tests passed\n";

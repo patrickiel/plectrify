@@ -98,6 +98,13 @@ describe('describeUpdateInstallPhase per platform', () => {
     expect(describeUpdateInstallPhase(launching, 'macos')).toMatch(/administrator password/);
     expect(describeUpdateInstallPhase(launching, 'macos')).not.toMatch(/Windows/);
     expect(describeUpdateInstallPhase(launching)).not.toMatch(/Windows|password/);
+    expect(describeUpdateInstallPhase(launching, 'linux')).toMatch(/password/);
+  });
+
+  it('does not tell a Linux user the app closes first — apt runs under it', () => {
+    const installing = state({ phase: 'installing' });
+    expect(describeUpdateInstallPhase(installing, 'linux')).toMatch(/reopen when it is done/);
+    expect(describeUpdateInstallPhase(installing, 'linux')).not.toMatch(/close/);
   });
 });
 
@@ -121,6 +128,10 @@ describe('describeUpdateInstallError', () => {
       'checksum',
       'launch',
       'unsupported',
+      'denied',
+      'aptUpdate',
+      'apt',
+      'relaunch',
     ]) {
       const text = describeUpdateInstallError(token);
       expect(text).not.toBe(token);
@@ -132,6 +143,12 @@ describe('describeUpdateInstallError', () => {
     expect(describeUpdateInstallError('launch', 'macos')).toMatch(/Applications folder/);
     expect(describeUpdateInstallError('launch', 'macos')).not.toMatch(/Start menu/);
     expect(describeUpdateInstallError('launch', 'windows')).toMatch(/Start menu/);
+  });
+
+  it('points a Linux user at the command, never the Start menu', () => {
+    expect(describeUpdateInstallError('launch', 'linux')).toMatch(/command/);
+    expect(describeUpdateInstallError('unsupported', 'linux')).toMatch(/command/);
+    expect(describeUpdateInstallError('launch', 'linux')).not.toMatch(/Start menu/);
   });
 
   it('names the other app for the plugin-in-use refusal', () => {

@@ -59,9 +59,21 @@
     only. The destructor cancels and joins the pool, and every queued callback
     is WeakReference-guarded.
 
-    Compiles on every platform so the Linux build keeps it honest; there
-    start() reports `unsupported` (update::currentTarget() is null — APT owns
-    updates), and the page never offers it (HostCapabilities::selfUpdate).
+    On Linux there is nothing to download: the .deb installed an APT source,
+    so the update is an `apt-get` run as root (issue #99). start() makes a
+    directory private to the user (mkdtemp, 0700) and runs
+    update::linuxInstallCommand — pkexec, whose polkit dialog asks for the
+    password, then update::linuxInstallScript as root. That script touches a
+    marker in the directory first, which is the only way to tell the prompt
+    from the install (pkexec is silent until the job ends): `launching` until
+    the marker, `installing` after it. The app stays open and playable while
+    apt works — dpkg replaces files under a running process by renaming, and
+    the old process keeps its inodes. On success `relaunch` starts the new
+    binary (which waits for this one, Main.cpp) and the app quits; a dismissed
+    dialog is the offer again; anything else is `failed`, the app untouched,
+    with apt's output in the log. Offered only where linuxInstallAvailable()
+    — the package's own layout and pkexec present — so a dev build never asks
+    for a password it cannot use.
 */
 namespace plectrify
 {
@@ -107,12 +119,25 @@ public:
         launch; failures are ignored. */
     static void cleanUpLeftovers();
 
+    /** Linux only: true when this is the .deb's installation and pkexec is
+        there to ask for the password. Always false elsewhere. */
+    static bool linuxInstallAvailable();
+
+    /** Linux only: starts the new version after a successful apt run, and
+        says whether it did. Set by the shell, which owns the detached launch.
+        Unset or failing, the run reports `relaunch` instead of quitting into
+        nothing — the update is installed and the next start is the new one. */
+    std::function<bool()> relaunch;
+
 private:
     void publish (State next);
     void fail (const juce::String& error);
     void launch (const juce::File& installer, const juce::String& sha256);
     void handOver();
     void timerCallback() override;
+    void startLinux();
+    void linuxTick();
+    void removeLinuxWorkDirectory();
 
     std::function<void (const State&)> onState;
     State state;
@@ -122,6 +147,9 @@ private:
 
     std::unique_ptr<juce::ChildProcess> setup;
     juce::int64 launchedAt = 0;
+
+    juce::File linuxWorkDirectory;   ///< the root job's marker and log, private to the user
+    bool linuxAuthorised = false;
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (UpdateInstaller)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UpdateInstaller)

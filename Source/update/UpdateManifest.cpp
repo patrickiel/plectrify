@@ -168,4 +168,46 @@ bool macPromptWasDeclined (const juce::String& osascriptOutput)
     return osascriptOutput.contains ("(-128)");
 }
 
+// --- Linux -------------------------------------------------------------------
+
+juce::String linuxInstallScript()
+{
+    return juce::String (
+        "set -u\n"
+        "dir=$1\n"
+        ": > \"$dir/") + linuxAuthorisedMarker + "\"\n"
+        "exec > \"$dir/" + linuxLogName + "\" 2>&1\n"
+        "export DEBIAN_FRONTEND=noninteractive\n"
+        "before=$(dpkg-query -W -f='${Version}' plectrify 2>/dev/null || true)\n"
+        "apt-get update -o DPkg::Lock::Timeout=120"
+            " -o Dir::Etc::sourcelist=" + linuxSourcesFile +
+            " -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0 || exit 91\n"
+        "apt-get install -y --only-upgrade -o DPkg::Lock::Timeout=120"
+            " -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+            " plectrify || exit 92\n"
+        "after=$(dpkg-query -W -f='${Version}' plectrify 2>/dev/null || true)\n"
+        "[ \"$before\" != \"$after\" ] || exit 93\n"
+        "exit 0\n";
+}
+
+juce::StringArray linuxInstallCommand (const juce::File& workDirectory)
+{
+    return { linuxPkexecPath, "/bin/sh", "-c", linuxInstallScript(), "plectrify-update",
+             workDirectory.getFullPathName() };
+}
+
+juce::String linuxOutcome (int exitCode)
+{
+    switch (exitCode)
+    {
+        case 0:   return {};
+        case 126: return "cancelled";
+        case 127: return "denied";
+        case 91:  return "aptUpdate";
+        case 92:  return "apt";
+        case 93:  return "notNewer";
+        default:  return "launch";
+    }
+}
+
 } // namespace plectrify::update

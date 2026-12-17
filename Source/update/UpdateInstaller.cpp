@@ -1,7 +1,11 @@
 #include "UpdateInstaller.h"
 
-#if JUCE_MAC
+#if JUCE_MAC || JUCE_LINUX
  #include <unistd.h>
+#endif
+
+#if JUCE_LINUX
+ #include <cstdlib>
 #endif
 
 #if JUCE_WINDOWS
@@ -115,6 +119,12 @@ void UpdateInstaller::start (const juce::String& installedVersion)
 {
     if (isBusy())
         return;
+
+   #if JUCE_LINUX
+    juce::ignoreUnused (installedVersion);
+    startLinux();
+    return;
+   #endif
 
     State begun;
     begun.phase = "downloading";
@@ -394,6 +404,11 @@ void UpdateInstaller::timerCallback()
         return;
     }
 
+   #if JUCE_LINUX
+    linuxTick();
+    return;
+   #endif
+
    #if JUCE_MAC
     if (! setup->isRunning())
     {
@@ -445,6 +460,136 @@ void UpdateInstaller::timerCallback()
         setup.reset();
         fail ("launch");
     }
+}
+
+// --- Linux: an apt run as root, see the class comment -------------------------
+
+bool UpdateInstaller::linuxInstallAvailable()
+{
+   #if JUCE_LINUX
+    const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+    return exe == juce::File (update::linuxApplicationPath)
+        && juce::File (update::linuxSourcesFile).existsAsFile()
+        && juce::File (update::linuxPkexecPath).existsAsFile();
+   #else
+    return false;
+   #endif
+}
+
+void UpdateInstaller::removeLinuxWorkDirectory()
+{
+    // Root wrote the marker and the log, but the directory is ours, so we may
+    // unlink them.
+    if (linuxWorkDirectory != juce::File())
+        linuxWorkDirectory.deleteRecursively();
+
+    linuxWorkDirectory = juce::File();
+}
+
+void UpdateInstaller::startLinux()
+{
+   #if JUCE_LINUX
+    if (! linuxInstallAvailable())
+    {
+        fail ("unsupported");
+        return;
+    }
+
+    // Directly under /tmp, whose sticky bit keeps anyone else from moving the
+    // directory, and 0700 from mkdtemp: root writes into nothing another
+    // account could have planted a link in.
+    char pattern[] = "/tmp/plectrify-update-XXXXXX";
+    if (::mkdtemp (pattern) == nullptr)
+    {
+        fail ("disk");
+        return;
+    }
+
+    removeLinuxWorkDirectory();
+    linuxWorkDirectory = juce::File (juce::String (pattern));
+    linuxAuthorised = false;
+
+    // No output wanted: the job writes its own log, and an unread pipe would
+    // stall apt once its buffer filled.
+    setup = std::make_unique<juce::ChildProcess>();
+
+    if (! setup->start (update::linuxInstallCommand (linuxWorkDirectory), 0))
+    {
+        setup.reset();
+        removeLinuxWorkDirectory();
+        fail ("launch");
+        return;
+    }
+
+    State next;
+    next.phase = "launching";
+    publish (next);
+
+    launchedAt = juce::Time::currentTimeMillis();
+    startTimer (250);
+   #endif
+}
+
+void UpdateInstaller::linuxTick()
+{
+    if (! linuxAuthorised && linuxWorkDirectory.getChildFile (update::linuxAuthorisedMarker).exists())
+    {
+        linuxAuthorised = true;
+
+        State next;
+        next.phase = "installing";
+        publish (next);
+    }
+
+    if (setup->isRunning())
+    {
+        // Only the prompt is ours to call off: pkexec still runs as the user
+        // until it is answered. Once root has the job, apt is left to finish.
+        if (! linuxAuthorised && juce::Time::currentTimeMillis() - launchedAt > launchTimeoutMs)
+        {
+            setup->kill();
+            stopTimer();
+            setup.reset();
+            removeLinuxWorkDirectory();
+            fail ("launch");
+        }
+        return;
+    }
+
+    const auto exitCode = (int) setup->getExitCode();
+    const auto outcome  = update::linuxOutcome (exitCode);
+    stopTimer();
+    setup.reset();
+
+    const auto log = linuxWorkDirectory.getChildFile (update::linuxLogName);
+    if (log.existsAsFile())
+        juce::Logger::writeToLog ("Update: apt exited " + juce::String (exitCode) + "\n"
+                                  + log.loadFileAsString().getLastCharacters (4000));
+    removeLinuxWorkDirectory();
+
+    if (outcome == "cancelled")
+    {
+        publish ({});              // dismissed the dialog: back to the offer
+        return;
+    }
+
+    if (outcome.isNotEmpty())
+    {
+        fail (outcome);
+        return;
+    }
+
+    if (! relaunch || ! relaunch())
+    {
+        fail ("relaunch");
+        return;
+    }
+
+    juce::MessageManager::callAsync ([]
+    {
+        if (auto* app = juce::JUCEApplication::getInstance())
+            app->systemRequestedQuit();
+    });
 }
 
 } // namespace plectrify

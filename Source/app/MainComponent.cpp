@@ -26,6 +26,11 @@
 
 namespace
 {
+    bool startDetached (const juce::File& exe, const juce::String& argument);
+}
+
+namespace
+{
    #if JUCE_WINDOWS
     // The audio half of AudioDeviceManager::initialiseFromXML. Passing the
     // saved XML to initialise() itself would end in openLastRequestedMidiDevices,
@@ -128,6 +133,15 @@ MainComponent::MainComponent()
     plectrify::UpdateInstaller::cleanUpLeftovers();
     updater = std::make_unique<plectrify::UpdateInstaller> (
         [this] (const plectrify::UpdateInstaller::State& state) { emitUpdateInstallState (state); });
+   #if JUCE_LINUX
+    // After a successful apt run the executable at the same path is the new
+    // version; it waits for this one to be gone before it starts (Main.cpp).
+    updater->relaunch = []
+    {
+        return startDetached (juce::File::getSpecialLocation (juce::File::currentExecutableFile),
+                              plectrify::update::linuxRelaunchFlag);
+    };
+   #endif
 
     if (savedState != nullptr)
     {
