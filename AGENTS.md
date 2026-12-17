@@ -1184,7 +1184,12 @@ plugin's editor. Whether it shows is Settings → Rack pictures first
 and only at `perModule`, the default, does the card's own choice count —
 `RackModule.picture`, Show or Hide in the module menu, absent = Show and only
 `hide` written, saved with the card's look in rigs, sessions, host state and
-patches, read through `asModulePicture`. An override leaves those choices
+patches, read through `asModulePicture`. **Patch tiles in the drawer show it too** (issue #90),
+left of the mini knob grid and as tall as it (`patchPictureWidth`,
+`drawerPicture.ts`), from the patch's plugin by the same name + format, under
+the same rule — the patch's own Picture choice, overridden by Rack pictures —
+since a tile previews the card its drop creates. TONE3000 tiles keep the
+tone's photo. An override leaves those choices
 untouched, so going back to Per module restores them.
 
 ### Persistence (all under the per-user data root)

@@ -527,7 +527,9 @@ export interface AppSettings {
       else the plugin's drawer picture. `perModule` (the default) lets each
       card decide (`RackModule.picture`); `showAll` and `hideAll` override
       every card's choice without changing it, so going back to `perModule`
-      restores them. The signal chain only; the drawer's pictures follow
+      restores them. Patch tiles in the drawer follow it too, for the plugin
+      picture beside their knob grid, since a tile previews the card its drop
+      creates (issue #90); the drawer's plugin pictures follow
       `drawerPluginSize`. */
   rackPictures: RackPictures;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in

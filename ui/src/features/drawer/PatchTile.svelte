@@ -6,7 +6,9 @@
     TagIcon,
     TrashIcon,
   } from 'phosphor-svelte';
-  import type { Patch } from '../../lib/engine/types';
+  import type { Patch, RackPictures } from '../../lib/engine/types';
+  import { showsCardPicture } from '../module/cardPicture';
+  import { PATCH_PICTURE_HEIGHT_PX } from './drawerPicture';
   import { applyLookChange, type LookChange } from '../../lib/engine/moduleAppearance';
   import Popover from '../../lib/components/Popover.svelte';
   import LookPicker from '../module/LookPicker.svelte';
@@ -33,6 +35,13 @@
    * picture of the amp is the whole reason someone reaches for one of these
    * over another. Attribution stays below it either way, and a patch whose
    * artwork will not load falls back to the knob grid rather than to a hole.
+   *
+   * Every other patch shows its **plugin's picture** to the left of the knob
+   * grid (issue #90), as the card the drop creates shows it above its
+   * controls — which also says, at a glance, which plugin the patch is for.
+   * It follows the card's rule for whether it shows (the patch's own Picture
+   * choice, overridden by Settings → Rack pictures), and a plugin with no
+   * picture, or one that will not load, leaves the tile as it always was.
    */
   interface Props {
     patch: Patch;
@@ -43,6 +52,13 @@
     /** Pulse: the drawer was asked to show this patch (see reveal.ts). The
         drawer owns how long it lasts — the tile only draws it. */
     revealed?: boolean;
+    /** The patch's plugin's picture, when it has one: the copy to draw and
+        the width to draw it at (the drawer picks both, see drawerPicture.ts).
+        Keyed by name + format, so a dimmed tile has one too. */
+    pluginPicture?: { src: string; width: number };
+    /** `AppSettings.rackPictures`, which decides with the patch's own choice
+        whether the picture shows — the same rule as the card's. */
+    rackPictures?: RackPictures;
     /** A drag left this tile; Rack owns the in-flight state, because the
         payload in dataTransfer is unreadable until the drop lands. */
     onDragStart?: (payload: { pluginId: string; patchId: string }) => void;
@@ -84,6 +100,8 @@
     patch,
     pluginId,
     revealed = false,
+    pluginPicture,
+    rackPictures = 'perModule',
     onDragStart,
     onDragEnd,
     onRename,
@@ -139,6 +157,20 @@
   let artworkFailed = $state(false);
 
   const artwork = $derived(artworkFailed ? undefined : patch.tone3000?.imageUrl);
+
+  /** The plugin picture failed to load; reset when a different copy is
+      handed in (a retake, or another zoom), which may well arrive. */
+  let pictureFailed = $derived.by(() => {
+    void pluginPicture?.src;
+    return false;
+  });
+  /** The plugin picture to draw, if any. Reads the previewed look, so hovering
+      Show or Hide in the Look popover shows the difference on the tile. */
+  const picture = $derived(
+    pluginPicture && !pictureFailed && showsCardPicture(shown.picture, rackPictures)
+      ? pluginPicture
+      : undefined,
+  );
 
   /** Draggable for either gesture: the plain drag needs an installed plugin
       (dropping it could otherwise create nothing), while a reorder is about
@@ -255,9 +287,32 @@
   }
 </script>
 
+<!-- The plugin's picture beside the knob grid: as tall as the grid (stretched
+     to it, so a pixel of rounding never shows), as wide as its own shape at that
+     height. A plain lazy image of the copy the drawer picked, so a library of
+     hundreds of patches decodes only small copies of what comes near view. -->
+{#snippet pluginPictureBox(pic: { src: string; width: number })}
+  <span
+    class="relative mr-1 flex-none self-stretch overflow-hidden rounded-md bg-ink/5"
+    style:width="{pic.width}px"
+    style:min-height="{PATCH_PICTURE_HEIGHT_PX}px"
+  >
+    <img
+      src={pic.src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable="false"
+      onerror={() => (pictureFailed = true)}
+      class="pointer-events-none absolute inset-0 h-full w-full object-cover"
+    />
+  </span>
+{/snippet}
+
 <div
   class={[
-    'patch-tile group relative flex w-fit max-w-56 flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
+    'patch-tile group relative flex w-fit flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
+    picture && !artwork ? 'max-w-96' : 'max-w-56',
     shown.color && 'tile-tinted',
     shown.styleVariant === 'bold' && 'variant-bold',
     shown.styleVariant === 'outline' && 'variant-outline',
@@ -460,6 +515,9 @@
       />
     {:else if layout.shown.length > 0}
       <div class="flex items-start gap-1">
+        {#if picture}
+          {@render pluginPictureBox(picture)}
+        {/if}
         <div
           class="grid gap-x-1.5 gap-y-1"
           style:grid-template-columns="repeat({layout.cols}, 2.75rem)"
@@ -487,6 +545,13 @@
             >+{layout.hidden}</span
           >
         {/if}
+      </div>
+    {:else if picture}
+      <div class="flex items-center gap-2">
+        {@render pluginPictureBox(picture)}
+        <span class="min-w-0 truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
+          >{patch.pluginName}</span
+        >
       </div>
     {:else}
       <span class="truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
@@ -518,9 +583,9 @@
      --module-tint, same lightness clamps in both themes. Kept local rather
      than shared: the card's rules carry glow tokens, hover states and bypass
      variants a static tile has no use for. A patch's *texture* is deliberately
-     not mirrored — at tile scale the patterns alias into noise — and neither is
-     its picture choice, which is about the plugin's picture on the card. Both
-     are still set from the Look popover; they show once the patch is loaded. */
+     not mirrored — at tile scale the patterns alias into noise; it is still set
+     from the Look popover and shows once the patch is loaded. Its picture
+     choice is mirrored, by the plugin picture beside the knob grid. */
   /* The transform is for the drag ghost: Chromium snapshots a dragged element
      without isolating it from its parent, so the pixels behind the rounded
      corners — the drawer's chrome — ride into the ghost as opaque squares. A

@@ -21,18 +21,27 @@
     HiddenPlugin,
     Patch,
     PluginInfo,
+    RackPictures,
   } from '../../lib/engine/types';
   import { pluginIdentityKey } from '../../lib/engine/patches';
   import {
     drawerPictureFor,
     EMPTY_THUMBNAILS,
+    pictureCopyFor,
+    pluginPictureFor,
     thumbnailFor,
     thumbnailSizeFor,
     thumbnailStatusFor,
     type PictureSize,
     type PluginThumbnailState,
   } from '../../lib/engine/pluginThumbnails';
-  import { drawnPictureHeight, type PictureBox } from './drawerPicture';
+  import {
+    PATCH_PICTURE_HEIGHT_PX,
+    drawnPictureHeight,
+    patchPictureWidth,
+    type PictureBox,
+  } from './drawerPicture';
+  import { MAX_PICTURE_ASPECT, MIN_PICTURE_ASPECT } from '../module/cardPicture';
   import { devicePixelRatio } from '../../lib/devicePixels.svelte';
   import {
     HIDE_PLUGIN_DRAG_TYPE,
@@ -131,6 +140,10 @@
     /** The chrome's zoom (`AppSettings.uiScale`), which the drawer is drawn
         at: part of how many pixels a plugin picture covers. */
     uiScale?: number;
+    /** Whether module cards show their picture (`AppSettings.rackPictures`).
+        A patch tile previews the card its drop creates, so it follows the
+        same rule for the plugin picture it draws (issue #90). */
+    rackPictures?: RackPictures;
     /** How tall the drawer may grow right now, in the same pre-scale CSS
         pixels — the workspace's measured height, so "fully expanded" means
         exactly that and no further. */
@@ -209,6 +222,7 @@
     onSetCollapsedMakers,
     pluginSize = 'medium',
     uiScale = 1,
+    rackPictures = 'perModule',
     onSetPluginSize,
     maxHeight,
     lowered,
@@ -564,6 +578,23 @@
     return drawerPictureFor(thumbnails, plugin, height) ?? '';
   }
 
+  /** The plugin picture a patch tile draws beside its knob grid (issue #90):
+      the patch's plugin's, by the same name + format identity the card the
+      drop creates uses, at the copy that covers its box at this scale. */
+  function patchTilePicture(patch: Patch) {
+    const plugin = { name: patch.pluginName, format: patch.pluginFormat };
+    const picture = pluginPictureFor(thumbnails, plugin);
+    if (!picture) return undefined;
+    const width = patchPictureWidth(picture.size, MIN_PICTURE_ASPECT, MAX_PICTURE_ASPECT);
+    const box: PictureBox = { height: PATCH_PICTURE_HEIGHT_PX, minWidth: width };
+    const height = drawnPictureHeight(
+      picture.size ?? { width: 600, height: 400 },
+      box,
+      pictureScale,
+    );
+    return { src: pictureCopyFor(picture, height), width };
+  }
+
   /** The picture menu's preview box (`w-64` less its padding, at 3:2). */
   const MENU_PREVIEW: PictureBox = { height: 163, minWidth: 244 };
 
@@ -647,6 +678,8 @@
               pluginIdentityKey(entry.patch.pluginName, entry.patch.pluginFormat),
             )}
             revealed={revealedIds.has(entry.patch.id)}
+            pluginPicture={patchTilePicture(entry.patch)}
+            {rackPictures}
             onDragStart={(payload) => {
               // A plain drag leaves for the rack, but stays armed for the
               // mid-drag conversion — coming back over the drawer.

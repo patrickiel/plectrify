@@ -2225,6 +2225,7 @@
               onSetCollapsedMakers={(makers) => onSetAppSettings({ drawerCollapsedMakers: makers })}
               pluginSize={appSettings.drawerPluginSize}
               uiScale={appSettings.uiScale}
+              rackPictures={appSettings.rackPictures}
               onSetPluginSize={(size) => onSetAppSettings({ drawerPluginSize: size })}
               maxHeight={drawerMaxHeight}
               lowered={insertDrawerSunk}
