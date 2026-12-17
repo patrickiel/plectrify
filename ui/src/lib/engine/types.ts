@@ -296,13 +296,16 @@ export interface Patch {
       accent colour, style variant, icon, texture and picture choice, as on
       `RackModule`.
       Loading applies whichever of these the patch carries; unset means the
-      card keeps what it has. */
+      card keeps what it has. A look field may also be `null`: the patch asks
+      for that dimension's default outright (no colour, subtle, no icon, no
+      texture, picture shown), so loading it clears the card's — what picking
+      "No colour" on a drawer tile stores (issue #91; `LookChange`). */
   displayName?: string;
-  color?: string;
-  styleVariant?: ModuleStyleVariant;
-  icon?: ModuleIcon;
-  texture?: ModuleTexture;
-  picture?: ModulePicture;
+  color?: string | null;
+  styleVariant?: ModuleStyleVariant | null;
+  icon?: ModuleIcon | null;
+  texture?: ModuleTexture | null;
+  picture?: ModulePicture | null;
   knobs: KnobDef[];
   /** The drawer heading the user filed this patch under — a single heading,
       not a path. Absent means "derive one": an installed pack's patch takes

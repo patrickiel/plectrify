@@ -23,15 +23,8 @@
   import { CARD_PICTURE_PX, cardPictureWidth, showsCardPicture } from './cardPicture';
   import type { PatchGroup } from '../../lib/engine/drawerGroups';
   import type { ModuleStyleUpdate } from '../../lib/engine/EngineBridge';
-  import {
-    MODULE_ICONS,
-    MODULE_STYLE_VARIANTS,
-    MODULE_TEXTURES,
-    type ModuleIcon,
-    type ModuleStyleVariant,
-    type ModuleTexture,
-  } from '../../lib/engine/moduleAppearance';
-  import { MODULE_GLYPHS } from '../../lib/components/icons/moduleGlyphs';
+  import { applyLookChange } from '../../lib/engine/moduleAppearance';
+  import LookPicker from './LookPicker.svelte';
   import ModuleGlyph from '../../lib/components/icons/ModuleGlyph.svelte';
   import { describeTrigger } from '../../lib/engine/midi';
   import Knob from '../knob/Knob.svelte';
@@ -197,21 +190,6 @@
     onSelectTone3000Model,
   }: Props = $props();
 
-  // A small, deliberately distinguishable palette of accent colours. Kept short
-  // so choices stay visually distinct; `null` clears the tint. These values are
-  // persisted per module, so they are stored as-is and tuned for the dark panel;
-  // the light theme clamps their lightness at render time (see .module-tinted).
-  const PALETTE: Array<{ name: string; value: string }> = [
-    { name: 'Red', value: '#ef4444' },
-    { name: 'Orange', value: '#f97316' },
-    { name: 'Amber', value: '#f59e0b' },
-    { name: 'Green', value: '#22c55e' },
-    { name: 'Teal', value: '#14b8a6' },
-    { name: 'Blue', value: '#3b82f6' },
-    { name: 'Violet', value: '#8b5cf6' },
-    { name: 'Pink', value: '#ec4899' },
-  ];
-
   // True while the title is being edited inline (edit mode + name clicked).
   // A writable derived: set by the title's click, and reset whenever edit mode
   // toggles — leaving edit mode cancels an inline rename.
@@ -264,55 +242,25 @@
   });
   // The kebab itself, so the card's right-click can open the menu through it.
   let moreBtnEl = $state<HTMLButtonElement>();
-  // Option currently hovered/focused in that popover, one slot per dimension.
-  // The card wears it while it's set, so a choice can be judged on the real
-  // module before committing; `''` previews the cleared state, hence null
-  // (not '') as the "no preview".
+  // The look option currently hovered or focused on the Appearance page
+  // (LookPicker reports it). The card wears it while it is set, so a choice
+  // can be judged on the real module before committing.
   //
-  // Closing has to drop the previews with it — the option unmounts under the
+  // Closing has to drop the preview with it — the option unmounts under the
   // pointer, so its own pointerleave never arrives. The panel can close from
-  // inside Popover (Escape, outside click), so the previews are tied to the
-  // open state rather than to any one close path: writable deriveds, reset
+  // inside Popover (Escape, outside click), so the preview is tied to the
+  // open state rather than to any one close path: a writable derived, reset
   // whenever the menu opens or closes. `menuPage` above goes back the same way.
-  let previewColor = $derived.by((): string | null => {
+  let lookPreview = $derived.by((): ModuleStyleUpdate => {
     void menuOpen;
-    return null;
-  });
-  let previewVariant = $derived.by((): ModuleStyleVariant | '' | null => {
-    void menuOpen;
-    return null;
-  });
-  let previewIcon = $derived.by((): ModuleIcon | '' | null => {
-    void menuOpen;
-    return null;
-  });
-  let previewTexture = $derived.by((): ModuleTexture | '' | null => {
-    void menuOpen;
-    return null;
+    return {};
   });
   // What the card actually renders: the preview wins over the saved look.
-  const shownColor = $derived(previewColor ?? module.color);
-  const shownVariant = $derived((previewVariant ?? module.styleVariant ?? 'subtle') || 'subtle');
-  const shownIcon = $derived(previewIcon === null ? module.icon : previewIcon || undefined);
-  const shownTexture = $derived(
-    previewTexture === null ? module.texture : previewTexture || undefined,
-  );
-  // The saved (not previewed) selection each picker section highlights.
-  const currentVariant = $derived(module.styleVariant ?? 'subtle');
-  // A colour picked freely rather than from the palette lights the custom well.
-  const customColorActive = $derived(
-    !!module.color && !PALETTE.some((c) => c.value === module.color),
-  );
-  const VARIANT_LABELS: Record<ModuleStyleVariant, string> = {
-    subtle: 'Subtle',
-    bold: 'Bold',
-    outline: 'Outline',
-  };
-  const TEXTURE_LABELS: Record<ModuleTexture, string> = {
-    metal: 'Metal',
-    tolex: 'Tolex',
-    carbon: 'Carbon',
-  };
+  const shownLook = $derived(applyLookChange(module, lookPreview));
+  const shownColor = $derived(shownLook.color);
+  const shownVariant = $derived(shownLook.styleVariant ?? 'subtle');
+  const shownIcon = $derived(shownLook.icon);
+  const shownTexture = $derived(shownLook.texture);
   // True while the patch menu is open. Both keep the docks revealed after the
   // pointer leaves the card, so an open menu never floats over hidden controls.
   let patchMenuOpen = $state(false);
@@ -322,22 +270,6 @@
   let draggingKnobId = $state<string | null>(null);
   let dragOverPos = $state<number | null>(null);
 
-  // Picks leave the panel open: the look has four dimensions, and setting one
-  // is usually the start of setting another. Escape / outside click closes.
-  function pickColor(color: string) {
-    onSetStyle({ color: color || null });
-  }
-  function pickVariant(variant: ModuleStyleVariant) {
-    // `subtle` is the absent default and is never persisted, so old files and
-    // an explicitly-picked Subtle stay the same document.
-    onSetStyle({ styleVariant: variant === 'subtle' ? null : variant });
-  }
-  function pickIcon(icon: ModuleIcon | null) {
-    onSetStyle({ icon });
-  }
-  function pickTexture(texture: ModuleTexture | null) {
-    onSetStyle({ texture });
-  }
   /** Right-click anywhere on the card opens the same options menu — the gesture
       every rack host already answers, and what makes the kebab's placement stop
       being load-bearing: the button is the discoverable path, this is the fast
@@ -1320,10 +1252,9 @@
               <DotsThreeVerticalIcon size={18} weight="bold" aria-hidden="true" />
             </button>
           {/snippet}
-          <!-- Hovering any style option applies it to the card live (see the
-               preview state), so the choice is judged on the module rather
-               than on a 24px chip. Keyboard gets the same from each option's
-               focus/blur, so tabbing through previews as the pointer does. -->
+          <!-- Hovering any style option applies it to the card live (see
+               `lookPreview`), so the choice is judged on the module rather
+               than on a 24px chip. -->
           <div class="style-sections">
             <!-- Two pages, one at a time. The list is the menu; Appearance
                  is a place it goes, with a back button in the same corner
@@ -1524,139 +1455,14 @@
                 <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
                 <span>Appearance</span>
               </button>
-              <div class="appearance-page">
-                <section>
-                  <h4 class="style-heading">Colour</h4>
-                  <div class="color-palette" role="radiogroup" aria-label="Module colour">
-                    {#each PALETTE as c (c.value)}
-                      <button
-                        class={['swatch', { 'swatch-selected': module.color === c.value }]}
-                        style={`--swatch:${c.value}`}
-                        onclick={() => pickColor(c.value)}
-                        onpointerenter={() => (previewColor = c.value)}
-                        onpointerleave={() => (previewColor = null)}
-                        onfocus={() => (previewColor = c.value)}
-                        onblur={() => (previewColor = null)}
-                        aria-label={c.name}
-                        {@attach tooltip(c.name)}
-                        role="radio"
-                        aria-checked={module.color === c.value}
-                      ></button>
-                    {/each}
-                    <!-- Free pick, styled as a ninth swatch. The native dialog
-                     previews live via `input` and commits once on `change`,
-                     so a drag around the wheel is one persisted edit. -->
-                    <input
-                      type="color"
-                      class={['swatch swatch-custom', { 'swatch-selected': customColorActive }]}
-                      value={module.color ?? '#14b8a6'}
-                      oninput={(e) => (previewColor = e.currentTarget.value)}
-                      onchange={(e) => {
-                        previewColor = null;
-                        pickColor(e.currentTarget.value);
-                      }}
-                      aria-label="Custom colour"
-                      {@attach tooltip('Custom colour')}
-                    />
-                    <button
-                      class={['swatch swatch-none', { 'swatch-selected': !module.color }]}
-                      onclick={() => pickColor('')}
-                      onpointerenter={() => (previewColor = '')}
-                      onpointerleave={() => (previewColor = null)}
-                      onfocus={() => (previewColor = '')}
-                      onblur={() => (previewColor = null)}
-                      aria-label="No colour"
-                      {@attach tooltip('No colour')}
-                      role="radio"
-                      aria-checked={!module.color}
-                    ></button>
-                  </div>
-                </section>
-                <section>
-                  <h4 class="style-heading">Style</h4>
-                  <div class="option-row" role="radiogroup" aria-label="Card style">
-                    {#each MODULE_STYLE_VARIANTS as v (v)}
-                      <button
-                        class={['option-pill', { 'option-selected': currentVariant === v }]}
-                        onclick={() => pickVariant(v)}
-                        onpointerenter={() => (previewVariant = v === 'subtle' ? '' : v)}
-                        onpointerleave={() => (previewVariant = null)}
-                        onfocus={() => (previewVariant = v === 'subtle' ? '' : v)}
-                        onblur={() => (previewVariant = null)}
-                        role="radio"
-                        aria-checked={currentVariant === v}>{VARIANT_LABELS[v]}</button
-                      >
-                    {/each}
-                  </div>
-                </section>
-                <section>
-                  <h4 class="style-heading">Icon</h4>
-                  <div class="icon-grid" role="radiogroup" aria-label="Module icon">
-                    {#each MODULE_ICONS as ic (ic)}
-                      <button
-                        class={['icon-cell', { 'option-selected': module.icon === ic }]}
-                        onclick={() => pickIcon(ic)}
-                        onpointerenter={() => (previewIcon = ic)}
-                        onpointerleave={() => (previewIcon = null)}
-                        onfocus={() => (previewIcon = ic)}
-                        onblur={() => (previewIcon = null)}
-                        aria-label={MODULE_GLYPHS[ic].label}
-                        {@attach tooltip(MODULE_GLYPHS[ic].label)}
-                        role="radio"
-                        aria-checked={module.icon === ic}
-                      >
-                        <ModuleGlyph icon={ic} size={20} />
-                      </button>
-                    {/each}
-                    <button
-                      class={['icon-cell option-none', { 'option-selected': !module.icon }]}
-                      onclick={() => pickIcon(null)}
-                      onpointerenter={() => (previewIcon = '')}
-                      onpointerleave={() => (previewIcon = null)}
-                      onfocus={() => (previewIcon = '')}
-                      onblur={() => (previewIcon = null)}
-                      aria-label="No icon"
-                      {@attach tooltip('No icon')}
-                      role="radio"
-                      aria-checked={!module.icon}
-                    ></button>
-                  </div>
-                </section>
-                <section>
-                  <h4 class="style-heading">Texture</h4>
-                  <div class="option-row" role="radiogroup" aria-label="Card texture">
-                    {#each MODULE_TEXTURES as t (t)}
-                      <button
-                        class={[
-                          `texture-chip texture-${t}`,
-                          { 'option-selected': module.texture === t },
-                        ]}
-                        onclick={() => pickTexture(t)}
-                        onpointerenter={() => (previewTexture = t)}
-                        onpointerleave={() => (previewTexture = null)}
-                        onfocus={() => (previewTexture = t)}
-                        onblur={() => (previewTexture = null)}
-                        aria-label={TEXTURE_LABELS[t]}
-                        {@attach tooltip(TEXTURE_LABELS[t])}
-                        role="radio"
-                        aria-checked={module.texture === t}
-                      ></button>
-                    {/each}
-                    <button
-                      class={['texture-chip option-none', { 'option-selected': !module.texture }]}
-                      onclick={() => pickTexture(null)}
-                      onpointerenter={() => (previewTexture = '')}
-                      onpointerleave={() => (previewTexture = null)}
-                      onfocus={() => (previewTexture = '')}
-                      onblur={() => (previewTexture = null)}
-                      aria-label="No texture"
-                      {@attach tooltip('No texture')}
-                      role="radio"
-                      aria-checked={!module.texture}
-                    ></button>
-                  </div>
-                </section>
-              </div>
+              <!-- Picks leave the panel open: the look has four dimensions,
+                   and setting one is usually the start of setting another.
+                   Escape / outside click closes. -->
+              <LookPicker
+                look={module}
+                onPick={onSetStyle}
+                onPreview={(preview) => (lookPreview = preview)}
+              />
             {/if}
           </div>
         </Popover>
@@ -2136,42 +1942,8 @@
     border-bottom-color: color-mix(in srgb, var(--module-tint) 60%, transparent);
   }
 
-  /* Textures: background-image only, so they layer under whatever
-     background-color the tint rules above chose, with or without a colour.
-     Drawn from the theme's ink/void so both themes shade them natively —
-     except the tolex noise, whose data-URI grain is theme-fixed dark and
-     quiet enough (α 0.10) to pass on a light panel. */
-  .texture-metal {
-    background-image:
-      repeating-linear-gradient(
-        180deg,
-        color-mix(in srgb, var(--color-ink) 4%, transparent) 0 1px,
-        transparent 1px 3px
-      ),
-      linear-gradient(
-        105deg,
-        transparent 40%,
-        color-mix(in srgb, var(--color-ink) 6%, transparent) 50%,
-        transparent 60%
-      );
-  }
-  .texture-tolex {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.38' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.28 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-size: 120px 120px;
-  }
-  .texture-carbon {
-    background-image:
-      radial-gradient(color-mix(in srgb, var(--color-void) 35%, transparent) 15%, transparent 16%),
-      radial-gradient(color-mix(in srgb, var(--color-void) 35%, transparent) 15%, transparent 16%),
-      radial-gradient(color-mix(in srgb, var(--color-ink) 6%, transparent) 15%, transparent 20%),
-      radial-gradient(color-mix(in srgb, var(--color-ink) 6%, transparent) 15%, transparent 20%);
-    background-size: 12px 12px;
-    background-position:
-      0 0,
-      6px 6px,
-      0 1px,
-      6px 7px;
-  }
+  /* Textures (.texture-metal, -tolex, -carbon) are global, in app.css: the
+     look picker's chips wear the same classes, so the two share one copy. */
 
   /* Light theme. Two things have to be restated here rather than inherited:
 
@@ -2201,74 +1973,6 @@
     }
   }
 
-  .color-palette {
-    display: grid;
-    grid-template-columns: repeat(5, auto);
-    gap: 8px;
-  }
-  .swatch {
-    width: 24px;
-    height: 24px;
-    border: 2px solid transparent;
-    /* The panel is portaled to <body>, so the card's --dock-radius is out of
-       scope here; every rule in it carries the same literal fallback. */
-    border-radius: var(--dock-radius, 8px);
-    background: var(--swatch);
-    box-shadow: inset 0 1px 2px color-mix(in srgb, var(--color-void) 40%, transparent);
-    cursor: pointer;
-    transition: transform 0.15s ease;
-  }
-  .swatch:hover {
-    transform: scale(1.15);
-  }
-  .swatch-selected {
-    border-color: var(--color-ink);
-    box-shadow: 0 0 10px color-mix(in srgb, var(--swatch, var(--color-ink)) 55%, transparent);
-  }
-
-  /* The "clear colour" swatch: a hollow circle with a diagonal slash. */
-  .swatch-none {
-    background:
-      linear-gradient(
-        to top left,
-        transparent calc(50% - 1px),
-        color-mix(in srgb, var(--color-danger) 80%, transparent) calc(50% - 1px),
-        color-mix(in srgb, var(--color-danger) 80%, transparent) calc(50% + 1px),
-        transparent calc(50% + 1px)
-      ),
-      color-mix(in srgb, var(--color-ink) 8%, transparent);
-    border-color: color-mix(in srgb, var(--color-ink) 25%, transparent);
-  }
-  .swatch-none.swatch-selected {
-    border-color: var(--color-ink);
-  }
-
-  /* The custom-colour well: a native colour input dressed as a ninth swatch,
-     ringed by a colour wheel so it reads as "any colour" next to the fixed
-     eight. The inner webkit swatch shows the current value. */
-  .swatch-custom {
-    appearance: none;
-    padding: 3px;
-    background: conic-gradient(
-      #ef4444,
-      #f59e0b,
-      #22c55e,
-      #14b8a6,
-      #3b82f6,
-      #8b5cf6,
-      #ec4899,
-      #ef4444
-    );
-    cursor: pointer;
-  }
-  .swatch-custom::-webkit-color-swatch-wrapper {
-    padding: 0;
-  }
-  .swatch-custom::-webkit-color-swatch {
-    border: none;
-    border-radius: 3px;
-  }
-
   /* The options panel: a list of rows, plus the appearance pickers when the
      last one is open. */
   .style-sections {
@@ -2280,85 +1984,6 @@
     overflow-y: auto;
     padding: 10px;
   }
-  .style-heading {
-    margin: 0 0 6px;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.8px;
-    color: var(--color-muted);
-    text-transform: uppercase;
-  }
-  .option-row {
-    display: flex;
-    gap: 6px;
-  }
-  .option-pill {
-    flex: 1;
-    padding: 4px 0;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--color-muted);
-    border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
-    border-radius: var(--dock-radius, 8px);
-    cursor: pointer;
-    transition:
-      border-color 0.15s ease,
-      color 0.15s ease;
-  }
-  .icon-grid {
-    display: grid;
-    grid-template-columns: repeat(5, auto);
-    gap: 6px;
-  }
-  .icon-cell {
-    display: inline-flex;
-    width: 34px;
-    height: 34px;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-muted);
-    border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
-    border-radius: var(--dock-radius, 8px);
-    cursor: pointer;
-    transition:
-      border-color 0.15s ease,
-      color 0.15s ease;
-  }
-  /* Texture chips carry the real texture classes, so each chip is its own
-     preview on the panel background. */
-  .texture-chip {
-    flex: 1;
-    height: 26px;
-    background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
-    border-radius: var(--dock-radius, 8px);
-    cursor: pointer;
-    transition: border-color 0.15s ease;
-  }
-  .option-pill:hover,
-  .icon-cell:hover,
-  .texture-chip:hover {
-    color: var(--color-ink);
-    border-color: color-mix(in srgb, var(--color-ink) 35%, transparent);
-  }
-  /* The "clear" cell shared by the icon and texture rows: the same diagonal
-     slash as the no-colour swatch. */
-  .option-none {
-    background:
-      linear-gradient(
-        to top left,
-        transparent calc(50% - 1px),
-        color-mix(in srgb, var(--color-danger) 80%, transparent) calc(50% - 1px),
-        color-mix(in srgb, var(--color-danger) 80%, transparent) calc(50% + 1px),
-        transparent calc(50% + 1px)
-      ),
-      color-mix(in srgb, var(--color-ink) 8%, transparent);
-  }
-  .option-selected {
-    color: var(--color-ink);
-    border-color: var(--color-ink);
-  }
-
   /* The header glyph wears the accent in scope — the module's tint when it
      has one, the app accent otherwise — matching the knob indicators. */
   .module-glyph {
@@ -2660,13 +2285,6 @@
   }
   .menu-back:hover {
     color: var(--color-ink);
-  }
-  /* The four pickers, one under the other. No rule down the left and no
-     indent: the page is the group now, and its own edge is the panel's. */
-  .appearance-page {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
   }
   .menu-row-dot {
     flex: none;

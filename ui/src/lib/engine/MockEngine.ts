@@ -40,6 +40,7 @@ import { noiseGateShapeFromEngine, noiseGateSteadyReductionDb } from './noiseGat
 import {
   asModuleColor,
   asModuleIcon,
+  applyLookChange,
   asModulePicture,
   asModuleTexture,
   asStyleVariant,
@@ -52,6 +53,8 @@ import {
   mergePatches,
   patchTitleOverride,
   storedFromModule,
+  storedLookChange,
+  patchLookOf,
   toPatch,
   type StoredPatch,
 } from './patches';
@@ -1674,11 +1677,7 @@ export class MockEngine implements EngineBridge {
       // still names the card: the drawer tile showed the patch's name, and
       // the drop must produce the module the tile promised.
       displayName: patchTitleOverride(patch) ?? patch.name,
-      color: patch.color ?? module.color,
-      styleVariant: patch.styleVariant,
-      icon: patch.icon,
-      texture: patch.texture,
-      picture: patch.picture,
+      ...applyLookChange(module, patchLookOf(patch)),
       tone3000: patch.tone3000,
       params: withMockState(knobsFromPatch(patch), patch.state),
     };
@@ -2296,11 +2295,18 @@ export class MockEngine implements EngineBridge {
             // neither leaves the module's own name and colour alone. A TONE3000
             // patch always names the card â€” the tone is its identity.
             displayName: patchTitleOverride(patch) ?? m.displayName,
-            color: patch.color ?? m.color,
-            styleVariant: patch.styleVariant ?? m.styleVariant,
-            icon: patch.icon ?? m.icon,
-            texture: patch.texture ?? m.texture,
-            picture: patch.picture ?? m.picture,
+            // A look field the patch sets to its default outright ("none",
+            // picked on the drawer tile) clears the card's instead.
+            ...applyLookChange(
+              {
+                color: m.color,
+                styleVariant: m.styleVariant,
+                icon: m.icon,
+                texture: m.texture,
+                picture: m.picture,
+              },
+              patchLookOf(patch),
+            ),
             // Unconditional, unlike the look: this is which tone is playing
             // now, so an ordinary patch loaded over a TONE3000 one clears it.
             tone3000: patch.tone3000,
@@ -2326,6 +2332,14 @@ export class MockEngine implements EngineBridge {
     // '' clears, so the heading goes back to being derived rather than
     // pinned to an empty one.
     this.writePatch(patchId, { ...existing, category: category.trim() || undefined });
+  }
+
+  setPatchLook(patchId: string, look: ModuleStyleUpdate): void {
+    const existing = this.storedPatches[patchId];
+    if (!existing) return;
+    // The look alone: no capture, so the saved values (this engine's tone)
+    // and the mapping stay as stored. JuceEngine's twin.
+    this.writePatch(patchId, { ...existing, ...storedLookChange(look) });
   }
 
   deletePatch(patchId: string): void {

@@ -472,3 +472,46 @@
     }
   }
 }
+
+/* Module card textures: background-image only, so they layer under whatever
+   background-color a card's tint rules chose, with or without a colour.
+   Global rather than ModuleCard's own because the look picker's texture chips
+   (LookPicker.svelte) wear the same classes as their preview — one copy, so a
+   chip can never show a material the card does not. Unlayered, like the
+   card's scoped rules, and nothing on the card sets `background-image`; the
+   two states that blank a card (bypassed, missing) use the `background`
+   shorthand at a higher specificity, which still wins over these.
+   Drawn from the theme's ink/void so both themes shade them natively —
+   except the tolex noise, whose data-URI grain is theme-fixed dark and
+   quiet enough (α 0.10) to pass on a light panel. */
+.texture-metal {
+  background-image:
+    repeating-linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-ink) 4%, transparent) 0 1px,
+      transparent 1px 3px
+    ),
+    linear-gradient(
+      105deg,
+      transparent 40%,
+      color-mix(in srgb, var(--color-ink) 6%, transparent) 50%,
+      transparent 60%
+    );
+}
+.texture-tolex {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.38' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.28 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 120px 120px;
+}
+.texture-carbon {
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--color-void) 35%, transparent) 15%, transparent 16%),
+    radial-gradient(color-mix(in srgb, var(--color-void) 35%, transparent) 15%, transparent 16%),
+    radial-gradient(color-mix(in srgb, var(--color-ink) 6%, transparent) 15%, transparent 20%),
+    radial-gradient(color-mix(in srgb, var(--color-ink) 6%, transparent) 15%, transparent 20%);
+  background-size: 12px 12px;
+  background-position:
+    0 0,
+    6px 6px,
+    0 1px,
+    6px 7px;
+}

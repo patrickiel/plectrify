@@ -48,6 +48,7 @@ import type {
   ModuleTexture,
 } from './moduleAppearance';
 import {
+  applyLookChange,
   asModuleColor,
   asModuleIcon,
   asModulePicture,
@@ -93,6 +94,7 @@ import {
   patchTitleOverride,
   sharedPatchIdsFrom,
   storedFromModule,
+  storedLookChange,
   toPatch,
   type StoredPatch,
 } from './patches';
@@ -1514,17 +1516,20 @@ export class JuceEngine implements EngineBridge {
     if (!patch) return undefined;
     const m = this.metaFor(moduleId);
     // The card's look travels with the mapping, so a patch restores the module
-    // it was saved from. Assigned only when the patch carries one: a patch
+    // it was saved from. Only what the patch carries is applied: a patch
     // written before this, or a pack's mapping-only one, leaves the card as it
-    // is rather than blanking a name and colour the user chose. A TONE3000
-    // patch always names the card, since the tone is the card's identity.
+    // is rather than blanking a name and colour the user chose — while a field
+    // the patch sets to the default outright (`null`, picked on its drawer
+    // tile) clears the card's. A TONE3000 patch always names the card, since
+    // the tone is the card's identity.
     const title = patchTitleOverride(patch);
     if (title !== undefined) m.displayName = title;
-    if (patch.color !== undefined) m.color = patch.color;
-    if (patch.styleVariant !== undefined) m.styleVariant = patch.styleVariant;
-    if (patch.icon !== undefined) m.icon = patch.icon;
-    if (patch.texture !== undefined) m.texture = patch.texture;
-    if (patch.picture !== undefined) m.picture = patch.picture;
+    const look = applyLookChange(m, patch);
+    m.color = look.color;
+    m.styleVariant = look.styleVariant;
+    m.icon = look.icon;
+    m.texture = look.texture;
+    m.picture = look.picture;
     // Assigned unconditionally, unlike the look above: this says which tone the
     // module is playing *now*, so loading an ordinary patch over a TONE3000 one
     // has to clear it. A stale credit is worse than none.
@@ -1613,6 +1618,15 @@ export class JuceEngine implements EngineBridge {
     void this.rewritePatchDoc(patchId, path, { category: category.trim() || undefined });
   }
 
+  setPatchLook(patchId: string, look: ModuleStyleUpdate): void {
+    const path = patchPath(patchId);
+    if (!path || !this.isUserPatch(patchId)) return;
+    // One more caller of the read-modify-write below, and deliberately not of
+    // updatePatch: no capture, so recolouring a patch can never change how it
+    // sounds, and a patch whose plugin is not installed can be restyled too.
+    void this.rewritePatchDoc(patchId, path, storedLookChange(look));
+  }
+
   /** Editing a patch's metadata is a read-modify-write: the edited field
       shares a file with the tone, which is not held in memory, so the document
       has to come back off disk to be written around the change. A file that
@@ -1621,17 +1635,21 @@ export class JuceEngine implements EngineBridge {
   private async rewritePatchDoc(
     patchId: string,
     path: string,
-    change: Pick<Partial<StoredPatch>, 'name' | 'displayName' | 'category'>,
+    change: Omit<Partial<StoredPatch>, 'knobs' | 'state' | 'pluginVersion' | 'tone3000'>,
   ): Promise<void> {
     const doc = await this.readPatch(patchId);
     if (!doc) {
       console.error(`Cannot edit ${patchId}: ${path} could not be read`);
       return;
     }
+    const next = { ...doc, ...change };
+    // The list entry is re-derived from the document rather than patched with
+    // the change, because the two spell a look differently: the file says
+    // "none" where the list says null (see patchLookOf).
     this.patches = this.patches
-      .map((p) => (p.id === patchId ? { ...p, ...change } : p))
+      .map((p) => (p.id === patchId ? { ...p, ...toPatch(patchId, next) } : p))
       .sort(byName);
-    this.writePatch(path, { ...doc, ...change });
+    this.writePatch(path, next);
   }
 
   deletePatch(patchId: string): void {
@@ -3227,11 +3245,7 @@ export class JuceEngine implements EngineBridge {
       // leave-alone: there an absent override protects the user's rename.)
       this.meta.set(clientId, {
         displayName: patchTitleOverride(patch) ?? patch.name,
-        color: patch.color,
-        styleVariant: patch.styleVariant,
-        icon: patch.icon,
-        texture: patch.texture,
-        picture: patch.picture,
+        ...applyLookChange({}, patch),
         tone3000: patch.tone3000,
         knobs: normalizePositions(
           patch.knobs.map((k) => ({

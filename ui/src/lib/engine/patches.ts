@@ -7,6 +7,7 @@ import type {
   ModuleTexture,
 } from './moduleAppearance';
 import { asModuleIcon, asModulePicture, asModuleTexture, asStyleVariant } from './moduleAppearance';
+import type { LookChange } from './moduleAppearance';
 import { normalizePositions } from './knobLayout';
 import { isTone3000Provenance, type Tone3000Provenance } from './tone3000';
 
@@ -32,6 +33,11 @@ import { isTone3000Provenance, type Tone3000Provenance } from './tone3000';
 export const PATCH_DIR = 'patches';
 
 const PATCH_EXT = '.patch';
+
+/** What a stored look field holds when the patch asks for the default
+    explicitly — see `StoredPatch`. Colour, icon and texture have no named
+    default, so they share this word; the other two name theirs. */
+const STORED_NONE = 'none';
 
 /** Ids that may be turned into a file name. Ids come off disk — a file the
     user can rename, or a pack that was built elsewhere — so one must not be
@@ -62,12 +68,20 @@ export interface StoredPatch {
       a patch that looks unsaved (see `storedFromModule`). The look fields are
       absent when the module was left at its defaults, and absent means "leave
       the card alone" on load: patches written before any of these fields carry
-      none of them, and a pack may ship a mapping with no look of its own. */
+      none of them, and a pack may ship a mapping with no look of its own.
+
+      A look field can also hold the default *by name* — `"none"` for colour,
+      icon and texture, `"subtle"` and `"show"` for the two that have a named
+      default — which is a patch asking for that default rather than leaving
+      the card alone. Only the drawer tile's look picker writes these (issue
+      #91): saving from a module still writes nothing for a default, so what a
+      save does is unchanged. A build older than this reads `"none"` as an id
+      it does not know and leaves the card alone, which is what it always did. */
   displayName?: string;
   color?: string;
   styleVariant?: ModuleStyleVariant;
-  icon?: ModuleIcon;
-  texture?: ModuleTexture;
+  icon?: ModuleIcon | typeof STORED_NONE;
+  texture?: ModuleTexture | typeof STORED_NONE;
   picture?: ModulePicture;
   knobs: Patch['knobs'];
   /** The drawer heading the user filed this patch under. See `Patch.category`;
@@ -264,11 +278,7 @@ export function toPatch(id: string, doc: StoredPatch, readOnly = false, devSourc
     pluginName: doc.pluginName,
     pluginFormat: doc.pluginFormat,
     displayName: doc.displayName,
-    color: doc.color,
-    styleVariant: asStyleVariant(doc.styleVariant),
-    icon: asModuleIcon(doc.icon),
-    texture: asModuleTexture(doc.texture),
-    picture: asModulePicture(doc.picture),
+    ...patchLookOf(doc),
     knobs: doc.knobs,
     category: doc.category,
     order: typeof doc.order === 'number' && Number.isFinite(doc.order) ? doc.order : undefined,
@@ -278,6 +288,32 @@ export function toPatch(id: string, doc: StoredPatch, readOnly = false, devSourc
   // Only ever together: a patch the repo has sources for is still a pack
   // patch, and everything that reads `readOnly` must keep seeing one.
   return devSource ? { ...patch, readOnly: true, devSource: true } : { ...patch, readOnly: true };
+}
+
+/** A stored patch's look in `Patch` form: absent stays absent ("leave the card
+    alone"), a named default becomes `null` ("clear the card's"), and an id this
+    build does not know degrades to absent rather than rejecting the patch. */
+export function patchLookOf(doc: StoredPatch): LookChange {
+  return {
+    color: doc.color === STORED_NONE ? null : doc.color,
+    styleVariant: doc.styleVariant === 'subtle' ? null : asStyleVariant(doc.styleVariant),
+    icon: doc.icon === STORED_NONE ? null : asModuleIcon(doc.icon),
+    texture: doc.texture === STORED_NONE ? null : asModuleTexture(doc.texture),
+    picture: doc.picture === 'show' ? null : asModulePicture(doc.picture),
+  };
+}
+
+/** The stored fields for a look change made on a patch: only the fields the
+    change names, a `null` written as that field's named default, so a pick of
+    "No colour" survives the round trip as a request and not as silence. */
+export function storedLookChange(change: LookChange): Partial<StoredPatch> {
+  const out: Partial<StoredPatch> = {};
+  if (change.color !== undefined) out.color = change.color ?? STORED_NONE;
+  if (change.styleVariant !== undefined) out.styleVariant = change.styleVariant ?? 'subtle';
+  if (change.icon !== undefined) out.icon = change.icon ?? STORED_NONE;
+  if (change.texture !== undefined) out.texture = change.texture ?? STORED_NONE;
+  if (change.picture !== undefined) out.picture = change.picture ?? 'show';
+  return out;
 }
 
 /** The card title a patch asks for when it lands on a module, or `undefined`

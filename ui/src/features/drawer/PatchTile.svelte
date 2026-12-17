@@ -1,6 +1,15 @@
 <script lang="ts">
-  import { DotsSixVerticalIcon, PencilSimpleIcon, TagIcon, TrashIcon } from 'phosphor-svelte';
+  import {
+    DotsSixVerticalIcon,
+    PaletteIcon,
+    PencilSimpleIcon,
+    TagIcon,
+    TrashIcon,
+  } from 'phosphor-svelte';
   import type { Patch } from '../../lib/engine/types';
+  import { applyLookChange, type LookChange } from '../../lib/engine/moduleAppearance';
+  import Popover from '../../lib/components/Popover.svelte';
+  import LookPicker from '../module/LookPicker.svelte';
   import ModuleGlyph from '../../lib/components/icons/ModuleGlyph.svelte';
   import { ROWS, cellOf, normalizePositions } from '../../lib/engine/knobLayout';
   import { patchTitleOverride } from '../../lib/engine/patches';
@@ -41,6 +50,11 @@
     onRename?: (name: string) => void;
     /** Set ('' clears) the drawer heading this patch files under. */
     onSetCategory?: (category: string) => void;
+    /** Change the patch's look — colour, style, icon, texture, picture —
+        without loading it and without recapturing its tone (issue #91). A
+        `null` field asks for the default outright, so loading the patch clears
+        it on the card. Absent leaves the tile with no Look button. */
+    onSetLook?: (look: LookChange) => void;
     onDelete?: () => void;
     /** This patch's TONE3000 capture is not on disk. Reported by the engine,
         never derived — only it knows what is actually there. */
@@ -74,6 +88,7 @@
     onDragEnd,
     onRename,
     onSetCategory,
+    onSetLook,
     onDelete,
     captureMissing = false,
     onRepair,
@@ -89,6 +104,22 @@
 
   let renaming = $state(false);
   let editingCategory = $state(false);
+  /** The Look popover is open. Holds the edit cluster revealed: the pointer is
+      over the popover, not the tile, and the button it was opened from should
+      not fade out from under the panel it anchors. */
+  let lookOpen = $state(false);
+  /** The look option hovered or focused in that popover (LookPicker reports
+      it), worn by the tile until the pointer moves on — the same preview the
+      card gives its own Appearance page. Reset whenever the popover opens or
+      closes, since the option under the pointer unmounts with the panel and
+      its pointerleave never arrives: a writable derived, like the card's. */
+  let lookPreview = $derived.by((): LookChange => {
+    void lookOpen;
+    return {};
+  });
+  /** What the tile draws: the patch's look with any preview over it. A `null`
+      in the patch (the default, asked for outright) draws as the default. */
+  const shown = $derived(applyLookChange(patch, lookPreview));
   /** The tile's size, frozen while an inline editor is open. The tile is
       sized by its content (`w-fit`), and both editors change that content —
       the rename input carries an input's ~20-character intrinsic width, and
@@ -227,13 +258,13 @@
 <div
   class={[
     'patch-tile group relative flex w-fit max-w-56 flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
-    patch.color && 'tile-tinted',
-    patch.styleVariant === 'bold' && 'variant-bold',
-    patch.styleVariant === 'outline' && 'variant-outline',
+    shown.color && 'tile-tinted',
+    shown.styleVariant === 'bold' && 'variant-bold',
+    shown.styleVariant === 'outline' && 'variant-outline',
     pluginId === undefined && 'cursor-default opacity-45 grayscale-[.5]',
     revealed && 'animate-reveal-pulse',
   ]}
-  style={patch.color ? `--module-color:${patch.color}` : undefined}
+  style={shown.color ? `--module-color:${shown.color}` : undefined}
   style:width={editSize ? `${editSize.width}px` : undefined}
   style:height={editSize ? `${editSize.height}px` : undefined}
   data-reveal-id={patch.id}
@@ -274,9 +305,9 @@
         onCancel={closeRename}
       />
     {:else}
-      {#if patch.icon}
+      {#if shown.icon}
         <span class="tile-glyph shrink-0" aria-hidden="true">
-          <ModuleGlyph icon={patch.icon} size={16} />
+          <ModuleGlyph icon={shown.icon} size={16} />
         </span>
       {/if}
       <span
@@ -332,7 +363,10 @@
              library: with 500 patches the app ran at 15 frames a second
              while the tuner's needle moved. -->
         <span
-          class="absolute inset-y-0 right-1 flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px]"
+          class={[
+            'absolute inset-y-0 right-1 flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px]',
+            lookOpen && 'opacity-100 backdrop-blur-[2px]',
+          ]}
         >
           <button
             type="button"
@@ -352,6 +386,41 @@
           >
             <TagIcon size={15} />
           </button>
+          {#if onSetLook}
+            <!-- The look, edited in place like the name and the category: a
+                 read-modify-write of the patch's own file that leaves the tone
+                 and the mapping alone — never the card's Update, which
+                 recaptures both. It opens above the tile, since the drawer can
+                 be shorter than the pickers are tall. -->
+            <Popover bind:open={lookOpen} maxHeight={480} gap={6} preferUp ariaHasPopup="dialog">
+              {#snippet trigger(props)}
+                <button
+                  {...props}
+                  class={[
+                    'cursor-pointer rounded p-1 text-muted hover:bg-ink/10 hover:text-accent',
+                    lookOpen && 'bg-ink/10 text-accent',
+                  ]}
+                  aria-label="Change the look of patch {patch.name}"
+                  {@attach tooltip('Look')}
+                >
+                  <PaletteIcon size={15} />
+                </button>
+              {/snippet}
+              <div class="look-panel">
+                <div class="look-heading">
+                  <span class="look-title">Look</span>
+                  <span class="look-hint">Applied when the patch is next loaded</span>
+                </div>
+                <LookPicker
+                  look={patch}
+                  onPick={onSetLook}
+                  onPreview={(preview) => (lookPreview = preview)}
+                  withPicture
+                  subject="Patch"
+                />
+              </div>
+            </Popover>
+          {/if}
           <button
             type="button"
             class="cursor-pointer rounded p-1 text-muted hover:bg-danger/15 hover:text-danger"
@@ -449,7 +518,9 @@
      --module-tint, same lightness clamps in both themes. Kept local rather
      than shared: the card's rules carry glow tokens, hover states and bypass
      variants a static tile has no use for. A patch's *texture* is deliberately
-     not mirrored — at tile scale the patterns alias into noise. */
+     not mirrored — at tile scale the patterns alias into noise — and neither is
+     its picture choice, which is about the plugin's picture on the card. Both
+     are still set from the Look popover; they show once the patch is loaded. */
   /* The transform is for the drag ghost: Chromium snapshots a dragged element
      without isolating it from its parent, so the pixels behind the rounded
      corners — the drawer's chrome — ride into the ghost as opaque squares. A
@@ -508,6 +579,34 @@
     :global(:root[data-theme='light']) .tile-tinted {
       --module-tint: var(--module-color);
     }
+  }
+
+  /* The Look popover's panel: the card's options panel at the same width, so
+     the shared pickers lay out the same in both. */
+  .look-panel {
+    display: flex;
+    width: 236px;
+    min-height: 0;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+    padding: 10px;
+  }
+  .look-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 2px;
+  }
+  .look-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: var(--color-ink);
+  }
+  .look-hint {
+    font-size: 10px;
+    color: var(--color-muted);
   }
 
   /* Same accent-in-scope colouring as the card's header glyph. */

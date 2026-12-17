@@ -68,3 +68,36 @@ export type ModulePicture = (typeof MODULE_PICTURES)[number];
 export function asModulePicture(v: unknown): ModulePicture | undefined {
   return oneOf(MODULE_PICTURES, v);
 }
+
+/** A card's whole look as it is worn: every field absent is that dimension's
+    default (no colour, subtle, no icon, no texture, picture shown). The shape
+    `RackModule` carries, and what the look pickers read. */
+export interface ModuleLook {
+  color?: string;
+  styleVariant?: ModuleStyleVariant;
+  icon?: ModuleIcon;
+  texture?: ModuleTexture;
+  picture?: ModulePicture;
+}
+
+/** A change to a look, one field at a time: `undefined` leaves the field as
+    it is, `null` puts it back to the default, a value sets it. The same three
+    states say three things in three places — a style update sent to a module
+    (`ModuleStyleUpdate`), a picker option being hovered, and a patch's stored
+    look, where `null` is a patch that asks for the default outright rather
+    than leaving the card alone (issue #91). */
+export type LookChange = { [K in keyof ModuleLook]?: ModuleLook[K] | null };
+
+const LOOK_KEYS = ['color', 'styleVariant', 'icon', 'texture', 'picture'] as const;
+
+/** `look` with `change` laid over it — the one rule behind a hover preview on
+    a card or a patch tile, and behind loading a patch onto a module. `look`
+    may itself be a change (a patch's look), whose `null`s read as defaults. */
+export function applyLookChange(look: LookChange, change: LookChange): ModuleLook {
+  const out: ModuleLook = {};
+  for (const key of LOOK_KEYS) {
+    const value = change[key] !== undefined ? change[key] : look[key];
+    if (value != null) (out as Record<string, unknown>)[key] = value;
+  }
+  return out;
+}

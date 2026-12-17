@@ -2225,6 +2225,7 @@
                   drawerPatchOrder: { ...appSettings.drawerPatchOrder, [sectionKey]: patchIds },
                 })}
               onSetPatchCategory={(patchId, category) => engine.setPatchCategory(patchId, category)}
+              onSetPatchLook={(patchId, look) => engine.setPatchLook(patchId, look)}
               onDeletePatch={(patchId) => engine.deletePatch(patchId)}
               onScan={scanPlugins}
               onManageBlacklist={() => (blacklistOpen = true)}
