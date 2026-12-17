@@ -24,23 +24,12 @@ import type { PluginFormat } from './legacyPlugins';
 import type { UpdateInstallState } from './updateInstall';
 import type { InstallFinished, InstallProgress, CatalogueState } from './catalogue';
 import type { Tone3000InstallEvent, Tone3000State } from './tone3000';
-import type {
-  ModuleIcon,
-  ModulePicture,
-  ModuleStyleVariant,
-  ModuleTexture,
-} from './moduleAppearance';
+import type { LookChange } from './moduleAppearance';
 
 /** A partial update to a module card's look. Per field, `undefined` leaves the
     current value alone and `null` clears it back to the default — so one call
     can change a single dimension without restating the rest. */
-export interface ModuleStyleUpdate {
-  color?: string | null;
-  styleVariant?: ModuleStyleVariant | null;
-  icon?: ModuleIcon | null;
-  texture?: ModuleTexture | null;
-  picture?: ModulePicture | null;
-}
+export type ModuleStyleUpdate = LookChange;
 
 /** Host controls the UI may write. Live/read-only fields stay out so every
     engine implementation rejects accidental writes at compile time. */
@@ -252,6 +241,16 @@ export interface EngineBridge {
       `Patch.category`). A `readOnly` patch is not the user's to refile —
       its pack's category applies. */
   setPatchCategory(patchId: string, category: string): void;
+  /** Change a saved patch's look — colour, style, icon, texture and picture
+      choice — and nothing else: no capture, so the tone, the knob mapping, the
+      category and any TONE3000 provenance stay exactly as stored (issue #91).
+      Per field, `undefined` leaves it alone and a value sets it; `null` asks
+      for the default *explicitly*, so loading the patch clears that field on
+      the card rather than leaving the card's own value standing, which is
+      what an unset field does. Modules already playing the patch keep their
+      look, as they keep their title after a rename. Ignored for a `readOnly`
+      patch, like rename. */
+  setPatchLook(patchId: string, look: ModuleStyleUpdate): void;
   /** Forget a saved patch. Ignored for a `readOnly` patch — uninstalling its
       pack is what removes it. */
   deletePatch(patchId: string): void;

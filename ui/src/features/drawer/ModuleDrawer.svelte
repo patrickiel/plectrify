@@ -14,7 +14,7 @@
   import { cubicOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { HTMLButtonAttributes } from 'svelte/elements';
-  import type { PluginScanState } from '../../lib/engine/EngineBridge';
+  import type { ModuleStyleUpdate, PluginScanState } from '../../lib/engine/EngineBridge';
   import type {
     BlacklistedPlugin,
     DrawerPluginSize,
@@ -157,6 +157,9 @@
         reports this *and* onReorderPatches, in that order: one gesture says
         both which section the patch belongs to and where in it. */
     onSetPatchCategory: (patchId: string, category: string) => void;
+    /** Change a patch's look from its tile, without loading it or touching
+        its tone — see `EngineBridge.setPatchLook`. */
+    onSetPatchLook: (patchId: string, look: ModuleStyleUpdate) => void;
     onDeletePatch: (patchId: string) => void;
     onScan: () => void;
     onManageBlacklist: () => void;
@@ -215,6 +218,7 @@
     patchOrder,
     onReorderPatches,
     onSetPatchCategory,
+    onSetPatchLook,
     onDeletePatch,
     onScan,
     onManageBlacklist,
@@ -656,6 +660,7 @@
             onReorderEnd={() => drag.endReorder()}
             onRename={(name) => onRenamePatch(entry.patch.id, name)}
             onSetCategory={(category) => onSetPatchCategory(entry.patch.id, category)}
+            onSetLook={(look) => onSetPatchLook(entry.patch.id, look)}
             onDelete={() => onDeletePatch(entry.patch.id)}
             captureMissing={missingCaptures?.has(entry.patch.id) ?? false}
             onRepair={() => onRepairPatch?.(entry.patch.id)}

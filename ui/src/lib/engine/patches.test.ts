@@ -10,11 +10,13 @@ import {
   patchFitsModule,
   patchFitsPlugin,
   patchIdsFrom,
+  patchLookOf,
   patchPath,
   patchTitleOverride,
   pluginIdentityKey,
   sharedPatchIdsFrom,
   storedFromModule,
+  storedLookChange,
   toPatch,
   type StoredPatch,
 } from './patches';
@@ -420,5 +422,73 @@ describe('plugin identity (name + format)', () => {
     expect(isStoredPatch({ ...base, pluginFormat: 'legacy' })).toBe(true);
     expect(isStoredPatch({ ...base, pluginFormat: 'vst2' })).toBe(false);
     expect(toPatch('id', { ...base, pluginFormat: 'legacy' }).pluginFormat).toBe('legacy');
+  });
+});
+
+describe('a patch look edited on its tile (issue #91)', () => {
+  const base: StoredPatch = {
+    name: 'Crunch',
+    pluginName: 'Amp',
+    knobs: [{ paramIndex: 0, label: 'Gain' }],
+    state: 'opaque-tone',
+  };
+
+  it('writes only the fields the change names', () => {
+    expect(storedLookChange({ color: '#22c55e' })).toEqual({ color: '#22c55e' });
+    expect(storedLookChange({})).toEqual({});
+  });
+
+  it('writes a default by name, so it reads back as a request rather than silence', () => {
+    const change = storedLookChange({
+      color: null,
+      styleVariant: null,
+      icon: null,
+      texture: null,
+      picture: null,
+    });
+    expect(change).toEqual({
+      color: 'none',
+      styleVariant: 'subtle',
+      icon: 'none',
+      texture: 'none',
+      picture: 'show',
+    });
+    expect(isStoredPatch({ ...base, ...change })).toBe(true);
+    expect(patchLookOf({ ...base, ...change })).toEqual({
+      color: null,
+      styleVariant: null,
+      icon: null,
+      texture: null,
+      picture: null,
+    });
+  });
+
+  it('round-trips a value through the file unchanged', () => {
+    const look = {
+      color: '#8b5cf6',
+      styleVariant: 'outline',
+      icon: 'delay',
+      texture: 'carbon',
+      picture: 'hide',
+    } as const;
+    expect(patchLookOf({ ...base, ...storedLookChange(look) })).toEqual(look);
+  });
+
+  it('keeps an absent field absent: a saved patch still leaves the card alone', () => {
+    expect(patchLookOf(base)).toEqual({
+      color: undefined,
+      styleVariant: undefined,
+      icon: undefined,
+      texture: undefined,
+      picture: undefined,
+    });
+  });
+
+  it('leaves the tone, the mapping and everything else in the document alone', () => {
+    const next = { ...base, category: 'Amps', ...storedLookChange({ color: null, icon: 'amp' }) };
+    expect(next.state).toBe('opaque-tone');
+    expect(next.knobs).toBe(base.knobs);
+    expect(next.category).toBe('Amps');
+    expect(toPatch('p1', next)).toMatchObject({ color: null, icon: 'amp', category: 'Amps' });
   });
 });
