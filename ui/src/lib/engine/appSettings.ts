@@ -16,6 +16,12 @@ import { normalizePositions } from './knobLayout';
 import { isLegacyNamDefault, namDefaultKnobs } from './tone3000';
 import { normalizeHiddenPlugins } from './hiddenPlugins';
 import {
+  DEFAULT_BACKGROUND_DIM,
+  normalizeBackgroundChoice,
+  normalizeBackgroundDim,
+  normalizeBackgroundFilter,
+} from './rackBackground';
+import {
   normalizeActiveSetlistId,
   normalizeActiveSongId,
   normalizeSetlists,
@@ -78,6 +84,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   drawerCollapsedMakers: [],
   drawerPluginSize: 'medium',
   rackPictures: 'perModule',
+  rackBackground: 'none',
+  rackBackgroundDim: DEFAULT_BACKGROUND_DIM,
+  rackBackgroundFilter: 'none',
   drawerPatchOrder: {},
   hiddenPlugins: [],
   catalogueHintDismissed: false,
@@ -366,6 +375,9 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       (['perModule', 'showAll', 'hideAll'] as const).find(
         (mode) => mode === candidate?.rackPictures,
       ) ?? 'perModule',
+    rackBackground: normalizeBackgroundChoice(candidate?.rackBackground),
+    rackBackgroundDim: normalizeBackgroundDim(candidate?.rackBackgroundDim),
+    rackBackgroundFilter: normalizeBackgroundFilter(candidate?.rackBackgroundFilter),
     drawerPatchOrder: patchOrderMap(candidate?.drawerPatchOrder),
     hiddenPlugins: normalizeHiddenPlugins(candidate?.hiddenPlugins),
     catalogueHintDismissed: bool(

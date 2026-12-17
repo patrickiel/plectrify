@@ -376,6 +376,11 @@ public:
         detector — consumeInputPeak() is destructive and the status meter owns it. */
     float consumeStandbyInputPeak() noexcept;
     float consumeOutputPeak() noexcept;
+    /** The live background's tap on the output (see SpectrumTap). Message
+        thread: arming it and analysing it. */
+    void setSpectrumArmed (bool shouldArm) noexcept;
+    bool isSpectrumArmed() const noexcept;
+    SpectrumTap::Bands analyseSpectrum();
     TunerReading getTunerReading() const;
 
 private:

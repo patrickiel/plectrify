@@ -1,4 +1,6 @@
 <script lang="ts">
+  import RackBackground from './background/RackBackground.svelte';
+  import { resolveRackBackground, type CustomBackground } from '../../lib/engine/rackBackground';
   import { ArrowsLeftRightIcon, ArrowsSplitIcon, PlusIcon, SwapIcon } from 'phosphor-svelte';
   import { onMount } from 'svelte';
   import type { Snippet } from 'svelte';
@@ -369,6 +371,21 @@
     if (group) requestLaneSwitch(group, cmd.laneId);
   }
 
+  // The rack's background (issue #92): the working rack's own choice wins over
+  // the global one, and a custom image resolves against the engine's list.
+  let rigBackground = $state<string | undefined>(undefined);
+  let customBackgrounds = $state<CustomBackground[]>([]);
+  onMount(() => engine.subscribeRigBackground((choice) => (rigBackground = choice)));
+  onMount(() => engine.subscribeBackgroundImages((images) => (customBackgrounds = images)));
+  const rackBackground = $derived(
+    resolveRackBackground(
+      rigBackground,
+      appSettings.rackBackground,
+      customBackgrounds,
+      import.meta.env.BASE_URL,
+    ),
+  );
+
   onMount(() =>
     engine.subscribeMidiEvents((events) => {
       // Snapshotted per batch: a successful capture clears contentLearn, and
@@ -654,8 +671,8 @@
       so it can be masked with them directly. */
   let trunkGaps = $state<Record<string, { left: number; right: number }>>({});
 
-  /** Mirrors `.rack-flow::before { left: 2rem; right: 2rem }`. */
-  const TRUNK_INSET_PX = 32;
+  /** Mirrors `.rack-flow::before { left/right: var(--rack-io-width) }`. */
+  const TRUNK_INSET_PX = 48;
 
   /** Cuts the trunk out where each split group sits, so the serial line
       terminates at the split and resumes at the merge instead of implying a
@@ -1562,7 +1579,18 @@
              height floor flexbox cannot compress, so a fully-expanded drawer
              would otherwise overflow the column. This wrapper has no padding,
              shrinks to zero, and clips the viewport instead. -->
-        <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div class="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          <!-- Behind the viewport, not in it: it stays put while the rack pans
+               and zooms. `isolate` here is what lets its -z-1 sit under the
+               viewport's in-flow content and above nothing else. -->
+          <RackBackground
+            background={rackBackground}
+            dim={appSettings.rackBackgroundDim}
+            filter={appSettings.rackBackgroundFilter}
+            paused={status.standbyStage !== 'active'}
+            watchSpectrum={(watching) => engine.watchSpectrum(watching)}
+            subscribeSpectrum={(listener) => engine.subscribeSpectrum(listener)}
+          />
           <div
             bind:this={viewportEl}
             class={[
@@ -1863,7 +1891,7 @@
                 {@attach measureFlow}
               >
                 <div
-                  class="relative z-2 flex-none bg-space px-[.65rem] py-[.35rem] font-mono text-xs font-bold tracking-[1.5px] whitespace-nowrap text-muted"
+                  class="relative z-2 flex w-(--rack-io-width) flex-none justify-center py-[.35rem] font-mono text-xs font-bold tracking-[1.5px] whitespace-nowrap text-muted"
                 >
                   IN
                 </div>
@@ -2178,7 +2206,7 @@
                 {/each}
 
                 <div
-                  class="relative z-2 flex-none bg-space px-[.65rem] py-[.35rem] font-mono text-xs font-bold tracking-[1.5px] whitespace-nowrap text-muted"
+                  class="relative z-2 flex w-(--rack-io-width) flex-none justify-center py-[.35rem] font-mono text-xs font-bold tracking-[1.5px] whitespace-nowrap text-muted"
                 >
                   OUT
                 </div>
@@ -2437,6 +2465,12 @@
     /* One spacing for the whole chain — the serial row, the lane rows, and
        the module-entry wrappers reproduce it, and moduleReveal collapses it. */
     --rack-gap: 1.5rem;
+    /* The IN and OUT labels' width, which is also where the trunk starts and
+       ends. The trunk used to run under the labels from 2rem in and be hidden
+       by an opaque page-coloured box behind each; over a background picture
+       those boxes showed as dark patches, so the line now simply stops at the
+       label instead. Keep TRUNK_INSET_PX in step. */
+    --rack-io-width: 3rem;
     position: relative;
     display: flex;
     align-items: center;
@@ -2452,8 +2486,8 @@
     content: '';
     position: absolute;
     z-index: 0;
-    left: 2rem;
-    right: 2rem;
+    left: var(--rack-io-width);
+    right: var(--rack-io-width);
     top: var(--route-trunk-top, calc(50% - var(--route-thickness) / 2));
     height: var(--route-thickness);
     background: var(--route-color);

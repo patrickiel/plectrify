@@ -90,6 +90,14 @@ import { MOCK_TONES, mockModelsFor } from './tone3000Fixtures';
 import { nextRigName } from './rigNames';
 import { captureScene, isSceneArray, reconcileScenes, remapSceneIds } from './scenes';
 import { uid } from './ids';
+import {
+  SPECTRUM_BANDS,
+  normalizeCustomBackgrounds,
+  normalizeRigBackground,
+  type BackgroundImagesEvent,
+  type CustomBackground,
+  type SpectrumFrame,
+} from './rackBackground';
 
 /** One localStorage key stands in for JuceEngine's patches directory: patch
     id -> the whole stored patch, mapping and tone together, exactly as one
@@ -102,6 +110,9 @@ const PATCHES_KEY = 'plectrify.patches';
 /** Stands in for the engine's plugin-thumbnails folder: one entry per picture,
     named the way the engine's sidecar names it. */
 const THUMBNAILS_KEY = 'plectrify.pluginThumbnails';
+/** The user's own background images, as data URLs — the mock's stand-in for
+    the engine's backgrounds/ folder. */
+const BACKGROUNDS_KEY = 'plectrify.backgrounds';
 interface StoredThumbnail {
   name: string;
   format: PluginFormat;
@@ -171,6 +182,8 @@ interface WorkingSnapshot {
   /** Scenes travel with the working rack (absent in old snapshots). The
       active scene is workspace state, remembered per rig in app settings. */
   scenes?: Scene[];
+  /** The rack's own background (issue #92); absent follows the global one. */
+  background?: string;
 }
 
 /** A stored rig: the public {id, name} plus the full chain snapshot. In the
@@ -182,6 +195,8 @@ interface StoredRig extends Rig {
   routing?: RoutingState;
   /** Scenes belonging to this rig (absent for old rigs). */
   scenes?: Scene[];
+  /** The rig's own background (issue #92); absent follows the global one. */
+  background?: string;
 }
 
 /** A plausible spread of parameters a hosted plugin might expose â€” used so the
@@ -1023,6 +1038,14 @@ export class MockEngine implements EngineBridge {
   private audioDeviceListeners = new Set<(state: AudioDevicesState) => void>();
   private inputLevelListeners = new Set<(peaks: number[]) => void>();
   private inputLevelTimer: ReturnType<typeof setInterval> | undefined;
+  private spectrumTimer: ReturnType<typeof setInterval> | undefined;
+  private spectrumListeners = new Set<(frame: SpectrumFrame) => void>();
+  private customBackgrounds: CustomBackground[] = loadCustomBackgrounds();
+  private customBackgroundListeners = new Set<
+    (images: CustomBackground[], event?: BackgroundImagesEvent) => void
+  >();
+  private rigBackground: string | undefined = undefined;
+  private rigBackgroundListeners = new Set<(choice: string | undefined) => void>();
 
   constructor() {
     this.completeStoredThumbnails();
@@ -1046,6 +1069,7 @@ export class MockEngine implements EngineBridge {
       this.rack = cloneModules(current.modules).map(withMissingState);
       this.routing = structuredClone(current.routing ?? NO_ROUTING);
       this.scenes = isSceneArray(current.scenes) ? structuredClone(current.scenes) : [];
+      this.rigBackground = normalizeRigBackground(current.background);
       this.activeSceneId = this.rememberedScene();
       // Re-persist immediately: a restore that migrated the legacy key has
       // already removed it, and must not depend on a later edit to survive
@@ -2643,6 +2667,7 @@ export class MockEngine implements EngineBridge {
       modules: cloneModules(this.rack),
       routing: structuredClone(this.routing),
       scenes: structuredClone(this.scenes),
+      background: this.rigBackground,
     };
   }
 
@@ -2681,6 +2706,8 @@ export class MockEngine implements EngineBridge {
     });
     this.routing = structuredClone(normalizeRoutingState(rig.routing));
     this.scenes = remapSceneIds(isSceneArray(rig.scenes) ? structuredClone(rig.scenes) : [], idMap);
+    this.rigBackground = normalizeRigBackground(rig.background);
+    this.emitRigBackground();
     // The UI persists the new activeRigId before calling loadRig, so this
     // picks up the scene last used with the rig being loaded.
     this.activeSceneId = this.rememberedScene();
@@ -2699,6 +2726,8 @@ export class MockEngine implements EngineBridge {
     this.routing = { ...NO_ROUTING };
     this.scenes = [];
     this.activeSceneId = null;
+    this.rigBackground = undefined;
+    this.emitRigBackground();
     this.emitScenes();
     this.emit();
   }
@@ -3451,6 +3480,148 @@ export class MockEngine implements EngineBridge {
     return () => this.inputLevelListeners.delete(listener);
   }
 
+  // --- The rack's background (issue #92) -----------------------------------
+
+  /** Nothing here hears a guitar, so the spectrum is a player strumming: a
+      chord every second or so, each band decaying, the highs faster. */
+  watchSpectrum(watching: boolean): void {
+    if (this.spectrumTimer !== undefined) {
+      clearInterval(this.spectrumTimer);
+      this.spectrumTimer = undefined;
+    }
+    if (!watching) return;
+    const strum = { env: 0, next: 0, tilt: new Array<number>(SPECTRUM_BANDS).fill(0) };
+    this.spectrumTimer = setInterval(() => {
+      const now = performance.now();
+      if (now > strum.next) {
+        strum.env = 0.75 + Math.random() * 0.25;
+        strum.next = now + (Math.random() < 0.3 ? 260 : 500 + Math.random() * 900);
+        for (let i = 0; i < SPECTRUM_BANDS; i++) {
+          const x = i / SPECTRUM_BANDS;
+          strum.tilt[i] = (1.05 - 0.55 * x) * (0.55 + Math.random() * 0.6);
+        }
+      }
+      strum.env *= 0.94;
+      const bands = strum.tilt.map((tilt, i) => {
+        const decay = Math.pow(strum.env, 1 + (i / SPECTRUM_BANDS) * 1.5);
+        return Math.round(255 * Math.min(1, decay * tilt * (0.85 + Math.random() * 0.3)));
+      });
+      const frame = { bands, level: Math.round(255 * Math.min(1, strum.env)) };
+      for (const listener of this.spectrumListeners) listener(frame);
+    }, 33);
+  }
+
+  subscribeSpectrum(listener: (frame: SpectrumFrame) => void): () => void {
+    this.spectrumListeners.add(listener);
+    return () => this.spectrumListeners.delete(listener);
+  }
+
+  subscribeBackgroundImages(
+    listener: (images: CustomBackground[], event?: BackgroundImagesEvent) => void,
+  ): () => void {
+    this.customBackgroundListeners.add(listener);
+    listener(this.customBackgrounds);
+    return () => this.customBackgroundListeners.delete(listener);
+  }
+
+  private emitBackgroundImages(event?: BackgroundImagesEvent): void {
+    for (const listener of this.customBackgroundListeners) {
+      listener(this.customBackgrounds, event);
+    }
+  }
+
+  /** The engine's dialog, as a file input; the engine's scaling, as a canvas.
+      Smaller than the engine's 2560 so a few fit in localStorage. */
+  chooseBackgroundImage(): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/png,image/jpeg,image/gif';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const draw = (
+          w: number,
+          h: number,
+          sx = 0,
+          sy = 0,
+          sw = img.naturalWidth,
+          sh = img.naturalHeight,
+        ) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d')?.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+          return canvas.toDataURL('image/jpeg', 0.82);
+        };
+        const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const image = draw(
+          Math.max(1, Math.round(img.naturalWidth * scale)),
+          Math.max(1, Math.round(img.naturalHeight * scale)),
+        );
+        // The preview: the centred 16:9 crop, as the engine's previewCrop.
+        const wide = img.naturalWidth / img.naturalHeight > 16 / 9;
+        const cw = wide ? img.naturalHeight * (16 / 9) : img.naturalWidth;
+        const ch = wide ? img.naturalHeight : img.naturalWidth / (16 / 9);
+        const preview = draw(
+          480,
+          270,
+          (img.naturalWidth - cw) / 2,
+          (img.naturalHeight - ch) / 2,
+          cw,
+          ch,
+        );
+        const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+          b.toString(16).padStart(2, '0'),
+        ).join('');
+        const next = [...this.customBackgrounds, { id, image, preview }];
+        if (!this.persist(BACKGROUNDS_KEY, next)) {
+          this.emitBackgroundImages({ error: 'writeFailed' });
+          return;
+        }
+        this.customBackgrounds = next;
+        this.emitBackgroundImages({ added: id });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        this.emitBackgroundImages({ error: 'unreadable' });
+      };
+      img.src = url;
+    };
+    input.click();
+  }
+
+  removeBackgroundImage(id: string): void {
+    this.customBackgrounds = this.customBackgrounds.filter((image) => image.id !== id);
+    this.persist(BACKGROUNDS_KEY, this.customBackgrounds);
+    this.emitBackgroundImages();
+  }
+
+  subscribeRigBackground(listener: (choice: string | undefined) => void): () => void {
+    this.rigBackgroundListeners.add(listener);
+    listener(this.rigBackground);
+    return () => this.rigBackgroundListeners.delete(listener);
+  }
+
+  setRigBackground(choice: string | undefined, rigId?: string): void {
+    this.rigBackground = normalizeRigBackground(choice);
+    this.emitRigBackground();
+    this.persistWorking();
+    if (rigId && this.rigs.some((r) => r.id === rigId)) {
+      this.rigs = this.rigs.map((r) =>
+        r.id === rigId ? { ...r, background: this.rigBackground } : r,
+      );
+      this.persistRigs();
+    }
+  }
+
+  private emitRigBackground(): void {
+    for (const listener of this.rigBackgroundListeners) listener(this.rigBackground);
+  }
+
   private emitAudioDevices(): void {
     for (const listener of this.audioDeviceListeners) listener(this.audioDevices);
   }
@@ -3581,11 +3752,20 @@ export class MockEngine implements EngineBridge {
       modules: cloneModules(this.rack),
       routing: structuredClone(this.routing),
       scenes: structuredClone(this.scenes),
+      background: this.rigBackground,
     };
   }
 
   private persistWorking(): void {
     this.persist(WORKING_KEY, this.snapshot());
+  }
+}
+
+function loadCustomBackgrounds(): CustomBackground[] {
+  try {
+    return normalizeCustomBackgrounds(JSON.parse(localStorage.getItem(BACKGROUNDS_KEY) ?? '[]'));
+  } catch {
+    return [];
   }
 }
 

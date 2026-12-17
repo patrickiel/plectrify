@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BUILTIN_BACKGROUNDS,
+  DEFAULT_BACKGROUND_DIM,
+  LIVE_BACKGROUNDS,
+  MAX_BACKGROUND_DIM,
+  SPECTRUM_BANDS,
+  backgroundName,
+  isBackgroundChoice,
+  normalizeBackgroundChoice,
+  normalizeBackgroundDim,
+  normalizeBackgroundFilter,
+  normalizeCustomBackgrounds,
+  normalizeRigBackground,
+  normalizeSpectrumFrame,
+  resolveRackBackground,
+  withoutCustom,
+} from './rackBackground';
+
+const ID = '0123456789abcdef';
+const CUSTOM = {
+  id: ID,
+  image: `juce://juce.backend/backgrounds/${ID}.jpg?v=1`,
+  preview: `juce://juce.backend/backgrounds/${ID}.preview.jpg?v=1`,
+};
+
+describe('background choices', () => {
+  it('accepts every shipped id, none, and a custom id of the store’s shape', () => {
+    for (const b of [...BUILTIN_BACKGROUNDS, ...LIVE_BACKGROUNDS]) {
+      expect(isBackgroundChoice(b.id)).toBe(true);
+    }
+    expect(isBackgroundChoice('none')).toBe(true);
+    expect(isBackgroundChoice(`custom:${ID}`)).toBe(true);
+  });
+
+  it('refuses unknown names and malformed custom ids', () => {
+    expect(isBackgroundChoice('builtin:nope')).toBe(false);
+    expect(isBackgroundChoice('live:nope')).toBe(false);
+    expect(isBackgroundChoice('custom:../settings')).toBe(false);
+    expect(isBackgroundChoice('stage.webp')).toBe(false);
+    expect(isBackgroundChoice(3)).toBe(false);
+  });
+
+  it('reads an unknown global choice as none, and an unknown rig choice as unset', () => {
+    expect(normalizeBackgroundChoice('builtin:gone')).toBe('none');
+    expect(normalizeBackgroundChoice(undefined)).toBe('none');
+    expect(normalizeRigBackground('builtin:gone')).toBeUndefined();
+    expect(normalizeRigBackground('none')).toBe('none');
+  });
+
+  it('clamps the dim and defaults it when absent', () => {
+    expect(normalizeBackgroundDim(undefined)).toBe(DEFAULT_BACKGROUND_DIM);
+    expect(normalizeBackgroundDim('x')).toBe(DEFAULT_BACKGROUND_DIM);
+    expect(normalizeBackgroundDim(2)).toBe(MAX_BACKGROUND_DIM);
+    expect(normalizeBackgroundDim(-1)).toBe(0);
+    expect(normalizeBackgroundDim(0)).toBe(0);
+    expect(normalizeBackgroundDim(0.333)).toBe(0.33);
+  });
+
+  it('reads an unknown filter as none', () => {
+    expect(normalizeBackgroundFilter('crt')).toBe('crt');
+    expect(normalizeBackgroundFilter('sepia')).toBe('none');
+  });
+});
+
+describe('resolveRackBackground', () => {
+  it('uses the global choice when the rig has none of its own', () => {
+    expect(resolveRackBackground(undefined, 'builtin:stage', [])).toEqual({
+      kind: 'image',
+      choice: 'builtin:stage',
+      src: '/backgrounds/stage.webp',
+    });
+  });
+
+  it('lets the rig override the global choice, including with none', () => {
+    expect(resolveRackBackground('live:scope', 'builtin:stage', [])).toEqual({
+      kind: 'live',
+      choice: 'live:scope',
+      effect: 'scope',
+    });
+    expect(resolveRackBackground('none', 'builtin:stage', [])).toEqual({ kind: 'none' });
+  });
+
+  it('draws a custom image by its served address, and nothing once it is gone', () => {
+    expect(resolveRackBackground(undefined, `custom:${ID}`, [CUSTOM])).toEqual({
+      kind: 'image',
+      choice: `custom:${ID}`,
+      src: CUSTOM.image,
+    });
+    expect(resolveRackBackground(`custom:${ID}`, 'builtin:stage', [])).toEqual({ kind: 'none' });
+  });
+
+  it('prefixes the bundle base for built-in pictures', () => {
+    const resolved = resolveRackBackground(undefined, 'builtin:neon', [], './');
+    expect(resolved.kind === 'image' && resolved.src).toBe('./backgrounds/neon.webp');
+  });
+});
+
+describe('helpers', () => {
+  it('names choices for menus', () => {
+    expect(backgroundName(undefined)).toBe('Same as all rigs');
+    expect(backgroundName('none')).toBe('None');
+    expect(backgroundName('builtin:stage')).toBe('Stage');
+    expect(backgroundName('live:equalizer')).toBe('Equalizer (live)');
+    expect(backgroundName(`custom:${ID}`)).toBe('Your image');
+  });
+
+  it('turns only the removed image’s choice into none', () => {
+    expect(withoutCustom(`custom:${ID}`, ID)).toBe('none');
+    expect(withoutCustom('builtin:stage', ID)).toBe('builtin:stage');
+  });
+
+  it('sanitises a spectrum push to exactly the band count, as bytes', () => {
+    const frame = normalizeSpectrumFrame({ bands: [300, -4, 12.6, 'x'], level: 128 });
+    expect(frame?.bands).toHaveLength(SPECTRUM_BANDS);
+    expect(frame?.bands.slice(0, 4)).toEqual([255, 0, 13, 0]);
+    expect(frame?.level).toBe(128);
+    expect(normalizeSpectrumFrame({ level: 3 })).toBeNull();
+  });
+
+  it('drops malformed image entries', () => {
+    expect(
+      normalizeCustomBackgrounds([CUSTOM, { id: 'nope', image: 'x' }, null, { id: ID }]),
+    ).toEqual([CUSTOM]);
+    expect(normalizeCustomBackgrounds([{ id: ID, image: 'a' }])).toEqual([
+      { id: ID, image: 'a', preview: 'a' },
+    ]);
+  });
+});

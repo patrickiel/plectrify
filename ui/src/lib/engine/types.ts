@@ -6,6 +6,7 @@ import type {
   ModuleTexture,
 } from './moduleAppearance';
 import type { PluginFormat } from './legacyPlugins';
+import type { BackgroundFilter } from './rackBackground';
 
 /** One parameter the hosted plugin exposes — the raw material the user maps
     knobs onto. Mirrors AudioProcessorParameter (index + name). */
@@ -538,6 +539,16 @@ export interface AppSettings {
       creates (issue #90); the drawer's plugin pictures follow
       `drawerPluginSize`. */
   rackPictures: RackPictures;
+  /** What is drawn behind the rack, in Perform and Edit (issue #92): `none`,
+      a built-in picture, a live effect or one of the user's own images — see
+      rackBackground.ts for the shape. A rig may carry its own choice, which
+      wins over this one while that rig is playing. */
+  rackBackground: string;
+  /** How far a layer in the page colour covers the background, 0 to 0.9, so
+      cards, routes and labels stay readable. */
+  rackBackgroundDim: number;
+  /** A retro filter over the background, under the dim. */
+  rackBackgroundFilter: BackgroundFilter;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in
       display order (a Shift-drag inside the drawer writes it). Patches a
       section holds that are not listed follow the ordered ones in the default

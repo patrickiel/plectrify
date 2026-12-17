@@ -72,6 +72,10 @@ void testEntryAllowList()
     check (isBackupEntryName ("rigs/index.json"), "the rig index is allowed");
     check (isBackupEntryName ("rigs/blues-rig-e34bddf7.rig"), "a rig file is allowed");
     check (isBackupEntryName ("patches/patch-00d42dc8.patch"), "a patch file is allowed");
+    check (isBackupEntryName ("backgrounds/0123456789abcdef.jpg"), "a background is allowed");
+    check (isBackupEntryName ("backgrounds/0123456789abcdef.preview.jpg"),
+           "a background's preview is allowed");
+    check (! isBackupEntryName ("backgrounds/nested/x.jpg"), "a nested background path is refused");
 
     // Traversal and absolute paths, which isSafeArchiveEntryName owns.
     check (! isBackupEntryName ("../settings.json"), "a parent escape is refused");
@@ -110,12 +114,13 @@ void testManifest()
     using namespace plectrify::backup;
 
     const juce::Time when (2026, 7, 19, 21, 34);
-    const auto document = buildManifest (3, 7, "1.2.3", when);
+    const auto document = buildManifest (3, 7, "1.2.3", when, 2);
 
     Manifest manifest;
     check (parseManifest (document, manifest), "a manifest this build wrote parses");
     check (manifest.formatVersion == formatVersion, "the format version round-trips");
-    check (manifest.rigs == 3 && manifest.patches == 7, "the counts round-trip");
+    check (manifest.rigs == 3 && manifest.patches == 7 && manifest.backgrounds == 2,
+           "the counts round-trip");
     check (manifest.appVersion == "1.2.3", "the writing app version is recorded");
     check (manifest.platform.isNotEmpty(), "the writing platform is recorded");
     check (manifest.createdAt.startsWith ("2026-08-19"), "the creation time is recorded");
@@ -149,6 +154,8 @@ void testRoundTrip()
     write (source.dir.getChildFile ("rigs/blues-r1.rig"), R"({"modules":["amp"]})");
     write (source.dir.getChildFile ("patches/patch-a.patch"), R"({"name":"Crunch"})");
     write (source.dir.getChildFile ("patches/patch-b.patch"), R"({"name":"Clean"})");
+    write (source.dir.getChildFile ("backgrounds/0123456789abcdef.jpg"), "jpeg");
+    write (source.dir.getChildFile ("backgrounds/0123456789abcdef.preview.jpg"), "small");
 
     // Present in the data root, and none of it the user's work.
     write (source.dir.getChildFile ("tone3000/credentials.json"), R"({"token":"secret"})");
@@ -161,7 +168,8 @@ void testRoundTrip()
 
     const auto written = writeArchive (archive, source.dir, "1.2.3");
     check (written.ok && written.error.isEmpty(), "writing an archive succeeds");
-    check (written.rigs == 1 && written.patches == 2, "the write reports what it archived");
+    check (written.rigs == 1 && written.patches == 2 && written.backgrounds == 1,
+           "the write reports what it archived");
     check (archive.existsAsFile() && archive.getSize() > 0, "the archive is on disk");
 
     // Nothing outside the four sources may be in the archive at all — the
@@ -186,6 +194,7 @@ void testRoundTrip()
     write (target.dir.getChildFile ("settings.json"), R"({"theme":"dark"})");
     write (target.dir.getChildFile ("rigs/stale-r9.rig"), R"({"modules":[]})");
     write (target.dir.getChildFile ("patches/patch-old.patch"), R"({"name":"Old"})");
+    write (target.dir.getChildFile ("backgrounds/fedcba9876543210.jpg"), "old");
     write (target.dir.getChildFile ("audio_settings.xml"), "<THISMACHINE/>");
     write (target.dir.getChildFile ("known_plugins.xml"), "<SCANNEDHERE/>");
     write (target.dir.getChildFile ("restore_in_progress"), "restoring");
@@ -193,7 +202,13 @@ void testRoundTrip()
 
     const auto read = readArchive (archive, target.dir);
     check (read.ok && read.error.isEmpty(), "reading the archive succeeds");
-    check (read.rigs == 1 && read.patches == 2, "the read reports what it restored");
+    check (read.rigs == 1 && read.patches == 2 && read.backgrounds == 1,
+           "the read reports what it restored");
+    check (target.dir.getChildFile ("backgrounds/0123456789abcdef.jpg").loadFileAsString() == "jpeg"
+               && target.dir.getChildFile ("backgrounds/0123456789abcdef.preview.jpg").existsAsFile(),
+           "a background arrives with its preview");
+    check (! target.dir.getChildFile ("backgrounds/fedcba9876543210.jpg").existsAsFile(),
+           "a background the archive does not carry is gone");
 
     check (target.dir.getChildFile ("rigs/blues-r1.rig").loadFileAsString() == R"({"modules":["amp"]})",
            "a rig arrives with its contents");
@@ -396,6 +411,7 @@ void testResetRemovesTargetsAndSparesTheRest()
     write (root.getChildFile ("presets/p.preset"), "{}");
     write (root.getChildFile ("looper-sessions/take.wav"), "RIFF");
     write (root.getChildFile ("plugin-thumbnails/vst3-0123456789abcdef.jpg"), "jpg");
+    write (root.getChildFile ("backgrounds/0123456789abcdef.jpg"), "jpg");
     write (root.getChildFile ("tone3000/credentials.json"), "{\"token\":\"t\"}");
     write (root.getChildFile ("WebView2-Tone3000/EBWebView/Cookies"), "c");
     write (root.getChildFile ("WebKit-Tone3000/cookies.sqlite"), "c");

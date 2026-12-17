@@ -7,12 +7,13 @@ namespace plectrify::backup
 
 namespace
 {
-    // The four sources, named rather than discovered. A backup must never grow
+    // The five sources, named rather than discovered. A backup must never grow
     // a file because one appeared in the data root — see the header.
     const char* const settingsFile = "settings.json";
     const char* const workingFile  = "working-rack.json";
     const char* const rigsDir      = "rigs";
     const char* const patchesDir   = "patches";
+    const char* const backgroundsDir = "backgrounds";
 
     // Written by the page around a session restore, and meaningless to another
     // machine: a stale sentinel quarantines the session it finds beside it.
@@ -80,13 +81,14 @@ bool isBackupEntryName (const juce::String& entryName)
     const auto directory = normalised.substring (0, slash);
     const auto fileName  = normalised.substring (slash + 1);
 
-    if (directory != rigsDir && directory != patchesDir)
+    if (directory != rigsDir && directory != patchesDir && directory != backgroundsDir)
         return false;
 
     return isPlainFileName (fileName);
 }
 
-juce::var buildManifest (int rigs, int patches, const juce::String& appVersion, juce::Time now)
+juce::var buildManifest (int rigs, int patches, const juce::String& appVersion, juce::Time now,
+                         int backgrounds)
 {
     auto* document = new juce::DynamicObject();
     document->setProperty ("format", formatName);
@@ -98,6 +100,7 @@ juce::var buildManifest (int rigs, int patches, const juce::String& appVersion, 
     auto* counts = new juce::DynamicObject();
     counts->setProperty ("rigs", rigs);
     counts->setProperty ("patches", patches);
+    counts->setProperty ("backgrounds", backgrounds);
     document->setProperty ("counts", juce::var (counts));
 
     return juce::var (document);
@@ -125,6 +128,7 @@ bool parseManifest (const juce::var& document, Manifest& out)
     const auto counts = document["counts"];
     out.rigs    = (int) counts["rigs"];
     out.patches = (int) counts["patches"];
+    out.backgrounds = (int) counts["backgrounds"];
     return true;
 }
 
@@ -138,14 +142,18 @@ Result writeArchive (const juce::File& destination, const juce::File& dataRoot,
     const auto rigFiles   = filesIn (dataRoot.getChildFile (rigsDir), "*.rig");
     const auto rigIndex   = dataRoot.getChildFile (rigsDir).getChildFile ("index.json");
     const auto patchFiles = filesIn (dataRoot.getChildFile (patchesDir), "*.patch");
+    const auto backgroundFiles = filesIn (dataRoot.getChildFile (backgroundsDir), "*.jpg");
     const auto settings   = dataRoot.getChildFile (settingsFile);
     const auto working    = dataRoot.getChildFile (workingFile);
 
     result.rigs     = rigFiles.size();
     result.patches  = patchFiles.size();
+    for (const auto& file : backgroundFiles)
+        if (! file.getFileName().endsWith (".preview.jpg"))
+            ++result.backgrounds;
     result.platform = catalogueRuntimePlatform;
 
-    if (result.rigs == 0 && result.patches == 0
+    if (result.rigs == 0 && result.patches == 0 && result.backgrounds == 0
         && ! settings.existsAsFile() && ! working.existsAsFile())
     {
         result.error = "empty";
@@ -156,7 +164,7 @@ Result writeArchive (const juce::File& destination, const juce::File& dataRoot,
 
     const auto now = juce::Time::getCurrentTime();
     const auto manifest = juce::JSON::toString (
-        buildManifest (result.rigs, result.patches, appVersion, now));
+        buildManifest (result.rigs, result.patches, appVersion, now, result.backgrounds));
 
     // keepInternalCopyOfData: the builder reads its streams when writeToStream
     // runs, long after this String has gone.
@@ -173,6 +181,11 @@ Result writeArchive (const juce::File& destination, const juce::File& dataRoot,
 
     for (const auto& patch : patchFiles)
         builder.addFile (patch, 9, entryNameFor (patchesDir, patch.getFileName()));
+
+    // Stored, not deflated: a JPEG is already compressed, so level 9 would
+    // spend the message thread's time for nothing.
+    for (const auto& background : backgroundFiles)
+        builder.addFile (background, 0, entryNameFor (backgroundsDir, background.getFileName()));
 
     // Through a temporary, so a full disk or a failed write never leaves a
     // truncated archive at a path the user will later trust.
@@ -239,6 +252,7 @@ Result readArchive (const juce::File& source, const juce::File& dataRoot)
 
     dataRoot.getChildFile (rigsDir).deleteRecursively();
     dataRoot.getChildFile (patchesDir).deleteRecursively();
+    dataRoot.getChildFile (backgroundsDir).deleteRecursively();
     dataRoot.getChildFile (settingsFile).deleteFile();
     dataRoot.getChildFile (workingFile).deleteFile();
     dataRoot.getChildFile (restoreSentinel).deleteFile();
@@ -269,6 +283,8 @@ Result readArchive (const juce::File& source, const juce::File& dataRoot)
 
         if (name.endsWith (".rig"))   ++result.rigs;
         if (name.endsWith (".patch")) ++result.patches;
+        if (name.startsWith (juce::String (backgroundsDir) + "/") && ! name.endsWith (".preview.jpg"))
+            ++result.backgrounds;
     }
 
     result.ok = true;
