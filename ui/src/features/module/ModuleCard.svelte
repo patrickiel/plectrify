@@ -923,9 +923,9 @@
           <!-- `min-w-52` when there is a capture selector: the row below takes
                the knob grid's width, and a grid of one column (4rem) left the
                trigger a sliver beside its two arrows — no name at all (#6). 13rem
-               is the three-column grid of the template's six knobs, so a sparse
-               card is exactly as wide as an ordinary TONE3000 one and the grid
-               centres inside it. -->
+               was the three-column grid of the old two-row template; the one-row
+               default is wider than it, so this only ever holds a sparse card
+               open. -->
           <div class={['flex flex-1 flex-col', variants.length > 1 ? 'min-w-52' : 'min-w-0']}>
             {#if variants.length > 1}
               <!-- A tone is usually several captures of one amp — two channels at

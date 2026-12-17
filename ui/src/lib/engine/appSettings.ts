@@ -13,7 +13,7 @@ import type {
 import { TONE3000_ARCHITECTURES } from './types';
 import { isMidiTrigger } from './midi';
 import { normalizePositions } from './knobLayout';
-import { namDefaultKnobs } from './tone3000';
+import { isLegacyNamDefault, namDefaultKnobs } from './tone3000';
 import { normalizeHiddenPlugins } from './hiddenPlugins';
 import {
   normalizeActiveSetlistId,
@@ -272,7 +272,10 @@ function templateKnobs(value: unknown): KnobDef[] {
           ? (k.pos as number)
           : undefined,
     }));
-  return normalizePositions(knobs);
+  const normalized = normalizePositions(knobs);
+  // The untouched old default moves on to the current one; a template the
+  // user arranged, however close to it, is theirs and stays.
+  return isLegacyNamDefault(normalized) ? namDefaultKnobs() : normalized;
 }
 
 /** Keep only well-formed parameter values from a persisted TONE3000 template.

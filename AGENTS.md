@@ -1974,7 +1974,7 @@ with the T3K mark linking to the tone's page. The provenance also rides on the
 ordinary patch is loaded over it), which is what lets a card credit its tone
 without looking up a patch that may since have been renamed or deleted — and
 what **seals** it: a module playing a TONE3000 tone offers no knob-mapping
-editing, because every tone here is the same plugin with the same six controls
+editing, because every tone here is the same plugin with the same controls
 in the same cells and the mapping arrives with the tone. The seal stops there —
 the plugin's **own editor is offered like any other module's**. It was withheld
 once, on the grounds that it is where a capture would be re-pointed by hand, but
