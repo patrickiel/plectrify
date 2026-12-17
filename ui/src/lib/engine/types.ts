@@ -534,7 +534,7 @@ export interface AppSettings {
       card decide (`RackModule.picture`); `showAll` and `hideAll` override
       every card's choice without changing it, so going back to `perModule`
       restores them. Patch tiles in the drawer follow it too, for the plugin
-      picture beside their knob grid, since a tile previews the card its drop
+      picture under their title, since a tile previews the card its drop
       creates (issue #90); the drawer's plugin pictures follow
       `drawerPluginSize`. */
   rackPictures: RackPictures;

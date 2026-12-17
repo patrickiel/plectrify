@@ -50,13 +50,17 @@ export const DRAWER_PICTURE_HEIGHTS: Record<DrawerPluginSize, number | undefined
   xlarge: 192,
 };
 
-/** The patch tiles' picture heights: the drawer's (see above). The knob grid
-    beside a picture is about 80 px tall, so at medium the picture stretches
-    the few pixels to it rather than leave a step. */
+/** The patch tiles' picture heights: the drawer's (see above). */
 export const PATCH_PICTURE_HEIGHTS = DRAWER_PICTURE_HEIGHTS;
 
 /** The medium height, what `patchPictureWidth` assumes when given none. */
 export const PATCH_PICTURE_HEIGHT_PX = DRAWER_PICTURE_HEIGHTS.medium!;
+
+/** The narrowest cap on a patch tile's width, in CSS pixels — a plugin
+    tile's widest at medium. A tile may grow to it past its picture's own
+    width so the line under the picture stays whole; the picture then covers
+    the wider box. */
+export const PATCH_TILE_MIN_WIDTH_CAP = 176;
 
 /** A TONE3000 tile's photo is drawn at this shape: their artwork is a wide
     photograph, and the engine sends no size for it. */

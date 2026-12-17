@@ -30,6 +30,7 @@
   import {
     DRAWER_PICTURE_HEIGHTS,
     PATCH_PICTURE_HEIGHTS,
+    PATCH_TILE_MIN_WIDTH_CAP,
     drawnPictureHeight,
     patchPictureWidth,
     type PictureBox,
@@ -562,7 +563,7 @@
     return drawerPictureFor(thumbnails, plugin, height) ?? '';
   }
 
-  /** The plugin picture a patch tile draws beside its knob grid (issue #90):
+  /** The plugin picture a patch tile draws under its title (issue #90):
       the patch's plugin's, by the same name + format identity the card the
       drop creates uses, at the height the drawer's View menu asks for and
       the copy that covers that box at this scale. None at small. */
@@ -578,7 +579,12 @@
       MAX_PICTURE_ASPECT,
       pictureHeight,
     );
-    const box: PictureBox = { height: pictureHeight, minWidth: width };
+    // The tile may be wider than the picture's own shape (a long title), and
+    // the picture then covers it: pick the copy for the widest it can be.
+    const box: PictureBox = {
+      height: pictureHeight,
+      minWidth: Math.max(width, PATCH_TILE_MIN_WIDTH_CAP),
+    };
     const height = drawnPictureHeight(
       picture.size ?? { width: 600, height: 400 },
       box,

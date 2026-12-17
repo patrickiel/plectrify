@@ -1185,15 +1185,15 @@ and only at `perModule`, the default, does the card's own choice count —
 `RackModule.picture`, Show or Hide in the module menu, absent = Show and only
 `hide` written, saved with the card's look in rigs, sessions, host state and
 patches, read through `asModulePicture`. **Patch tiles in the drawer show it too** (issue #90),
-left of the mini knob grid and as tall as it (`patchPictureWidth`,
-`drawerPicture.ts`), from the patch's plugin by the same name + format, under
-the same rule — the patch's own Picture choice, overridden by Rack pictures —
-since a tile previews the card its drop creates, and sized by the drawer's
-size, chosen in the View menu of the drawer's header (`DrawerViewMenu`,
-beside the plugin-type filter) and acting on patch tiles and plugins alike: Small is names only on every patch tile, and a TONE3000
-tile's photo grows with the size like the plugin picture
-(`PATCH_PICTURE_HEIGHTS`). TONE3000 tiles keep
-the tone's photo. An override leaves those choices
+and are built like the drawer's plugin tiles: the title, then the picture edge
+to edge, then one line naming the plugin (a TONE3000 tile shows the tone's
+photo and its credit instead). The picture comes from the patch's plugin by
+the same name + format, under the same rule — the patch's own Picture choice,
+overridden by Rack pictures — and with none the tile keeps a placeholder, as a
+plugin tile does. There is no knob preview any more. Every picture in the
+drawer is one height per size (`DRAWER_PICTURE_HEIGHTS`, `drawerPicture.ts`),
+chosen in the View menu of the drawer's header (`DrawerViewMenu`, beside the
+plugin-type filter); Small is names only on every patch tile. An override leaves those choices
 untouched, so going back to Per module restores them.
 
 ### Persistence (all under the per-user data root)
@@ -1983,11 +1983,10 @@ that the six mapped knobs do not reach, and re-pointing a capture is undone by
 picking the tone again. Module-level editing — move, rename, colour, bypass,
 patches — was never sealed either. A TONE3000
 patch's drawer tile
-shows the **tone's photograph** in place of the knob-layout preview every other
-patch draws: they are all the same plugin with the same six knobs in the same
-cells, so the layout distinguishes nothing, while the picture of the amp is what
-someone is actually choosing between (it falls back to the knob grid if the
-image will not load). The record is built natively
+shows the **tone's photograph** in place of the plugin picture every other
+patch draws: they are all the same plugin, so its picture distinguishes
+nothing, while the picture of the amp is what someone is actually choosing
+between (it falls back to a placeholder if the image will not load). The record is built natively
 (`describeProvenance`) because the page never sees a tone — its field names and
 the patch document's are one contract, written in one place. Logo discipline is
 theirs: the full TONE3000 wordmark at entry points (splash, drawer tile), the
