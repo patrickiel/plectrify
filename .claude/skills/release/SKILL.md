@@ -22,9 +22,39 @@ to the next. Never merge a PR yourself, as with `implement-issue`.
 |---|---|---|---|
 | 1 Prepare | `VERSION` bump PR → merged, CI green on `main` | you open the PR, user merges | yes |
 | 2 Release workflow | tag `vX.Y.Z` + GitHub **pre-release** with all three platforms' assets | you dispatch after a yes; user approves the `apt-signing` gate | rebuildable while pre-release (re-run deletes tag + release, **hand-edited notes are lost**) |
-| 3 Verify | notes rewritten, `verify-live`, user installs and plays each build | user tests, you write notes | yes |
+| 3 Verify | notes rewritten, pre-release Discord post, `verify-live`, user installs and plays each build | user tests, you write notes and the post | yes |
 | 4 Promote | flips the release to **latest**: download buttons, in-app update and APT move to it | you dispatch after an explicit yes | **no**: a promoted version is immutable |
 | 5 Announce | Discord post | user posts it by hand | n/a |
+
+## Discord drafts, on every run
+
+Every run of this skill writes a Discord draft, whatever step it starts or ends
+at, so the user never has to ask for one. There are two posts:
+
+- **Pre-release post**, from `discord-prerelease.md` beside this file: asks
+  players to test. Drafted as soon as the release notes are (step 3).
+- **Release post**, from the template in RELEASING.md step 5: announces the
+  promoted version.
+
+Write the draft to the scratchpad as `discord-X.Y.Z-prerelease.md` or
+`discord-X.Y.Z.md`, show it as one fenced block, and give the character count.
+Before the version exists, draft it from the commits that will ship and say it
+is provisional; redraft it from the rewritten notes once those exist.
+
+**Copy it to the clipboard once it is released**: the pre-release post when
+the pre-release has every asset and the notes are applied, the release post
+when Promote has finished and `isLatest` is true. Never before, because the
+link would point at something that isn't there or isn't tested. Copy the post
+alone, with no code fence:
+
+```sh
+wl-copy < <file>                       # Linux, Wayland ($WAYLAND_DISPLAY set)
+xclip -selection clipboard < <file>    # Linux, X11
+pbcopy < <file>                        # macOS
+powershell -c "Get-Content -Raw <file> | Set-Clipboard"   # Windows
+```
+
+Say that it is on the clipboard. The user posts it by hand.
 
 ## 0. Find out where things stand
 
@@ -138,8 +168,22 @@ yourself:
    commit and anything with no user-visible effect, or fold it into
    "Under the hood".
 4. Write the draft to the scratchpad and show it to the user. Once they're
-   happy with it, apply it: `gh release edit vX.Y.Z --notes-file <path>`.
-   Promotion never touches the notes, so what you write here is what ships.
+   happy with it, apply it, **always with both flags**:
+
+   ```sh
+   gh release edit vX.Y.Z --notes-file <path> --prerelease --latest=false
+   gh release list --limit 3 --json tagName,isLatest,isPrerelease
+   ```
+
+   A bare `gh release edit --notes-file` (gh 2.107) cleared the pre-release
+   flag and made v0.1.16 Latest, promoting untested builds. If the list shows
+   `isPrerelease` false or `isLatest` true for vX.Y.Z, restore it at once
+   (`gh api -X PATCH repos/60cycle/plectrify/releases/<id> -F prerelease=true
+   -f make_latest=false`, then `-f make_latest=true` on the current Latest's
+   release) and tell the user. Promotion never touches the notes, so what you
+   write here is what ships.
+5. Redraft the **pre-release post** from the applied notes (see *Discord
+   drafts*), show it, and copy it to the clipboard.
 
 **Check the live catalogue:** `pnpm --dir packaging verify-live`. If it fails,
 promoting is pointless until it passes: the release can be fine while the
@@ -189,7 +233,8 @@ Draft the post from the template in RELEASING.md step 5, working from the
 - Never write "VST2", and don't lead with older plugins.
 - Leave out "VST3" and "ASIO" entirely.
 
-Hand the post over as one fenced block ready to paste. The user posts it
+Hand the post over as one fenced block ready to paste, and once Promote has
+finished, copy it to the clipboard (see *Discord drafts*). The user posts it
 themselves, and only after Promote has finished.
 
 ## Never
