@@ -42,7 +42,7 @@
         panel asks again instead of reporting a device that is no longer open. */
     onRefresh: () => void;
     /** Whether the engine can install the update itself
-        (HostCapabilities.selfUpdate — the Windows and macOS standalone). Then the row
+        (HostCapabilities.selfUpdate — the standalone, on Linux only from the .deb). Then the row
         installs instead of opening the release page. */
     selfUpdate?: boolean;
     /** Starts the in-app install; progress arrives through the update store. */

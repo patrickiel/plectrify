@@ -43,7 +43,16 @@ public:
     std::function<void (bool)> onWindowThemeChanged;
 
     // --- HostServices -----------------------------------------------------
-    plectrify::HostCapabilities capabilities() const override { return {}; } // the standalone has it all
+    plectrify::HostCapabilities capabilities() const override
+    {
+        plectrify::HostCapabilities caps; // the standalone has it all
+       #if JUCE_LINUX
+        // APT owns updates there; the app can run that apt itself only from
+        // the .deb's own installation, with pkexec to ask for the password.
+        caps.selfUpdate = plectrify::UpdateInstaller::linuxInstallAvailable();
+       #endif
+        return caps;
+    }
     /** Sample rate + block size of the current device, or sensible defaults. */
     std::pair<double, int> currentRateAndBlock() const override;
     double cpuLoad() const override { return deviceManager.getCpuUsage(); }

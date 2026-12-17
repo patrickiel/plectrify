@@ -16,10 +16,15 @@ import type { AppInfo } from './types';
  * `installPackages` and `backupState` use: fire the intent, then read a stream
  * of state.
  *
- * The Windows and macOS standalone only (HostCapabilities.selfUpdate);
- * everywhere else the notice keeps its browser "Download" button. The wording
- * takes `AppInfo.platform`, since the prompt being waited on and the place to
- * reopen the app from differ between the two.
+ * On Linux there is nothing to download: the engine runs `apt-get` as root
+ * behind polkit's password dialog (issue #99), so the stream goes straight to
+ * `launching` (the dialog) and `installing` (apt at work, the app still
+ * open), and the app reopens as the new version when apt is done.
+ *
+ * The standalone only, where HostCapabilities.selfUpdate says so; everywhere
+ * else the notice keeps its browser "Download" button (on Linux, the command
+ * to copy). The wording takes `AppInfo.platform`, since the prompt being
+ * waited on and the place to reopen the app from differ between them.
  */
 
 /** Which OS the wording is for — AppInfo's own discriminator. */
@@ -112,9 +117,12 @@ export function describeUpdateInstallPhase(
     case 'launching':
       if (platform === 'macos') return 'Waiting for your administrator password…';
       if (platform === 'windows') return 'Waiting for Windows to allow the installer…';
+      if (platform === 'linux') return 'Waiting for your password…';
       return 'Waiting for the installer to start…';
     case 'installing':
-      return 'Installing… Plectrify will close and reopen in a moment.';
+      return platform === 'linux'
+        ? 'Installing… Plectrify will reopen when it is done.'
+        : 'Installing… Plectrify will close and reopen in a moment.';
     default:
       return '';
   }
@@ -155,11 +163,22 @@ export function describeUpdateInstallError(
     case 'checksum':
       return "The download didn't match the release's checksum, so it was discarded.";
     case 'launch':
+      if (platform === 'linux') return "Couldn't start the update. Run the command above instead.";
       return platform === 'macos'
         ? "Couldn't start the installer. If Plectrify has closed, reopen it from the Applications folder."
         : "Couldn't start the installer. If Plectrify has closed, reopen it from the Start menu.";
+    case 'denied':
+      return "The password wasn't accepted, so nothing was installed.";
+    case 'aptUpdate':
+      return "Couldn't check Plectrify's package source. Check your connection, or run the command above.";
+    case 'apt':
+      return "The package manager couldn't install the update. Run the command above to see why.";
+    case 'relaunch':
+      return 'The update is installed. Close Plectrify and open it again to start the new version.';
     case 'unsupported':
-      return 'Installing from inside the app is only available on Windows and macOS.';
+      return platform === 'linux'
+        ? 'This installation updates through your system updates: run the command above.'
+        : 'Installing from inside the app is only available on Windows and macOS.';
     default:
       return error || 'Something went wrong.';
   }

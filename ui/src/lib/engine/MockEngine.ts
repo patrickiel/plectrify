@@ -772,7 +772,11 @@ const MOCK_APP_INFO: AppInfo = {
   // Derived from the browser rather than hardcoded, so mock sessions on a Mac
   // exercise the same wording branches (Finder, WebKit, no ASIO line) the
   // native mac build takes.
-  platform: /mac/i.test(navigator.platform) ? 'macos' : 'windows',
+  platform: /mac/i.test(navigator.platform)
+    ? 'macos'
+    : /linux/i.test(navigator.platform)
+      ? 'linux'
+      : 'windows',
   host: mockHostMode(),
   capabilities:
     mockHostMode() === 'plugin'
@@ -1465,6 +1469,19 @@ export class MockEngine implements EngineBridge {
 
     const total = 37_574_188;
     const version = '9.9.9';
+
+    // Linux downloads nothing: apt runs behind the password dialog.
+    if (MOCK_APP_INFO.platform === 'linux') {
+      this.setUpdateInstallState({ phase: 'launching', version: '', error: undefined });
+      this.updateInstallTimer = setTimeout(() => {
+        this.setUpdateInstallState({ phase: 'installing' });
+        this.updateInstallTimer = setTimeout(() => {
+          console.info('[MockEngine] the real app would reopen here as the new version');
+          this.setUpdateInstallState({ ...IDLE_UPDATE_INSTALL });
+        }, 2500);
+      }, 1500);
+      return;
+    }
     this.setUpdateInstallState({
       phase: 'downloading',
       version,

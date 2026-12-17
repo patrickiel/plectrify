@@ -22,8 +22,9 @@
     prefix the site's download buttons use, so promoting a release
     (RELEASING.md) is what moves the in-app update too — never a pre-release.
 
-    Windows and macOS install their own updates; Linux updates through APT, so
-    it has no target and never gets this far.
+    Windows and macOS install their own updates from a release manifest. Linux
+    updates through APT: it has no target and never downloads anything here,
+    and its one-click install is the `apt-get` run in the Linux section below.
 */
 namespace plectrify::update
 {
@@ -144,5 +145,58 @@ juce::StringArray macInstallCommand (const juce::File& pkg, const juce::String& 
     (AppleScript's userCanceledErr, -128) — the user's "not now", which goes
     back to the offer rather than to an error. */
 bool macPromptWasDeclined (const juce::String& osascriptOutput);
+
+// --- Linux -------------------------------------------------------------------
+
+/** What the .deb installs (scripts/release.linux.ts): the executable, and the
+    APT source the package carries for its own updates. The one-click install
+    is offered only when both are where the package puts them, so a dev build
+    or a tarball copy never asks for a password it cannot use. */
+constexpr const char* linuxApplicationPath = "/opt/plectrify/Plectrify";
+constexpr const char* linuxSourcesFile     = "/etc/apt/sources.list.d/plectrify.sources";
+/** polkit's own launcher: its password dialog is the desktop's, the twin of
+    the macOS administrator prompt. */
+constexpr const char* linuxPkexecPath      = "/usr/bin/pkexec";
+
+/** The marker and log file names the root job writes into its directory. */
+constexpr const char* linuxAuthorisedMarker = "authorised";
+constexpr const char* linuxLogName          = "apt.log";
+
+/** Passed to the relaunched process, which waits for this one to be gone
+    before it starts (Main.cpp), exactly as a reset's relaunch does. */
+inline const char* const linuxRelaunchFlag = "--plectrify-after-update";
+
+/** What runs as root once polkit has the password. Its one positional
+    parameter is a directory the app created private to the user (mkdtemp,
+    0700), so nothing another account owns is ever written through as root.
+    In order:
+
+    - touches `authorised` there, which is how the app learns the prompt is
+      behind it (pkexec says nothing until the whole job has exited);
+    - sends everything else to `apt.log` there;
+    - refreshes **Plectrify's source alone** (`Dir::Etc::sourcelist` pointed
+      at linuxSourcesFile, the parts directory switched off), so the click
+      does not wait on — or fail because of — every other repository;
+    - upgrades the `plectrify` package and nothing else (`--only-upgrade`,
+      noninteractive, keeping changed conffiles), waiting up to two minutes
+      for a dpkg lock held by unattended-upgrades or Software Updater;
+    - compares the installed version before and after, so an APT index that
+      has not caught up with the release yet is "nothing newer" rather than a
+      success that relaunches the same version.
+
+    Exit codes are its contract with linuxOutcome(): 91 the refresh failed,
+    92 the upgrade failed, 93 nothing newer was installed. */
+juce::String linuxInstallScript();
+
+/** `pkexec /bin/sh -c <script> plectrify-update <dir>` — the script is an
+    argument, never assembled from values, and the directory is its `$1`. */
+juce::StringArray linuxInstallCommand (const juce::File& workDirectory);
+
+/** Reads pkexec's exit code (which is the script's, once authorised) as one
+    of the page's tokens: empty for success; `cancelled` for a dismissed
+    password dialog (pkexec's 126), which goes back to the offer; `denied` for
+    a refused authorisation (127); `aptUpdate`, `apt` and `notNewer` for the
+    script's own codes; `launch` for anything else. */
+juce::String linuxOutcome (int exitCode);
 
 } // namespace plectrify::update

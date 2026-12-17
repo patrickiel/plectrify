@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { ArrowSquareOutIcon, XIcon } from 'phosphor-svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { ArrowSquareOutIcon, CheckIcon, CopyIcon, XIcon } from 'phosphor-svelte';
   import Button from '../../lib/components/Button.svelte';
   import type { EngineBridge } from '../../lib/engine/EngineBridge';
   import type { AppInfo, HostCapabilities } from '../../lib/engine/types';
@@ -72,9 +72,11 @@
     busy || (!closed && shouldOfferUpdate(installed, latest, dismissedVersion)),
   );
   // Where the engine can install it, the primary action does; the browser
-  // download stays as the fallback after a failure. Not on Linux even if an
-  // engine ever claimed it — APT owns updates there.
-  const selfUpdate = $derived(capabilities.selfUpdate && !linux);
+  // download stays as the fallback after a failure. On Linux the engine claims
+  // it only for the .deb's own installation, where it can run apt itself
+  // behind polkit's password dialog (issue #99); the command stays on show
+  // either way, since it is what works when that does not.
+  const selfUpdate = $derived(capabilities.selfUpdate);
   const failed = $derived(install.phase === 'failed');
   const percent = $derived(
     install.phase === 'downloading' && install.totalBytes > 0
@@ -86,6 +88,29 @@
     engine.openExternalUrl(LATEST_RELEASE_URL);
     closed = true;
   }
+
+  // What a Linux player would otherwise have to select by hand out of a narrow
+  // toast, where the selection wraps across the `&&`.
+  const LINUX_UPDATE_COMMAND = 'sudo apt update && sudo apt upgrade';
+  let copyState = $state<'idle' | 'copied' | 'failed'>('idle');
+  let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function copyCommand(event: MouseEvent) {
+    const command = (event.currentTarget as HTMLElement).previousElementSibling;
+    clearTimeout(copyResetTimer);
+    try {
+      await navigator.clipboard.writeText(LINUX_UPDATE_COMMAND);
+      copyState = 'copied';
+    } catch {
+      // Refused clipboard: select the command instead, so Ctrl+C is one key
+      // away rather than a drag across a wrapped line.
+      copyState = 'failed';
+      if (command) getSelection()?.selectAllChildren(command);
+    }
+    copyResetTimer = setTimeout(() => (copyState = 'idle'), 2000);
+  }
+
+  onDestroy(() => clearTimeout(copyResetTimer));
 </script>
 
 {#if visible}
@@ -130,9 +155,31 @@
         <p class="mt-[.15rem] opacity-75">You are running {installed}.</p>
         {#if linux}
           <p class="mt-[.3rem] opacity-75">
-            It installs with your system updates: open Software Updater, or run
-            <code class="font-mono">sudo apt update &amp;&amp; sudo apt upgrade</code>.
+            {selfUpdate
+              ? 'Install it here with your password, or run:'
+              : 'It installs with your system updates: open Software Updater, or run:'}
           </p>
+          <div
+            class="mt-[.3rem] flex items-center gap-2 rounded-control-xs border border-ink/15 bg-ink/5 py-[.2rem] pr-[.2rem] pl-2"
+          >
+            <code class="min-w-0 flex-1 font-mono select-all">{LINUX_UPDATE_COMMAND}</code>
+            <button
+              type="button"
+              class="flex shrink-0 cursor-pointer items-center gap-1 rounded-control-xs px-[.35rem] py-[.15rem] text-ink/70 hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              onclick={copyCommand}
+              aria-label="Copy the command"
+            >
+              {#if copyState === 'copied'}
+                <CheckIcon size={12} weight="bold" />
+                Copied
+              {:else if copyState === 'failed'}
+                Press Ctrl+C
+              {:else}
+                <CopyIcon size={12} />
+                Copy
+              {/if}
+            </button>
+          </div>
         {/if}
         {#if failed && selfUpdate}
           <p class="mt-[.3rem] text-warn/90">
@@ -142,20 +189,23 @@
         <div class="mt-[.6rem] flex flex-wrap items-center gap-3">
           {#if selfUpdate}
             <!-- One click: the engine downloads, verifies, installs and brings
-                 the new version back. The browser download is offered beside
-                 it only once this has failed. -->
+                 the new version back (on Linux, apt does, behind the password
+                 dialog). The browser download is offered beside it only once
+                 this has failed. -->
             <Button size="sm" tone="accent" onclick={() => engine.installUpdate()}>
               {failed ? 'Try again' : 'Install update'}
             </Button>
-            {#if failed}
-              <Button size="sm" class="gap-1.5" onclick={download}>
-                Download
-                <ArrowSquareOutIcon size={12} />
-              </Button>
-            {/if}
-          {:else}
+          {/if}
+          {#if linux}
+            <!-- Never a download there: a .deb opened by hand shows
+                 "Installed" with no way to upgrade. -->
             <Button size="sm" class="gap-1.5" onclick={download}>
-              {linux ? "What's new" : 'Download'}
+              What's new
+              <ArrowSquareOutIcon size={12} />
+            </Button>
+          {:else if !selfUpdate || failed}
+            <Button size="sm" class="gap-1.5" onclick={download}>
+              Download
               <ArrowSquareOutIcon size={12} />
             </Button>
           {/if}
