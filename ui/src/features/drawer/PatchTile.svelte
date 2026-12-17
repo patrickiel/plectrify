@@ -3,36 +3,43 @@
     DotsSixVerticalIcon,
     PaletteIcon,
     PencilSimpleIcon,
+    PlugIcon,
     TagIcon,
     TrashIcon,
   } from 'phosphor-svelte';
-  import type { Patch } from '../../lib/engine/types';
+  import type { DrawerPluginSize, Patch, RackPictures } from '../../lib/engine/types';
+  import { showsCardPicture } from '../module/cardPicture';
+  import {
+    DRAWER_PICTURE_HEIGHTS,
+    PATCH_TILE_MIN_WIDTH_CAP,
+    TONE_PHOTO_ASPECT,
+  } from './drawerPicture';
   import { applyLookChange, type LookChange } from '../../lib/engine/moduleAppearance';
   import Popover from '../../lib/components/Popover.svelte';
   import LookPicker from '../module/LookPicker.svelte';
   import ModuleGlyph from '../../lib/components/icons/ModuleGlyph.svelte';
-  import { ROWS, cellOf, normalizePositions } from '../../lib/engine/knobLayout';
   import { patchTitleOverride } from '../../lib/engine/patches';
   import InlineRenameInput from '../../lib/components/InlineRenameInput.svelte';
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import Tone3000Badge from '../tone3000/Tone3000Badge.svelte';
 
   /**
-   * One patch in the module drawer, drawn as a miniature of the module card
-   * it will produce: the patch's accent colour, its title, and its knob
-   * layout. Purely presentational — the full ModuleCard is interactive down
-   * to every knob, and none of that belongs in a picker tile.
+   * One patch in the module drawer, built like the drawer's plugin tiles: its
+   * title over a picture, edge to edge and as tall as a plugin tile's at the
+   * drawer's size, with one line below. Purely presentational — the full
+   * ModuleCard is interactive down to every knob, and none of that belongs in
+   * a picker tile. The header still wears the patch's colour, style and icon,
+   * as the card the drop creates will.
    *
-   * Knob indicators sit at a fixed neutral position on purpose: a patch's
-   * values live inside the plugin's opaque state blob, which the UI never
-   * sees, so the tile shows the layout and makes no claim about the values.
-   *
-   * A TONE3000 patch shows its **tone's photograph** instead of that knob
-   * grid. Every one of them is the same plugin with the same six knobs in the
-   * same places, so the layout preview distinguishes nothing — while the
-   * picture of the amp is the whole reason someone reaches for one of these
-   * over another. Attribution stays below it either way, and a patch whose
-   * artwork will not load falls back to the knob grid rather than to a hole.
+   * The picture says which plugin the patch is for (issue #90): the plugin's
+   * own picture, under the card's rule for whether it shows (the patch's
+   * Picture choice, overridden by Settings → Rack pictures), with the
+   * plugin's name on the line below. A TONE3000 patch shows its **tone's
+   * photograph** instead — every one of them is the same plugin, while the
+   * picture of the amp is the whole reason someone reaches for one over
+   * another — and its credit on that line, which TONE3000's terms ask for.
+   * No picture, or one that will not load, leaves the same quiet placeholder
+   * a plugin tile without one has. At small the drawer lists names only.
    */
   interface Props {
     patch: Patch;
@@ -43,6 +50,20 @@
     /** Pulse: the drawer was asked to show this patch (see reveal.ts). The
         drawer owns how long it lasts — the tile only draws it. */
     revealed?: boolean;
+    /** The patch's plugin's picture, when it has one and the drawer's size
+        shows one: the copy to draw and the box to draw it in (the drawer picks
+        all three, see drawerPicture.ts). Keyed by name + format, so a dimmed
+        tile has one too. */
+    pluginPicture?: { src: string; width: number; height: number };
+    /** The drawer's size (`AppSettings.drawerPluginSize`, its View menu).
+        Small is names only: no picture or photo, just the header
+        (and a TONE3000 tone's credit). Above it a tone's photo grows with
+        each step. The plugin
+        picture's size arrives already sized in `pluginPicture`. */
+    size?: DrawerPluginSize;
+    /** `AppSettings.rackPictures`, which decides with the patch's own choice
+        whether the picture shows — the same rule as the card's. */
+    rackPictures?: RackPictures;
     /** A drag left this tile; Rack owns the in-flight state, because the
         payload in dataTransfer is unreadable until the drop lands. */
     onDragStart?: (payload: { pluginId: string; patchId: string }) => void;
@@ -84,6 +105,9 @@
     patch,
     pluginId,
     revealed = false,
+    pluginPicture,
+    rackPictures = 'perModule',
+    size = 'medium',
     onDragStart,
     onDragEnd,
     onRename,
@@ -97,10 +121,6 @@
     onReorderStart,
     onReorderEnd,
   }: Props = $props();
-
-  /** Mirror the module card's grid at most this many columns wide; a tile is
-      a preview, not the card, so a sprawling layout is clipped with a +N. */
-  const MAX_COLS = 4;
 
   let renaming = $state(false);
   let editingCategory = $state(false);
@@ -138,7 +158,44 @@
       to being an ordinary patch tile. */
   let artworkFailed = $state(false);
 
-  const artwork = $derived(artworkFailed ? undefined : patch.tone3000?.imageUrl);
+  /** The drawer's names-only size: the tile is its header (and a tone's
+      credit), with no preview at all. */
+  const compact = $derived(size === 'small');
+
+  const artwork = $derived(artworkFailed || compact ? undefined : patch.tone3000?.imageUrl);
+
+  /** The plugin picture failed to load; reset when a different copy is
+      handed in (a retake, or another zoom), which may well arrive. */
+  let pictureFailed = $derived.by(() => {
+    void pluginPicture?.src;
+    return false;
+  });
+  /** The plugin picture to draw, if any. Reads the previewed look, so hovering
+      Show or Hide in the Look popover shows the difference on the tile. */
+  const picture = $derived(
+    pluginPicture && !pictureFailed && showsCardPicture(shown.picture, rackPictures)
+      ? pluginPicture
+      : undefined,
+  );
+
+  /** What fills the picture box under the title, none at small: the tone's
+      photo, else the plugin's picture, else a placeholder. As tall as every
+      other picture in the drawer at this size (a plugin tile's), and at
+      least as wide as the picture's shape at that height (the placeholder's
+      3:2, a plugin tile's). The tile may grow past that to
+      `PATCH_TILE_MIN_WIDTH_CAP` so the line below stays whole, the picture then
+      covering the wider box; the title is cut short rather than widening it
+      further. */
+  const media = $derived.by(() => {
+    const height = DRAWER_PICTURE_HEIGHTS[size];
+    if (height === undefined) return undefined;
+    const width = artwork
+      ? Math.round(height * TONE_PHOTO_ASPECT)
+      : picture
+        ? picture.width
+        : Math.round(height * 1.5);
+    return { height, width, cap: Math.max(width, PATCH_TILE_MIN_WIDTH_CAP) };
+  });
 
   /** Draggable for either gesture: the plain drag needs an installed plugin
       (dropping it could otherwise create nothing), while a reorder is about
@@ -159,16 +216,6 @@
   // tone's title, as often as not — while its own name is the one the user gave
   // it. The tile must show the same title loading the patch would put on the card.
   const title = $derived(patchTitleOverride(patch) ?? patch.name);
-
-  /** The knobs on the same sparse column-major grid the module card renders
-      (see knobLayout.ts) — a patch's identity is partly *where* its knobs sit,
-      so the tile keeps every cell, including the empty ones. */
-  const layout = $derived.by(() => {
-    const knobs = normalizePositions(patch.knobs);
-    const shown = knobs.filter((k) => cellOf(k.pos ?? 0).col < MAX_COLS);
-    const cols = shown.length ? Math.max(...shown.map((k) => cellOf(k.pos ?? 0).col)) + 1 : 0;
-    return { shown, cols, hidden: knobs.length - shown.length };
-  });
 
   function startDrag(e: DragEvent) {
     if (!draggable || !e.dataTransfer) return;
@@ -257,7 +304,9 @@
 
 <div
   class={[
-    'patch-tile group relative flex w-fit max-w-56 flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
+    'patch-tile group relative flex w-fit flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
+    // The usual cap, unless the picture box sets its own (the style below).
+    !media && 'max-w-56',
     shown.color && 'tile-tinted',
     shown.styleVariant === 'bold' && 'variant-bold',
     shown.styleVariant === 'outline' && 'variant-outline',
@@ -265,6 +314,7 @@
     revealed && 'animate-reveal-pulse',
   ]}
   style={shown.color ? `--module-color:${shown.color}` : undefined}
+  style:max-width={media ? `${media.cap + 2}px` : undefined}
   style:width={editSize ? `${editSize.width}px` : undefined}
   style:height={editSize ? `${editSize.height}px` : undefined}
   data-reveal-id={patch.id}
@@ -435,70 +485,66 @@
     {/if}
   </div>
 
-  <div class="flex min-h-9 flex-1 flex-col px-2 pt-1.5 pb-2">
-    {#if editingCategory}
-      <InlineRenameInput
-        value={patch.category ?? ''}
-        ariaLabel="Category for patch {patch.name} (empty for automatic)"
-        class="text-input min-w-0 px-1 py-0 text-[length:var(--drawer-font-label,.7rem)]"
-        onCommit={commitCategory}
-        onCancel={closeCategory}
-      />
-    {:else if artwork}
-      <!-- No crossOrigin, same reasoning as Tone3000Badge: a plain image load
-           succeeds where a CORS request would fail on any CDN response that
-           happens to lack the header. -->
-      <img
-        src={artwork}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        referrerpolicy="no-referrer"
-        draggable="false"
-        onerror={() => (artworkFailed = true)}
-        class="h-22 w-48 rounded-md object-cover"
-      />
-    {:else if layout.shown.length > 0}
-      <div class="flex items-start gap-1">
-        <div
-          class="grid gap-x-1.5 gap-y-1"
-          style:grid-template-columns="repeat({layout.cols}, 2.75rem)"
-          style:grid-template-rows="repeat({ROWS}, auto)"
-        >
-          {#each layout.shown as knob (knob.pos)}
-            {@const cell = cellOf(knob.pos ?? 0)}
-            <span
-              class="flex w-11 flex-col items-center gap-0.5"
-              style:grid-column={cell.col + 1}
-              style:grid-row={cell.row + 1}
-            >
-              <span class="mini-knob" aria-hidden="true"></span>
-              <span
-                class="w-full truncate text-center text-[length:var(--drawer-font-micro,.6rem)] tracking-[.02em] text-muted uppercase"
-                >{knob.label}</span
-              >
-            </span>
-          {/each}
-        </div>
-        {#if layout.hidden > 0}
-          <span
-            class="mt-1.5 rounded bg-ink/10 px-1 py-px text-[length:var(--drawer-font-label,.7rem)] text-muted"
-            {@attach tooltip(`${layout.hidden} more ${layout.hidden === 1 ? 'knob' : 'knobs'}`)}
-            >+{layout.hidden}</span
-          >
-        {/if}
-      </div>
-    {:else}
-      <span class="truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
-        >{patch.pluginName}</span
-      >
-    {/if}
+  {#if media && !editingCategory}
+    <!-- The picture box, edge to edge under the title as a plugin tile's is
+         under its name. Plain lazy images: the plugin picture is the copy the
+         drawer picked for this box, so a library of hundreds of patches
+         decodes only small copies of what comes near view. The tone's photo
+         takes no crossOrigin, same reasoning as Tone3000Badge: a plain image
+         load succeeds where a CORS request would fail on any CDN response
+         that happens to lack the header. -->
+    <span
+      class="flex w-full flex-none items-center justify-center overflow-hidden border-b border-ink/10 bg-ink/5"
+      style:min-width="{media.width}px"
+      style:height="{media.height}px"
+    >
+      {#if artwork}
+        <img
+          src={artwork}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerpolicy="no-referrer"
+          draggable="false"
+          onerror={() => (artworkFailed = true)}
+          class="pointer-events-none h-full w-full object-cover"
+        />
+      {:else if picture}
+        <img
+          src={picture.src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+          onerror={() => (pictureFailed = true)}
+          class="pointer-events-none h-full w-full object-cover"
+        />
+      {:else}
+        <PlugIcon
+          size={Math.round(media.height * 0.28)}
+          class="text-muted opacity-35"
+          aria-hidden="true"
+        />
+      {/if}
+    </span>
+  {/if}
 
-    {#if patch.tone3000}
-      <!-- Where this tone came from, and who made it. Attribution is an
-           obligation under TONE3000's terms, not decoration — so it rides on
-           the tile itself rather than living only in a tooltip. -->
-      <div class="mt-1.5">
+  <!-- The line below the picture: which plugin the patch is for, or a
+       TONE3000 tone's credit — attribution is an obligation under their
+       terms, not decoration, so it rides on the tile itself rather than
+       living only in a tooltip, at small too. At small a plain patch is its
+       header alone (names only, as the View menu says). -->
+  {#if !compact || editingCategory || patch.tone3000}
+    <div class="flex min-w-0 px-2 py-1.5">
+      {#if editingCategory}
+        <InlineRenameInput
+          value={patch.category ?? ''}
+          ariaLabel="Category for patch {patch.name} (empty for automatic)"
+          class="text-input min-w-0 flex-1 px-1 py-0 text-[length:var(--drawer-font-label,.7rem)]"
+          onCommit={commitCategory}
+          onCancel={closeCategory}
+        />
+      {:else if patch.tone3000}
         <Tone3000Badge
           provenance={patch.tone3000}
           size="compact"
@@ -506,9 +552,13 @@
           {onRepair}
           onOpen={onOpenTone}
         />
-      </div>
-    {/if}
-  </div>
+      {:else}
+        <span class="min-w-0 truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
+          >{patch.pluginName}</span
+        >
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -518,9 +568,9 @@
      --module-tint, same lightness clamps in both themes. Kept local rather
      than shared: the card's rules carry glow tokens, hover states and bypass
      variants a static tile has no use for. A patch's *texture* is deliberately
-     not mirrored — at tile scale the patterns alias into noise — and neither is
-     its picture choice, which is about the plugin's picture on the card. Both
-     are still set from the Look popover; they show once the patch is loaded. */
+     not mirrored — at tile scale the patterns alias into noise; it is still set
+     from the Look popover and shows once the patch is loaded. Its picture
+     choice is mirrored, by the plugin picture under the title. */
   /* The transform is for the drag ghost: Chromium snapshots a dragged element
      without isolating it from its parent, so the pixels behind the rounded
      corners — the drawer's chrome — ride into the ghost as opaque squares. A
@@ -536,8 +586,8 @@
   }
   .tile-tinted {
     --module-tint: oklch(from var(--module-color) max(l, 0.55) c h);
-    /* Re-point the accent so the knob indicators adopt the patch colour,
-       exactly as they will on the module the drop creates. */
+    /* Re-point the accent so the header's icon adopts the patch colour,
+       exactly as it will on the module the drop creates. */
     --color-accent: var(--module-tint);
     border-color: color-mix(in srgb, var(--module-tint) 55%, transparent);
     background: color-mix(in srgb, var(--module-tint) 9%, var(--color-panel));
@@ -613,36 +663,5 @@
   .tile-glyph {
     display: inline-flex;
     color: var(--color-accent);
-  }
-
-  /* A 22px echo of the Knob face (see Knob.svelte), indicator pinned at
-     12 o'clock — the neutral "no value known" position. */
-  .mini-knob {
-    position: relative;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--color-knob);
-    border: 1px solid color-mix(in srgb, var(--color-ink) 20%, transparent);
-    box-shadow: inset 0 2px 5px color-mix(in srgb, var(--color-void) 70%, transparent);
-  }
-  /* Light inverts the dished face into a raised cap, same reasoning and same
-     shape as the full Knob's light override — scaled to 22px. */
-  :global(:root[data-theme='light']) .mini-knob {
-    box-shadow:
-      inset 0 1px 0 var(--color-lit),
-      inset 0 -2px 4px color-mix(in srgb, var(--color-void) 30%, transparent),
-      0 1px 2px color-mix(in srgb, var(--color-void) 28%, transparent);
-  }
-  .mini-knob::after {
-    content: '';
-    position: absolute;
-    top: 2px;
-    left: 50%;
-    width: 2px;
-    height: 6px;
-    border-radius: 1px;
-    background: var(--color-accent);
-    transform: translateX(-50%);
   }
 </style>

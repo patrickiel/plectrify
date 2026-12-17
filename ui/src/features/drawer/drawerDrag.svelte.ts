@@ -116,7 +116,8 @@ interface DragDeps {
   /** The drawer is held down out of the way by a drag that left it. */
   lowered: () => boolean;
   isOpen: (section: DrawerSection) => boolean;
-  onSetOpenSection: (key: string) => void;
+  /** Open this section, leaving any others open as they are. */
+  onOpenSection: (key: string) => void;
   onSetPatchCategory: (patchId: string, category: string) => void;
   onReorderPatches: (sectionKey: string, patchIds: string[]) => void;
   /** The rack's own end-of-drag, reported from here rather than from the
@@ -461,7 +462,7 @@ export class DrawerDrag {
     this.#hoverTimer = setTimeout(() => {
       this.#hoverTimer = undefined;
       this.#hoverKey = null;
-      this.#deps.onSetOpenSection(section.key);
+      this.#deps.onOpenSection(section.key);
     }, HOVER_OPEN_MS);
   }
 

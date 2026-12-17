@@ -88,12 +88,25 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({}).activeRigId).toBe('');
   });
 
-  it('keeps the persisted drawer section and drops non-string values', () => {
-    expect(normalizeAppSettings({ drawerOpenSection: 'plugins:CHOWDSP' }).drawerOpenSection).toBe(
-      'plugins:CHOWDSP',
-    );
-    expect(normalizeAppSettings({ drawerOpenSection: 7 }).drawerOpenSection).toBe('');
-    expect(normalizeAppSettings({}).drawerOpenSection).toBe('');
+  it('keeps the open drawer sections, dropping junk and repeats', () => {
+    const stored = { drawerOpenSections: ['plugins', 7, '', 'patches:Amps', 'plugins'] };
+    expect(normalizeAppSettings(stored).drawerOpenSections).toEqual(['plugins', 'patches:Amps']);
+    expect(normalizeAppSettings({ drawerOpenSections: [] }).drawerOpenSections).toEqual([]);
+    expect(normalizeAppSettings({}).drawerOpenSections).toBeNull();
+  });
+
+  it('reads the one-at-a-time accordion key into the open sections', () => {
+    const one = (drawerOpenSection: unknown) =>
+      normalizeAppSettings({ drawerOpenSection }).drawerOpenSections;
+    expect(one('patches:TONE3000')).toEqual(['patches:TONE3000']);
+    expect(one('none')).toEqual([]);
+    expect(one('')).toBeNull();
+    expect(one(7)).toBeNull();
+    // A list, once written, wins over the key an older build left beside it.
+    expect(
+      normalizeAppSettings({ drawerOpenSections: ['plugins'], drawerOpenSection: 'none' })
+        .drawerOpenSections,
+    ).toEqual(['plugins']);
   });
 
   it('keeps the closed maker groups, dropping junk and repeats', () => {
@@ -157,6 +170,34 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({ tone3000TemplateKnobs: 'six' }).tone3000TemplateKnobs).toEqual(
       DEFAULT_APP_SETTINGS.tone3000TemplateKnobs,
     );
+  });
+
+  it('moves an untouched old two-row TONE3000 default on to the one-row default', () => {
+    const old = [
+      { paramIndex: 1, label: 'Input', pos: 1 },
+      { paramIndex: 2, label: 'Threshold', pos: 3 },
+      { paramIndex: 3, label: 'Bass', pos: 0 },
+      { paramIndex: 4, label: 'Middle', pos: 2 },
+      { paramIndex: 5, label: 'Treble', pos: 4 },
+      { paramIndex: 6, label: 'Output', pos: 5 },
+    ];
+    expect(normalizeAppSettings({ tone3000TemplateKnobs: old }).tone3000TemplateKnobs).toEqual(
+      DEFAULT_APP_SETTINGS.tone3000TemplateKnobs,
+    );
+    // Arranged by hand — one label changed — and so kept.
+    const edited = old.map((k) => (k.paramIndex === 2 ? { ...k, label: 'Gate' } : k));
+    expect(
+      normalizeAppSettings({ tone3000TemplateKnobs: edited }).tone3000TemplateKnobs.map(
+        (k) => k.label,
+      ),
+    ).toContain('Gate');
+  });
+
+  it('defaults the TONE3000 template to one row: input, tone stack, output', () => {
+    const knobs = DEFAULT_APP_SETTINGS.tone3000TemplateKnobs;
+    expect(knobs.map((k) => k.label)).toEqual(['Input', 'Bass', 'Middle', 'Treble', 'Output']);
+    // Column-major on a two-row grid: even positions are the top row.
+    expect(knobs.every((k) => (k.pos ?? 0) % 2 === 0)).toBe(true);
   });
 
   it('keeps an explicitly emptied TONE3000 template empty', () => {

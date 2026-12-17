@@ -3,6 +3,7 @@ import {
   DRAWER_UNCATEGORISED,
   groupPatches,
   groupPluginsByMaker,
+  isSectionOnBranch,
   patchSectionKey,
   type DrawerPatch,
 } from '../../lib/engine/drawerGroups';
@@ -74,10 +75,6 @@ export interface DrawerTree {
   /** Every section in display order, tree flattened depth-first. */
   allSections: DrawerSection[];
 }
-
-/** The all-closed state's stored form, unmistakable for a real key because
-    every key carries a `patches:`/`plugins:` prefix. */
-export const NO_SECTION = 'none';
 
 /** The one key that names no path. */
 const PLUGINS_KEY = 'plugins';
@@ -220,23 +217,39 @@ export function buildDrawerTree(input: {
   return { uncategorised, treeRoots, pluginsSection, allSections };
 }
 
-/** The open branch, resolved from the persisted key. The key names the deepest
-    open node; its ancestors are open with it (see `isSectionOnBranch`), so the
-    stored shape is still a single string. The resolution is derived rather
-    than migrated — a key naming a section that no longer exists (plugins
-    rescanned, category renamed) silently falls back to the first section
-    without writing anything, and the stale value is overwritten on the next
-    explicit click.
+/** The sections the drawer shows open, from the persisted list
+    (`AppSettings.drawerOpenSections`). Any number may be open at once — the
+    TONE3000 heading and the Plugins section side by side, say. A stored key
+    names an open node, and every ancestor of it is open with it (see
+    `isSectionOpen`). Keys naming sections that no longer exist (plugins
+    rescanned, a category renamed) are simply inert, never migrated.
 
-    The fallback is the first *section*, deliberately not `allSections[0]`:
-    that is the uncategorised row, which has no header to open. */
-export function resolveOpenKey(openSection: string, tree: DrawerTree): string | undefined {
-  if (openSection === NO_SECTION) return undefined;
-  return (
-    tree.allSections.find((s) => s.key === openSection)?.key ??
-    tree.treeRoots[0]?.key ??
-    tree.pluginsSection?.key
-  );
+    `null` means the user has never opened or closed anything: the first
+    section starts open, deliberately not `allSections[0]`, which is the
+    uncategorised row and has no header to open. */
+export function resolveOpenKeys(
+  stored: readonly string[] | null,
+  tree: DrawerTree,
+): readonly string[] {
+  if (stored !== null) return stored;
+  const first = tree.treeRoots[0]?.key ?? tree.pluginsSection?.key;
+  return first === undefined ? [] : [first];
+}
+
+/** Whether a section shows open: it, or a section below it, is in the list. */
+export function isSectionOpen(sectionKey: string, openKeys: readonly string[]): boolean {
+  return openKeys.some((open) => isSectionOnBranch(sectionKey, open));
+}
+
+/** The list with `key` opened, the others left as they were. */
+export function withSectionOpened(openKeys: readonly string[], key: string): string[] {
+  return openKeys.includes(key) ? [...openKeys] : [...openKeys, key];
+}
+
+/** The list with `key` closed, together with everything open below it — a
+    subsection left in the list would hold its closed parent open. */
+export function withSectionClosed(openKeys: readonly string[], key: string): string[] {
+  return openKeys.filter((open) => !isSectionOnBranch(key, open));
 }
 
 /** The first section holding one of these ids — the one the accordion

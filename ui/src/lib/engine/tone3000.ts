@@ -234,8 +234,9 @@ export function architectureLabel(architecture: string | undefined): string {
  * user-editable template in Settings (`AppSettings.tone3000TemplateKnobs`),
  * and what "Reset to default" restores.
  *
- * Neural Amp Modeler's parameter order: gain and gate on the left, the tone
- * stack across the middle, output last. Stated here rather than read from
+ * One row, in signal order: input, the tone stack, output. NAM's own noise
+ * gate threshold is left off: the rig's gate already sits ahead of the
+ * chain, and a fresh tone switches NAM's gate off. Stated here rather than read from
  * anything installable — a default that disappears when a package is removed is
  * not a default.
  *
@@ -249,6 +250,19 @@ export function architectureLabel(architecture: string | undefined): string {
  * this revisited, which is why the labels are spelled out rather than derived.
  */
 export const NAM_DEFAULT_KNOBS: readonly { paramIndex: number; label: string; pos: number }[] = [
+  { paramIndex: 1, label: 'Input', pos: 0 },
+  { paramIndex: 3, label: 'Bass', pos: 2 },
+  { paramIndex: 4, label: 'Middle', pos: 4 },
+  { paramIndex: 5, label: 'Treble', pos: 6 },
+  { paramIndex: 6, label: 'Output', pos: 8 },
+];
+
+/** The default before it became one row: six knobs on two, NAM's gate
+    threshold among them. Settings are saved whole, so an installation that
+    never touched its template holds exactly this — `isLegacyNamDefault`
+    is how it is told apart from one the user arranged, and moved on to the
+    current default. */
+const LEGACY_NAM_DEFAULT_KNOBS: readonly { paramIndex: number; label: string; pos: number }[] = [
   { paramIndex: 1, label: 'Input', pos: 1 },
   { paramIndex: 2, label: 'Threshold', pos: 3 },
   { paramIndex: 3, label: 'Bass', pos: 0 },
@@ -256,6 +270,17 @@ export const NAM_DEFAULT_KNOBS: readonly { paramIndex: number; label: string; po
   { paramIndex: 5, label: 'Treble', pos: 4 },
   { paramIndex: 6, label: 'Output', pos: 5 },
 ];
+
+/** Whether a stored template is exactly the old two-row default (order
+    aside), as opposed to anything the user made of it. */
+export function isLegacyNamDefault(
+  knobs: readonly { paramIndex: number; label: string; pos?: number }[],
+): boolean {
+  if (knobs.length !== LEGACY_NAM_DEFAULT_KNOBS.length) return false;
+  return LEGACY_NAM_DEFAULT_KNOBS.every((d) =>
+    knobs.some((k) => k.paramIndex === d.paramIndex && k.label === d.label && k.pos === d.pos),
+  );
+}
 
 /** A fresh copy, since a patch document owns its own knobs. */
 export function namDefaultKnobs(): { paramIndex: number; label: string; pos: number }[] {

@@ -1,22 +1,23 @@
 <script lang="ts">
   import { MagnifyingGlassIcon, WarningIcon } from 'phosphor-svelte';
   import type { HTMLAttributes } from 'svelte/elements';
-  import type { BlacklistedPlugin } from '../../lib/engine/types';
+  import type { BlacklistedPlugin, DrawerPluginSize } from '../../lib/engine/types';
   import { MAX_DRAWER_HEIGHT, MIN_DRAWER_HEIGHT } from '../../lib/engine/appSettings';
   import Button from '../../lib/components/Button.svelte';
   import TextField from '../../lib/components/TextField.svelte';
-  import SegmentedControl from '../../lib/components/SegmentedControl.svelte';
   import type { DrawerFormatFilter } from './drawerTree';
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import BrowseTone3000Tile from '../tone3000/BrowseTone3000Tile.svelte';
+  import DrawerViewMenu from './DrawerViewMenu.svelte';
 
   /**
    * The drawer's lid: the grab bar and the header row, the part that stays
    * when everything below is collapsed away.
    *
-   * It holds the four controls worth reaching with the drawer shut — the route
-   * to TONE3000 (which they require be reachable from anywhere their tones are
-   * shown), the filter, and the rescan that decides what reopening will show.
+   * It holds the controls worth reaching with the drawer shut — the route to
+   * TONE3000 (which they require be reachable from anywhere their tones are
+   * shown), the filter, the View menu (size and plugin types), and the rescan
+   * that decides what reopening will show.
    *
    * The whole band is the resize control, not just the grip: a 16px strip is a
    * hard thing to hit, and the shelf already reads as the drawer's movable
@@ -42,13 +43,20 @@
         behind a collapsed drawer would narrow a list nobody can see, so the
         drawer opens on the way in (issue #58). */
     onFilterFocus: () => void;
-    /** The plugins section's format toggle, or undefined when there is only
-        one format to show. The older format is labelled by its extension and
+    /** The plugins section's type filter, offered in the View menu, or
+        undefined when there is only one format to show. The older format is labelled by its extension and
         never by name (legacyPlugins.ts). */
     formatToggle?: {
       value: DrawerFormatFilter;
       legacyExtension: string;
       onSelect: (value: DrawerFormatFilter) => void;
+    };
+    /** The drawer's size (`AppSettings.drawerPluginSize`), chosen in the
+        View menu: how large it draws its pictures, the Plugins section's and
+        the patch tiles' alike. */
+    sizeSwitch: {
+      value: DrawerPluginSize;
+      onSelect: (size: DrawerPluginSize) => void;
     };
     blacklisted: BlacklistedPlugin[];
     onManageBlacklist: () => void;
@@ -73,6 +81,7 @@
     filter = $bindable(),
     onFilterFocus,
     formatToggle,
+    sizeSwitch,
     blacklisted,
     onManageBlacklist,
     scanLabel,
@@ -143,26 +152,6 @@
           {blacklisted.length === 1 ? 'plugin' : 'plugins'} skipped
         </button>
       {/if}
-      {#if formatToggle}
-        <!-- Narrows the Plugins section only; patches are found by what they
-             sound like, not by their plugin's file type. -->
-        <SegmentedControl
-          class="format-toggle h-auto self-stretch"
-          label="Show plugins of type"
-          value={formatToggle.value}
-          onSelect={formatToggle.onSelect}
-          tipPlacement="bottom"
-          options={[
-            { value: 'all', label: 'All', tip: 'Show every plugin' },
-            { value: 'vst3', label: 'VST3', tip: 'Show only .vst3 plugins' },
-            {
-              value: 'legacy',
-              label: formatToggle.legacyExtension,
-              tip: `Show only ${formatToggle.legacyExtension} plugins`,
-            },
-          ]}
-        />
-      {/if}
       <div class="filter-field flex-none">
         <TextField
           bind:value={filter}
@@ -174,6 +163,11 @@
           onfocus={onFilterFocus}
         />
       </div>
+      <DrawerViewMenu
+        size={sizeSwitch.value}
+        onSelectSize={sizeSwitch.onSelect}
+        format={formatToggle}
+      />
       <!-- Narrow enough and this drops to the magnifier alone, a square
            button of exactly the same height (see .scan-btn). The label is
            what goes because the icon is the half that still reads; the
@@ -261,9 +255,10 @@
   /* The header degrades against its own width, not the viewport's: it is a
      container query because the drawer sits inside a chrome-scale zoom, so a
      media query would be answering about the wrong pixels. The filter gives
-     way continuously (see .filter-field) and the Rescan label at one step,
-     since a magnifier still reads as "look for plugins" where a bare text
-     button reads as nothing. */
+     way continuously (see .filter-field), and the Rescan and View labels at
+     one step: a magnifier still reads as "look for plugins", and the View
+     button keeps the current size's icon, where a bare text button reads as
+     nothing. */
   .drawer-head {
     container-type: inline-size;
   }
@@ -276,17 +271,9 @@
     width: clamp(5rem, 24cqi, 14rem);
   }
 
-  /* The segmented control is a fixed toolbar height; here it takes the row's
-     height instead — set by the Rescan button, which follows the header's
-     control scale above — and the header's type size, so the three controls
-     line up top and bottom. */
-  .drawer-head :global(.format-toggle button) {
-    font-size: var(--ctl-text-sm);
-  }
-
   /* On a narrow header the TONE3000 tile gives up its caption and keeps the
-     wordmark, which is the half that says what it opens — so the format
-     toggle beside the filter keeps its place at every width. */
+     wordmark, which is the half that says what it opens — so the filter
+     keeps its room at every width. */
   @container (max-width: 40rem) {
     /* Collapsed rather than removed: the caption's line box is what sets the
        tile's height (the wordmark is shorter), so it stays in flow at zero
@@ -319,12 +306,18 @@
   }
 
   @container (max-width: 30rem) {
-    .scan-label {
+    .scan-label,
+    .drawer-head :global(.view-label) {
       display: none;
     }
     /* Both paddings from the one custom property — square, and it follows
        the size prop rather than restating its numbers. */
     .drawer-head :global(.scan-btn) {
+      padding-inline: var(--ctl-pad-y);
+    }
+    /* The View button keeps its icon and caret; its padding tightens with
+       the label gone. */
+    .drawer-head :global(.view-btn) {
       padding-inline: var(--ctl-pad-y);
     }
   }

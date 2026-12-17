@@ -1,4 +1,5 @@
 import type { PictureSize } from '../../lib/engine/pluginThumbnails';
+import type { DrawerPluginSize } from '../../lib/engine/types';
 
 /**
  * Which of a plugin picture's sizes the drawer draws.
@@ -35,4 +36,58 @@ export interface PictureBox {
 export function drawnPictureHeight(picture: PictureSize, box: PictureBox, scale: number): number {
   const cover = Math.max(box.height / picture.height, box.minWidth / picture.width);
   return Math.min(picture.height, Math.max(1, Math.ceil(picture.height * cover * scale)));
+}
+
+/** The height of every picture in the drawer at each of its sizes
+    (`AppSettings.drawerPluginSize`, chosen in its View menu): the plugin
+    tiles' pictures, the plugin picture on a patch tile and a TONE3000 tile's
+    photo alike, so a size reads as one size whatever the tile is. None at
+    small, which is names only. */
+export const DRAWER_PICTURE_HEIGHTS: Record<DrawerPluginSize, number | undefined> = {
+  small: undefined,
+  medium: 72,
+  large: 128,
+  xlarge: 192,
+};
+
+/** The patch tiles' picture heights: the drawer's (see above). */
+export const PATCH_PICTURE_HEIGHTS = DRAWER_PICTURE_HEIGHTS;
+
+/** The medium height, what `patchPictureWidth` assumes when given none. */
+export const PATCH_PICTURE_HEIGHT_PX = DRAWER_PICTURE_HEIGHTS.medium!;
+
+/** The narrowest cap on a patch tile's width, in CSS pixels — a plugin
+    tile's widest at medium. A tile may grow to it past its picture's own
+    width so the line under the picture stays whole; the picture then covers
+    the wider box. */
+export const PATCH_TILE_MIN_WIDTH_CAP = 176;
+
+/** A TONE3000 tile's photo is drawn at this shape: their artwork is a wide
+    photograph, and the engine sends no size for it. */
+export const TONE_PHOTO_ASPECT = 16 / 9;
+
+/** How many times its height a patch tile's picture may be wide. A tile is a
+    preview beside a row of others; past this a banner-shaped picture is
+    cropped to its middle rather than making the tile as wide as the drawer. */
+export const PATCH_PICTURE_MAX_ASPECT = 2;
+
+/** The widest a patch tile draws its picture at the medium height. */
+export const PATCH_PICTURE_MAX_WIDTH_PX = PATCH_PICTURE_HEIGHT_PX * PATCH_PICTURE_MAX_ASPECT;
+
+/**
+ * How wide a patch tile draws its plugin's picture at `height`: the picture's
+ * own proportions, kept within the range the card and the plugin tiles keep
+ * (`minAspect`–`maxAspect`) and never wider than `PATCH_PICTURE_MAX_ASPECT`
+ * times the height. A picture whose size the engine did not send is taken for
+ * an editor capture's 3:2.
+ */
+export function patchPictureWidth(
+  size: PictureSize | undefined,
+  minAspect: number,
+  maxAspect: number,
+  height = PATCH_PICTURE_HEIGHT_PX,
+): number {
+  const aspect = size && size.height > 0 ? size.width / size.height : 3 / 2;
+  const kept = Math.min(maxAspect, PATCH_PICTURE_MAX_ASPECT, Math.max(minAspect, aspect));
+  return Math.round(height * kept);
 }

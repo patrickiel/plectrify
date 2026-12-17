@@ -1,14 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import {
-    CaretRightIcon,
-    DotsNineIcon,
-    DotsSixVerticalIcon,
-    GridNineIcon,
-    PlugIcon,
-    SquareIcon,
-    SquaresFourIcon,
-  } from 'phosphor-svelte';
+  import { CaretRightIcon, DotsSixVerticalIcon, PlugIcon } from 'phosphor-svelte';
   import { slide } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
@@ -21,18 +13,29 @@
     HiddenPlugin,
     Patch,
     PluginInfo,
+    RackPictures,
   } from '../../lib/engine/types';
   import { pluginIdentityKey } from '../../lib/engine/patches';
   import {
     drawerPictureFor,
     EMPTY_THUMBNAILS,
+    pictureCopyFor,
+    pluginPictureFor,
     thumbnailFor,
     thumbnailSizeFor,
     thumbnailStatusFor,
     type PictureSize,
     type PluginThumbnailState,
   } from '../../lib/engine/pluginThumbnails';
-  import { drawnPictureHeight, type PictureBox } from './drawerPicture';
+  import {
+    DRAWER_PICTURE_HEIGHTS,
+    PATCH_PICTURE_HEIGHTS,
+    PATCH_TILE_MIN_WIDTH_CAP,
+    drawnPictureHeight,
+    patchPictureWidth,
+    type PictureBox,
+  } from './drawerPicture';
+  import { MAX_PICTURE_ASPECT, MIN_PICTURE_ASPECT } from '../module/cardPicture';
   import { devicePixelRatio } from '../../lib/devicePixels.svelte';
   import {
     HIDE_PLUGIN_DRAG_TYPE,
@@ -40,20 +43,17 @@
     visiblePlugins,
   } from '../../lib/engine/hiddenPlugins';
   import type { CatalogueState } from '../../lib/engine/catalogue';
-  import {
-    isSectionOnBranch,
-    packageDrawerItems,
-    packageIdForPatch,
-    parentSectionKey,
-  } from '../../lib/engine/drawerGroups';
+  import { packageDrawerItems, packageIdForPatch } from '../../lib/engine/drawerGroups';
   import { DrawerDrag } from './drawerDrag.svelte';
   import {
     buildDrawerTree,
     firstSectionWith,
     isTone3000Root,
     isUncategorised,
-    NO_SECTION,
-    resolveOpenKey,
+    isSectionOpen,
+    resolveOpenKeys,
+    withSectionClosed,
+    withSectionOpened,
     type DrawerSection,
     type PatchNode,
     hasBothFormats,
@@ -69,7 +69,8 @@
 
   /**
    * The edit-mode module drawer: everything a module can be made from, laid
-   * out to be dragged onto the rack's insert points. One accordion list under
+   * out to be dragged onto the rack's insert points. One list of collapsible
+   * sections under
    * one filter — patch categories first (a patch is a ready-made module:
    * knobs, look and tone), then bare plugins bucketed by manufacturer.
    * Clicking a tile places nothing: the insert point is the user's to choose,
@@ -113,24 +114,29 @@
         collapses. */
     collapsed: boolean;
     onSetCollapsed: (collapsed: boolean) => void;
-    /** Key of the accordion section left open (persisted app setting). At
-        most one section is open at a time — 'none' means all closed — and an
-        empty or stale key falls back to the first section at render time
-        rather than being migrated, so a rescan or a renamed category costs
-        nothing. */
-    openSection: string;
-    onSetOpenSection: (key: string) => void;
+    /** Keys of the sections left open (persisted app setting), any number at
+        once — `null` until the user first opens or closes one, which shows the
+        first section open. A stale key is inert rather than migrated, so a
+        rescan or a renamed category costs nothing (see resolveOpenKeys). */
+    openSections: string[] | null;
+    onSetOpenSections: (keys: string[]) => void;
     /** Maker headings in the Plugins section that are closed (persisted app
         setting). A filter shows every match whatever this says. */
     collapsedMakers: string[];
     onSetCollapsedMakers: (makers: string[]) => void;
-    /** How large the Plugins section draws its plugins (persisted app
-        setting): text chips, or tiles led by the plugin's picture. */
+    /** How large the drawer draws its pictures (persisted app setting), set
+        by the switch in its header: the Plugins section's text chips or tiles
+        led by the plugin's picture, and the plugin picture on patch tiles
+        (none at small; see `PATCH_PICTURE_HEIGHTS`). */
     pluginSize?: DrawerPluginSize;
     onSetPluginSize?: (size: DrawerPluginSize) => void;
     /** The chrome's zoom (`AppSettings.uiScale`), which the drawer is drawn
         at: part of how many pixels a plugin picture covers. */
     uiScale?: number;
+    /** Whether module cards show their picture (`AppSettings.rackPictures`).
+        A patch tile previews the card its drop creates, so it follows the
+        same rule for the plugin picture it draws (issue #90). */
+    rackPictures?: RackPictures;
     /** How tall the drawer may grow right now, in the same pre-scale CSS
         pixels — the workspace's measured height, so "fully expanded" means
         exactly that and no further. */
@@ -203,12 +209,13 @@
     onSetHeight,
     collapsed,
     onSetCollapsed,
-    openSection,
-    onSetOpenSection,
+    openSections,
+    onSetOpenSections,
     collapsedMakers,
     onSetCollapsedMakers,
     pluginSize = 'medium',
     uiScale = 1,
+    rackPictures = 'perModule',
     onSetPluginSize,
     maxHeight,
     lowered,
@@ -269,7 +276,7 @@
     sections: () => tree.allSections,
     lowered: () => lowered,
     isOpen: (section) => isOpen(section),
-    onSetOpenSection: (key) => onSetOpenSection(key),
+    onOpenSection: (key) => openSection(key),
     onSetPatchCategory: (patchId, category) => onSetPatchCategory(patchId, category),
     onReorderPatches: (sectionKey, patchIds) => onReorderPatches(sectionKey, patchIds),
     onRackDragEnd: () => onDragEnd(),
@@ -315,30 +322,31 @@
     }),
   );
 
-  const effectiveOpenKey = $derived(resolveOpenKey(openSection, tree));
+  const openKeys = $derived(resolveOpenKeys(openSections, tree));
 
-  /** Open means on the open branch: the stored key names the deepest open
-      node, and every ancestor of it is open with it. A filter holds every
+  /** Open means in the open list, or above something that is: a stored key
+      holds every ancestor of it open with it. A filter holds every
       surviving section open, because a match hidden behind a collapsed
       heading reads as no match at all; clicks while filtering persist nothing
       (see selectSection), so clearing the filter returns to the chosen one. */
   function isOpen(section: DrawerSection): boolean {
-    if (filterActive) return true;
-    const open = effectiveOpenKey;
-    return open !== undefined && isSectionOnBranch(section.key, open);
+    return filterActive || isSectionOpen(section.key, openKeys);
   }
 
-  /** A closed row opens (with its ancestors, by the rule above); an open one
-      closes its branch, handing the open state back to its parent so the
-      levels above stay where they were. */
+  /** Open a section, leaving the others as they are. */
+  function openSection(key: string) {
+    if (!isSectionOpen(key, openKeys)) onSetOpenSections(withSectionOpened(openKeys, key));
+  }
+
+  /** A closed row opens beside whatever else is open; an open one closes
+      with everything below it, leaving the levels above and every other
+      section where they were. */
   function selectSection(section: DrawerSection) {
     if (filterActive) return;
-    if (!isOpen(section)) {
-      onSetOpenSection(section.key);
-      return;
-    }
-    onSetOpenSection(
-      (section.kind === 'patches' ? parentSectionKey(section.path) : undefined) ?? NO_SECTION,
+    onSetOpenSections(
+      isOpen(section)
+        ? withSectionClosed(openKeys, section.key)
+        : withSectionOpened(openKeys, section.key),
     );
   }
 
@@ -462,14 +470,14 @@
       const wasCollapsed = collapsed;
       if (wasCollapsed) onSetCollapsed(false);
 
-      // The sections list is derived from the filter just cleared. Strict
-      // single-open means only one section can show the reveal: the first
-      // (in list order) holding one of the ids — scrollToFirst lands the eye
-      // there anyway, and the pulse marks the rest wherever they sit.
+      // The sections list is derived from the filter just cleared. The first
+      // section (in list order) holding one of the ids is opened beside
+      // whatever is open already — scrollToFirst lands the eye there anyway,
+      // and the pulse marks the rest wherever they sit.
       await tick();
       const wanted = new Set(ids);
       const hit = firstSectionWith(tree.allSections, wanted);
-      if (hit && hit.key !== effectiveOpenKey && !isUncategorised(hit)) onSetOpenSection(hit.key);
+      if (hit && !isUncategorised(hit)) openSection(hit.key);
       // A closed maker group hides its plugins just as a closed section does.
       if (hit?.kind === 'plugins') {
         const hidden = hit.groups
@@ -512,15 +520,6 @@
     });
   }
 
-  /** The Plugins section's size switch, smallest first: the icon is the
-      density of each — nine dots, nine cells, four squares, one. */
-  const PLUGIN_SIZES = [
-    { size: 'small', label: 'Small', icon: DotsNineIcon },
-    { size: 'medium', label: 'Medium', icon: GridNineIcon },
-    { size: 'large', label: 'Large', icon: SquaresFourIcon },
-    { size: 'xlarge', label: 'Extra large', icon: SquareIcon },
-  ] as const satisfies readonly { size: DrawerPluginSize; label: string; icon: unknown }[];
-
   /** Each tile size: its picture height, the width a picture may take at
       that height (¾ to 2½ times it — past that the picture is trimmed), the
       width of a tile with no picture (3:2), its placeholder icon, and the
@@ -532,21 +531,21 @@
       width: 'min-w-14 max-w-44',
       empty: 'w-27',
       icon: 20,
-      box: { height: 72, minWidth: 56 },
+      box: { height: DRAWER_PICTURE_HEIGHTS.medium!, minWidth: 56 },
     },
     large: {
       height: 'h-32',
       width: 'min-w-24 max-w-80',
       empty: 'w-48',
       icon: 28,
-      box: { height: 128, minWidth: 96 },
+      box: { height: DRAWER_PICTURE_HEIGHTS.large!, minWidth: 96 },
     },
     xlarge: {
       height: 'h-48',
       width: 'min-w-36 max-w-[30rem]',
       empty: 'w-72',
       icon: 36,
-      box: { height: 192, minWidth: 144 },
+      box: { height: DRAWER_PICTURE_HEIGHTS.xlarge!, minWidth: 144 },
     },
   } as const;
 
@@ -562,6 +561,36 @@
   function drawnPicture(plugin: PluginInfo, size: PictureSize | undefined, box: PictureBox) {
     const height = drawnPictureHeight(size ?? { width: 600, height: 400 }, box, pictureScale);
     return drawerPictureFor(thumbnails, plugin, height) ?? '';
+  }
+
+  /** The plugin picture a patch tile draws under its title (issue #90):
+      the patch's plugin's, by the same name + format identity the card the
+      drop creates uses, at the height the drawer's View menu asks for and
+      the copy that covers that box at this scale. None at small. */
+  function patchTilePicture(patch: Patch) {
+    const pictureHeight = PATCH_PICTURE_HEIGHTS[pluginSize];
+    if (pictureHeight === undefined) return undefined;
+    const plugin = { name: patch.pluginName, format: patch.pluginFormat };
+    const picture = pluginPictureFor(thumbnails, plugin);
+    if (!picture) return undefined;
+    const width = patchPictureWidth(
+      picture.size,
+      MIN_PICTURE_ASPECT,
+      MAX_PICTURE_ASPECT,
+      pictureHeight,
+    );
+    // The tile may be wider than the picture's own shape (a long title), and
+    // the picture then covers it: pick the copy for the widest it can be.
+    const box: PictureBox = {
+      height: pictureHeight,
+      minWidth: Math.max(width, PATCH_TILE_MIN_WIDTH_CAP),
+    };
+    const height = drawnPictureHeight(
+      picture.size ?? { width: 600, height: 400 },
+      box,
+      pictureScale,
+    );
+    return { src: pictureCopyFor(picture, height), width, height: pictureHeight };
   }
 
   /** The picture menu's preview box (`w-64` less its padding, at 3:2). */
@@ -603,6 +632,7 @@
     onFilterFocus={() => {
       if (collapsed) onSetCollapsed(false);
     }}
+    sizeSwitch={{ value: pluginSize, onSelect: (size) => onSetPluginSize?.(size) }}
     formatToggle={showFormatToggle && legacyExtension
       ? { value: format, legacyExtension, onSelect: (next) => (formatChoice = next) }
       : undefined}
@@ -647,6 +677,9 @@
               pluginIdentityKey(entry.patch.pluginName, entry.patch.pluginFormat),
             )}
             revealed={revealedIds.has(entry.patch.id)}
+            pluginPicture={patchTilePicture(entry.patch)}
+            {rackPictures}
+            size={pluginSize}
             onDragStart={(payload) => {
               // A plain drag leaves for the rack, but stays armed for the
               // mid-drag conversion — coming back over the drawer.
@@ -944,35 +977,7 @@
       {@const section = tree.pluginsSection}
       {@const open = isOpen(section)}
       <section class="border-t border-[var(--edge-hair)] first:border-t-0">
-        <!-- The size switch sits beside the header rather than in it: the
-             header is one button that opens the section, and a control cannot
-             live inside another. Only while open — sizing a closed list is a
-             choice with nothing to see. -->
-        <div class="flex items-center">
-          <div class="min-w-0 flex-1">{@render sectionHeader(section, 0, open)}</div>
-          {#if open && onSetPluginSize}
-            <div class="mr-2 flex flex-none gap-0.5" role="radiogroup" aria-label="Plugin size">
-              {#each PLUGIN_SIZES as option (option.size)}
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={pluginSize === option.size}
-                  aria-label={option.label}
-                  class={[
-                    'cursor-pointer rounded p-1 transition-colors',
-                    pluginSize === option.size
-                      ? 'bg-accent/15 text-accent'
-                      : 'text-muted hover:bg-ink/10 hover:text-ink',
-                  ]}
-                  onclick={() => onSetPluginSize(option.size)}
-                  {@attach tooltip(option.label)}
-                >
-                  <option.icon size={13} weight="bold" aria-hidden="true" />
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        {@render sectionHeader(section, 0, open)}
         {#if open}
           <div class="flex flex-col px-3 pt-0.5 pb-2" transition:slide={sectionSlide}>
             {#each section.groups as [maker, makerPlugins] (maker)}

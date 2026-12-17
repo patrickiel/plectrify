@@ -508,12 +508,14 @@ export interface AppSettings {
       stays visible so edit mode keeps its way back in; the stored height is
       untouched, so expanding restores the drawer as it was. */
   drawerCollapsed: boolean;
-  /** Key of the drawer accordion section left open (`patches:<path>` or
-      `plugins:<maker>`, or 'none' for all closed). At most one section is
-      open at a time; an empty or stale key falls back to the first section at
-      render time, so a rescan or a renamed category never needs a
-      migration. */
-  drawerOpenSection: string;
+  /** Keys of the drawer sections left open (`patches:<path>` or `plugins`),
+      any number at once; a key holds its ancestors open with it. `null` until
+      the user first opens or closes one, which opens the first section. Keys
+      naming sections that no longer exist are inert, so a rescan or a renamed
+      category never needs a migration. Replaces `drawerOpenSection`, the
+      single key of the one-at-a-time accordion, which is read once into this
+      (see normalizeAppSettings). */
+  drawerOpenSections: string[] | null;
   /** Maker headings of the drawer's Plugins section the user has closed. The
       closed ones are stored, not the open ones, so a newly scanned vendor
       starts open. A name no plugin reports any more is simply ignored. */
@@ -521,13 +523,19 @@ export interface AppSettings {
   /** How large the drawer draws its plugins: `small` is the text chip (with
       the plugin's picture beside the name when it has one), `medium`,
       `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.
-      See pluginThumbnails.ts. */
+      Patch tiles follow it too: names only at `small` (no knob preview,
+      picture or photo), and a larger picture or TONE3000 photo at each step
+      above (`PATCH_PICTURE_HEIGHTS`). Chosen in the View
+      menu of the drawer's header, and acts on the whole drawer. The name predates
+      that and is kept, since it is persisted. See pluginThumbnails.ts. */
   drawerPluginSize: DrawerPluginSize;
   /** Whether module cards show their picture — the TONE3000 tone's photo, or
       else the plugin's drawer picture. `perModule` (the default) lets each
       card decide (`RackModule.picture`); `showAll` and `hideAll` override
       every card's choice without changing it, so going back to `perModule`
-      restores them. The signal chain only; the drawer's pictures follow
+      restores them. Patch tiles in the drawer follow it too, for the plugin
+      picture under their title, since a tile previews the card its drop
+      creates (issue #90); the drawer's plugin pictures follow
       `drawerPluginSize`. */
   rackPictures: RackPictures;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in

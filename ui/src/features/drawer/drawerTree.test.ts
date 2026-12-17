@@ -4,8 +4,10 @@ import {
   firstSectionWith,
   isTone3000Root,
   isUncategorised,
-  NO_SECTION,
-  resolveOpenKey,
+  isSectionOpen,
+  resolveOpenKeys,
+  withSectionClosed,
+  withSectionOpened,
   hasBothFormats,
   type DrawerFormatFilter,
   type DrawerTree,
@@ -243,24 +245,19 @@ describe('buildDrawerTree — the filter', () => {
   });
 });
 
-describe('resolveOpenKey', () => {
+describe('open sections', () => {
   const tree = build({
     patches: [patch({ id: 'a' }), patch({ id: 'b', category: 'Effects' })],
     plugins: [plugin({ id: 'p1', manufacturer: 'Acme' })],
   });
-
-  it('opens nothing for the all-closed state', () => {
-    expect(resolveOpenKey(NO_SECTION, tree)).toBeUndefined();
-  });
-
-  it('keeps a key that still names a section', () => {
-    expect(resolveOpenKey(patchSectionKey(['Effects']), tree)).toBe(patchSectionKey(['Effects']));
-  });
+  const effects = patchSectionKey(['Effects']);
+  const tone = patchSectionKey(['TONE3000']);
+  const pedal = patchSectionKey(['TONE3000', 'Pedal']);
 
   // The uncategorised row is allSections[0] and has no header to open, so the
-  // fallback must reach past it to the first real section.
-  it('falls back to the first section, not the uncategorised row', () => {
-    expect(resolveOpenKey('patches:Gone', tree)).toBe(patchSectionKey(['Effects']));
+  // first-run default must reach past it to the first real section.
+  it('opens the first section, not the uncategorised row, until anything is chosen', () => {
+    expect(resolveOpenKeys(null, tree)).toEqual([effects]);
   });
 
   it('falls back to the plugins section when there are no patch roots', () => {
@@ -268,11 +265,34 @@ describe('resolveOpenKey', () => {
       patches: [patch({ id: 'a' })],
       plugins: [plugin({ id: 'p1', manufacturer: 'Acme' })],
     });
-    expect(resolveOpenKey('patches:Gone', noRoots)).toBe('plugins');
+    expect(resolveOpenKeys(null, noRoots)).toEqual(['plugins']);
   });
 
-  it('has nothing to fall back to in an empty drawer', () => {
-    expect(resolveOpenKey('patches:Gone', build({}))).toBeUndefined();
+  it('opens nothing in an empty drawer, or once everything was closed', () => {
+    expect(resolveOpenKeys(null, build({}))).toEqual([]);
+    expect(resolveOpenKeys([], tree)).toEqual([]);
+  });
+
+  it('keeps any number of sections open at once', () => {
+    const open = withSectionOpened(withSectionOpened([], tone), 'plugins');
+    expect(isSectionOpen(tone, open)).toBe(true);
+    expect(isSectionOpen('plugins', open)).toBe(true);
+    expect(isSectionOpen(effects, open)).toBe(false);
+  });
+
+  it('holds a section open while a section below it is', () => {
+    expect(isSectionOpen(tone, [pedal])).toBe(true);
+    expect(isSectionOpen(patchSectionKey(['TONE3000', 'Amp']), [pedal])).toBe(false);
+  });
+
+  it('closes a section with everything below it, and nothing beside it', () => {
+    const open = [tone, pedal, 'plugins'];
+    expect(withSectionClosed(open, tone)).toEqual(['plugins']);
+    expect(withSectionClosed(open, pedal)).toEqual([tone, 'plugins']);
+  });
+
+  it('does not list a section twice', () => {
+    expect(withSectionOpened([tone], tone)).toEqual([tone]);
   });
 });
 

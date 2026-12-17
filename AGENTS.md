@@ -1184,7 +1184,16 @@ plugin's editor. Whether it shows is Settings → Rack pictures first
 and only at `perModule`, the default, does the card's own choice count —
 `RackModule.picture`, Show or Hide in the module menu, absent = Show and only
 `hide` written, saved with the card's look in rigs, sessions, host state and
-patches, read through `asModulePicture`. An override leaves those choices
+patches, read through `asModulePicture`. **Patch tiles in the drawer show it too** (issue #90),
+and are built like the drawer's plugin tiles: the title, then the picture edge
+to edge, then one line naming the plugin (a TONE3000 tile shows the tone's
+photo and its credit instead). The picture comes from the patch's plugin by
+the same name + format, under the same rule — the patch's own Picture choice,
+overridden by Rack pictures — and with none the tile keeps a placeholder, as a
+plugin tile does. There is no knob preview any more. Every picture in the
+drawer is one height per size (`DRAWER_PICTURE_HEIGHTS`, `drawerPicture.ts`),
+chosen in the View menu of the drawer's header (`DrawerViewMenu`, beside the
+plugin-type filter); Small is names only on every patch tile. An override leaves those choices
 untouched, so going back to Per module restores them.
 
 ### Persistence (all under the per-user data root)
@@ -1965,7 +1974,7 @@ with the T3K mark linking to the tone's page. The provenance also rides on the
 ordinary patch is loaded over it), which is what lets a card credit its tone
 without looking up a patch that may since have been renamed or deleted — and
 what **seals** it: a module playing a TONE3000 tone offers no knob-mapping
-editing, because every tone here is the same plugin with the same six controls
+editing, because every tone here is the same plugin with the same controls
 in the same cells and the mapping arrives with the tone. The seal stops there —
 the plugin's **own editor is offered like any other module's**. It was withheld
 once, on the grounds that it is where a capture would be re-pointed by hand, but
@@ -1974,11 +1983,10 @@ that the six mapped knobs do not reach, and re-pointing a capture is undone by
 picking the tone again. Module-level editing — move, rename, colour, bypass,
 patches — was never sealed either. A TONE3000
 patch's drawer tile
-shows the **tone's photograph** in place of the knob-layout preview every other
-patch draws: they are all the same plugin with the same six knobs in the same
-cells, so the layout distinguishes nothing, while the picture of the amp is what
-someone is actually choosing between (it falls back to the knob grid if the
-image will not load). The record is built natively
+shows the **tone's photograph** in place of the plugin picture every other
+patch draws: they are all the same plugin, so its picture distinguishes
+nothing, while the picture of the amp is what someone is actually choosing
+between (it falls back to a placeholder if the image will not load). The record is built natively
 (`describeProvenance`) because the page never sees a tone — its field names and
 the patch document's are one contract, written in one place. Logo discipline is
 theirs: the full TONE3000 wordmark at entry points (splash, drawer tile), the
