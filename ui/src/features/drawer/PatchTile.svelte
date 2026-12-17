@@ -8,7 +8,6 @@
   } from 'phosphor-svelte';
   import type { Patch, RackPictures } from '../../lib/engine/types';
   import { showsCardPicture } from '../module/cardPicture';
-  import { PATCH_PICTURE_HEIGHT_PX } from './drawerPicture';
   import { applyLookChange, type LookChange } from '../../lib/engine/moduleAppearance';
   import Popover from '../../lib/components/Popover.svelte';
   import LookPicker from '../module/LookPicker.svelte';
@@ -52,10 +51,11 @@
     /** Pulse: the drawer was asked to show this patch (see reveal.ts). The
         drawer owns how long it lasts — the tile only draws it. */
     revealed?: boolean;
-    /** The patch's plugin's picture, when it has one: the copy to draw and
-        the width to draw it at (the drawer picks both, see drawerPicture.ts).
-        Keyed by name + format, so a dimmed tile has one too. */
-    pluginPicture?: { src: string; width: number };
+    /** The patch's plugin's picture, when it has one and the drawer's size
+        shows one: the copy to draw and the box to draw it in (the drawer picks
+        all three, see drawerPicture.ts). Keyed by name + format, so a dimmed
+        tile has one too. */
+    pluginPicture?: { src: string; width: number; height: number };
     /** `AppSettings.rackPictures`, which decides with the patch's own choice
         whether the picture shows — the same rule as the card's. */
     rackPictures?: RackPictures;
@@ -291,11 +291,11 @@
      to it, so a pixel of rounding never shows), as wide as its own shape at that
      height. A plain lazy image of the copy the drawer picked, so a library of
      hundreds of patches decodes only small copies of what comes near view. -->
-{#snippet pluginPictureBox(pic: { src: string; width: number })}
+{#snippet pluginPictureBox(pic: { src: string; width: number; height: number })}
   <span
     class="relative mr-1 flex-none self-stretch overflow-hidden rounded-md bg-ink/5"
     style:width="{pic.width}px"
-    style:min-height="{PATCH_PICTURE_HEIGHT_PX}px"
+    style:min-height="{pic.height}px"
   >
     <img
       src={pic.src}
@@ -312,7 +312,7 @@
 <div
   class={[
     'patch-tile group relative flex w-fit flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
-    picture && !artwork ? 'max-w-96' : 'max-w-56',
+    !(picture && !artwork) && 'max-w-56',
     shown.color && 'tile-tinted',
     shown.styleVariant === 'bold' && 'variant-bold',
     shown.styleVariant === 'outline' && 'variant-outline',
@@ -320,6 +320,7 @@
     revealed && 'animate-reveal-pulse',
   ]}
   style={shown.color ? `--module-color:${shown.color}` : undefined}
+  style:max-width={picture && !artwork ? `calc(14rem + ${picture.width + 12}px)` : undefined}
   style:width={editSize ? `${editSize.width}px` : undefined}
   style:height={editSize ? `${editSize.height}px` : undefined}
   data-reveal-id={patch.id}

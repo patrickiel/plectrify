@@ -1,7 +1,14 @@
 <script lang="ts">
-  import { MagnifyingGlassIcon, WarningIcon } from 'phosphor-svelte';
+  import {
+    DotsNineIcon,
+    GridNineIcon,
+    MagnifyingGlassIcon,
+    SquareIcon,
+    SquaresFourIcon,
+    WarningIcon,
+  } from 'phosphor-svelte';
   import type { HTMLAttributes } from 'svelte/elements';
-  import type { BlacklistedPlugin } from '../../lib/engine/types';
+  import type { BlacklistedPlugin, DrawerPluginSize } from '../../lib/engine/types';
   import { MAX_DRAWER_HEIGHT, MIN_DRAWER_HEIGHT } from '../../lib/engine/appSettings';
   import Button from '../../lib/components/Button.svelte';
   import TextField from '../../lib/components/TextField.svelte';
@@ -50,6 +57,13 @@
       legacyExtension: string;
       onSelect: (value: DrawerFormatFilter) => void;
     };
+    /** The drawer's size switch (`AppSettings.drawerPluginSize`): how large
+        it draws its pictures, the Plugins section's and the patch tiles'
+        alike. Undefined hides it. */
+    sizeSwitch?: {
+      value: DrawerPluginSize;
+      onSelect: (size: DrawerPluginSize) => void;
+    };
     blacklisted: BlacklistedPlugin[];
     onManageBlacklist: () => void;
     /** The scan button's own words and its aria-label — the narrow header
@@ -73,6 +87,7 @@
     filter = $bindable(),
     onFilterFocus,
     formatToggle,
+    sizeSwitch,
     blacklisted,
     onManageBlacklist,
     scanLabel,
@@ -84,6 +99,15 @@
     onDragEnd,
     browseRevealed,
   }: Props = $props();
+
+  /** The size switch's options, smallest first: the icon is the density of
+      each — nine dots, nine cells, four squares, one. */
+  const SIZES = [
+    { size: 'small', label: 'Small', icon: DotsNineIcon },
+    { size: 'medium', label: 'Medium', icon: GridNineIcon },
+    { size: 'large', label: 'Large', icon: SquaresFourIcon },
+    { size: 'xlarge', label: 'Extra large', icon: SquareIcon },
+  ] as const satisfies readonly { size: DrawerPluginSize; label: string; icon: unknown }[];
 </script>
 
 <div
@@ -142,6 +166,32 @@
           {blacklisted.length}
           {blacklisted.length === 1 ? 'plugin' : 'plugins'} skipped
         </button>
+      {/if}
+      {#if sizeSwitch}
+        <!-- How large the whole drawer draws its pictures — plugins and the
+             plugin picture on patch tiles alike — so it lives up here with the
+             other controls that act on the whole list, rather than beside the
+             Plugins heading it once sat by. -->
+        <div class="flex flex-none gap-0.5" role="radiogroup" aria-label="Drawer size">
+          {#each SIZES as option (option.size)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sizeSwitch.value === option.size}
+              aria-label={option.label}
+              class={[
+                'rounded p-1 transition-colors',
+                sizeSwitch.value === option.size
+                  ? 'bg-accent/15 text-accent'
+                  : 'text-muted hover:bg-ink/10 hover:text-ink',
+              ]}
+              onclick={() => sizeSwitch.onSelect(option.size)}
+              {@attach tooltip(option.label, { placement: 'bottom' })}
+            >
+              <option.icon size={13} weight="bold" aria-hidden="true" />
+            </button>
+          {/each}
+        </div>
       {/if}
       {#if formatToggle}
         <!-- Narrows the Plugins section only; patches are found by what they

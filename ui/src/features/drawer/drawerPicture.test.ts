@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PATCH_PICTURE_HEIGHT_PX,
+  PATCH_PICTURE_HEIGHTS,
   PATCH_PICTURE_MAX_WIDTH_PX,
   drawnPictureHeight,
   patchPictureWidth,
@@ -49,5 +50,22 @@ describe('patchPictureWidth', () => {
 
   it('never draws wider than the tile allows', () => {
     expect(width({ width: 1200, height: 200 })).toBe(PATCH_PICTURE_MAX_WIDTH_PX);
+  });
+
+  it('scales with the height the drawer size asks for', () => {
+    expect(PATCH_PICTURE_HEIGHTS.small).toBeUndefined();
+    expect(PATCH_PICTURE_HEIGHTS.medium).toBe(PATCH_PICTURE_HEIGHT_PX);
+    const large = PATCH_PICTURE_HEIGHTS.large!;
+    expect(patchPictureWidth(engine, MIN_PICTURE_ASPECT, MAX_PICTURE_ASPECT, large)).toBe(
+      large * 1.5,
+    );
+    expect(
+      patchPictureWidth(
+        { width: 1200, height: 200 },
+        MIN_PICTURE_ASPECT,
+        MAX_PICTURE_ASPECT,
+        large,
+      ),
+    ).toBe(large * 2);
   });
 });

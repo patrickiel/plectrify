@@ -1188,8 +1188,10 @@ patches, read through `asModulePicture`. **Patch tiles in the drawer show it too
 left of the mini knob grid and as tall as it (`patchPictureWidth`,
 `drawerPicture.ts`), from the patch's plugin by the same name + format, under
 the same rule — the patch's own Picture choice, overridden by Rack pictures —
-since a tile previews the card its drop creates. TONE3000 tiles keep the
-tone's photo. An override leaves those choices
+since a tile previews the card its drop creates, and sized by the drawer's
+size switch, which sits in the drawer's header and acts on patch tiles and
+plugins alike (none at Small, `PATCH_PICTURE_HEIGHTS`). TONE3000 tiles keep
+the tone's photo. An override leaves those choices
 untouched, so going back to Per module restores them.
 
 ### Persistence (all under the per-user data root)

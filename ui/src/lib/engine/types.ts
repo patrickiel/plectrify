@@ -521,7 +521,10 @@ export interface AppSettings {
   /** How large the drawer draws its plugins: `small` is the text chip (with
       the plugin's picture beside the name when it has one), `medium`,
       `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.
-      See pluginThumbnails.ts. */
+      Patch tiles follow it too: no plugin picture at `small`, and a larger
+      one at each step above (`PATCH_PICTURE_HEIGHTS`). Set by the switch in
+      the drawer's header, which acts on the whole drawer. The name predates
+      that and is kept, since it is persisted. See pluginThumbnails.ts. */
   drawerPluginSize: DrawerPluginSize;
   /** Whether module cards show their picture — the TONE3000 tone's photo, or
       else the plugin's drawer picture. `perModule` (the default) lets each

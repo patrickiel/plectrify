@@ -1,14 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import {
-    CaretRightIcon,
-    DotsNineIcon,
-    DotsSixVerticalIcon,
-    GridNineIcon,
-    PlugIcon,
-    SquareIcon,
-    SquaresFourIcon,
-  } from 'phosphor-svelte';
+  import { CaretRightIcon, DotsSixVerticalIcon, PlugIcon } from 'phosphor-svelte';
   import { slide } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
@@ -36,7 +28,7 @@
     type PluginThumbnailState,
   } from '../../lib/engine/pluginThumbnails';
   import {
-    PATCH_PICTURE_HEIGHT_PX,
+    PATCH_PICTURE_HEIGHTS,
     drawnPictureHeight,
     patchPictureWidth,
     type PictureBox,
@@ -133,8 +125,10 @@
         setting). A filter shows every match whatever this says. */
     collapsedMakers: string[];
     onSetCollapsedMakers: (makers: string[]) => void;
-    /** How large the Plugins section draws its plugins (persisted app
-        setting): text chips, or tiles led by the plugin's picture. */
+    /** How large the drawer draws its pictures (persisted app setting), set
+        by the switch in its header: the Plugins section's text chips or tiles
+        led by the plugin's picture, and the plugin picture on patch tiles
+        (none at small; see `PATCH_PICTURE_HEIGHTS`). */
     pluginSize?: DrawerPluginSize;
     onSetPluginSize?: (size: DrawerPluginSize) => void;
     /** The chrome's zoom (`AppSettings.uiScale`), which the drawer is drawn
@@ -526,15 +520,6 @@
     });
   }
 
-  /** The Plugins section's size switch, smallest first: the icon is the
-      density of each — nine dots, nine cells, four squares, one. */
-  const PLUGIN_SIZES = [
-    { size: 'small', label: 'Small', icon: DotsNineIcon },
-    { size: 'medium', label: 'Medium', icon: GridNineIcon },
-    { size: 'large', label: 'Large', icon: SquaresFourIcon },
-    { size: 'xlarge', label: 'Extra large', icon: SquareIcon },
-  ] as const satisfies readonly { size: DrawerPluginSize; label: string; icon: unknown }[];
-
   /** Each tile size: its picture height, the width a picture may take at
       that height (¾ to 2½ times it — past that the picture is trimmed), the
       width of a tile with no picture (3:2), its placeholder icon, and the
@@ -580,19 +565,27 @@
 
   /** The plugin picture a patch tile draws beside its knob grid (issue #90):
       the patch's plugin's, by the same name + format identity the card the
-      drop creates uses, at the copy that covers its box at this scale. */
+      drop creates uses, at the height the drawer's size switch asks for and
+      the copy that covers that box at this scale. None at small. */
   function patchTilePicture(patch: Patch) {
+    const pictureHeight = PATCH_PICTURE_HEIGHTS[pluginSize];
+    if (pictureHeight === undefined) return undefined;
     const plugin = { name: patch.pluginName, format: patch.pluginFormat };
     const picture = pluginPictureFor(thumbnails, plugin);
     if (!picture) return undefined;
-    const width = patchPictureWidth(picture.size, MIN_PICTURE_ASPECT, MAX_PICTURE_ASPECT);
-    const box: PictureBox = { height: PATCH_PICTURE_HEIGHT_PX, minWidth: width };
+    const width = patchPictureWidth(
+      picture.size,
+      MIN_PICTURE_ASPECT,
+      MAX_PICTURE_ASPECT,
+      pictureHeight,
+    );
+    const box: PictureBox = { height: pictureHeight, minWidth: width };
     const height = drawnPictureHeight(
       picture.size ?? { width: 600, height: 400 },
       box,
       pictureScale,
     );
-    return { src: pictureCopyFor(picture, height), width };
+    return { src: pictureCopyFor(picture, height), width, height: pictureHeight };
   }
 
   /** The picture menu's preview box (`w-64` less its padding, at 3:2). */
@@ -634,6 +627,7 @@
     onFilterFocus={() => {
       if (collapsed) onSetCollapsed(false);
     }}
+    sizeSwitch={onSetPluginSize ? { value: pluginSize, onSelect: onSetPluginSize } : undefined}
     formatToggle={showFormatToggle && legacyExtension
       ? { value: format, legacyExtension, onSelect: (next) => (formatChoice = next) }
       : undefined}
@@ -977,35 +971,7 @@
       {@const section = tree.pluginsSection}
       {@const open = isOpen(section)}
       <section class="border-t border-[var(--edge-hair)] first:border-t-0">
-        <!-- The size switch sits beside the header rather than in it: the
-             header is one button that opens the section, and a control cannot
-             live inside another. Only while open — sizing a closed list is a
-             choice with nothing to see. -->
-        <div class="flex items-center">
-          <div class="min-w-0 flex-1">{@render sectionHeader(section, 0, open)}</div>
-          {#if open && onSetPluginSize}
-            <div class="mr-2 flex flex-none gap-0.5" role="radiogroup" aria-label="Plugin size">
-              {#each PLUGIN_SIZES as option (option.size)}
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={pluginSize === option.size}
-                  aria-label={option.label}
-                  class={[
-                    'cursor-pointer rounded p-1 transition-colors',
-                    pluginSize === option.size
-                      ? 'bg-accent/15 text-accent'
-                      : 'text-muted hover:bg-ink/10 hover:text-ink',
-                  ]}
-                  onclick={() => onSetPluginSize(option.size)}
-                  {@attach tooltip(option.label)}
-                >
-                  <option.icon size={13} weight="bold" aria-hidden="true" />
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        {@render sectionHeader(section, 0, open)}
         {#if open}
           <div class="flex flex-col px-3 pt-0.5 pb-2" transition:slide={sectionSlide}>
             {#each section.groups as [maker, makerPlugins] (maker)}
