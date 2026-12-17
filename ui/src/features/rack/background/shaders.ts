@@ -77,11 +77,12 @@ void main() {
 }`,
 
   // A graphic equalizer: 32 columns of LEDs with peak-hold caps, the unlit
-  // segments faintly visible as they are on real hardware.
+  // segments faintly visible as they are on real hardware. One colour, the
+  // app's accent, running hotter towards white near the top of a column.
   equalizer: `
 void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
-  vec3 col = mix(vec3(.006, .008, .016), vec3(.012, .01, .024), uv.y);
+  vec3 col = uAccent * mix(.006, .014, uv.y);
   float margin = .07;
   float x = (uv.x - margin) / (1. - 2. * margin);
   float base = .14, top = .86;
@@ -96,18 +97,18 @@ void main() {
     if (y >= 0.) {
       float seg = (floor(y * segs) + .5) / segs;
       float gap = smoothstep(.1, .22, fract(y * segs));
-      vec3 led = mix(vec3(.1, .8, 1.), vec3(.55, .35, 1.), smoothstep(.2, .7, seg));
-      led = mix(led, vec3(1., .3, .55), smoothstep(.75, .95, seg));
+      vec3 led = uAccent * mix(.55, 1., smoothstep(0., .6, seg));
+      led = mix(led, vec3(1.), .35 * smoothstep(.7, 1., seg));
       float lit = step(seg, s.r);
       col += led * column * gap * (lit * .95 + .05);
       float cap = smoothstep(1.4, .4, abs(y - s.g) * segs) * step(.03, s.g);
-      col += led * column * cap * .85;
+      col += mix(uAccent, vec3(1.), .5) * column * cap * .85;
     } else {
       // A faint reflection on the floor below the meter.
       float ry = -y;
       float seg = (floor(ry * segs) + .5) / segs;
       float lit = step(seg, s.r) * (1. - ry / .35);
-      col += vec3(.1, .6, .9) * column * lit * .12;
+      col += uAccent * column * lit * .12;
     }
   }
   col *= 1. - .45 * pow(length(uv - .5) * 1.3, 2.);
