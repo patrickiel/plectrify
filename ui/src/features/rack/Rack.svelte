@@ -1712,7 +1712,14 @@
               flanks?: [RackModule | undefined, RackModule | undefined],
             )}
               {#if editMode}
-                <div class="flex flex-none items-center gap-[.4rem]" transition:moduleReveal>
+                <!-- The split button sits centred *over* the drop zone, not beside
+                     it: beside it, the zone's width put the button off centre
+                     — the line from the module before it ran about 2.6rem
+                     longer than the line to the module after (#102). The two
+                     never compete: the button is invisible and disabled for the
+                     whole of a drag, which is the only time the zone paints or
+                     takes a drop. -->
+                <div class="relative flex flex-none items-center" transition:moduleReveal>
                   {@render dropZone(
                     target,
                     rackDrag?.kind === 'move' &&
@@ -1721,19 +1728,24 @@
                   )}
                   {#if splitAt}
                     <!-- Invisible, not dimmed, while a drag is in flight: a ghosted
-                     button beside the landing spot reads as part of the drop
-                     UI. visibility keeps its footprint so the gap stays put.
-                     z-10 lifts it over the signal route, which would otherwise
-                     draw straight through the button face. -->
-                    <IconButton
-                      variant="canvas"
-                      label="Split into parallel lanes here"
-                      class={['relative z-10', rackDrag !== null && 'invisible']}
-                      disabled={rackDrag !== null}
-                      onclick={() => engine.createSplit(splitAt.id)}
+                     button over the landing spot reads as part of the drop UI,
+                     and an invisible one takes no pointer events, so the drop
+                     reaches the zone under it. z-10 lifts it over the signal
+                     route, which would otherwise draw straight through the
+                     button face. -->
+                    <div
+                      class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
                     >
-                      <ArrowsSplitIcon class="-rotate-90" size={15} weight="bold" />
-                    </IconButton>
+                      <IconButton
+                        variant="canvas"
+                        label="Split into parallel lanes here"
+                        class={['pointer-events-auto', rackDrag !== null && 'invisible']}
+                        disabled={rackDrag !== null}
+                        onclick={() => engine.createSplit(splitAt.id)}
+                      >
+                        <ArrowsSplitIcon class="-rotate-90" size={15} weight="bold" />
+                      </IconButton>
+                    </div>
                   {/if}
                 </div>
               {/if}

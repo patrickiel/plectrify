@@ -20,7 +20,13 @@
   import type { RackModule, RackPictures } from '../../lib/engine/types';
   import { pictureCopyFor, type PluginPicture } from '../../lib/engine/pluginThumbnails';
   import { drawnPictureHeight } from '../drawer/drawerPicture';
-  import { CARD_PICTURE_PX, cardPictureWidth, showsCardPicture } from './cardPicture';
+  import {
+    ASSUMED_PICTURE_SIZE,
+    COVER_HEIGHT_PX,
+    COVER_MIN_WIDTH_PX,
+    coverMinWidth,
+    showsCardPicture,
+  } from './cardPicture';
   import type { PatchGroup } from '../../lib/engine/drawerGroups';
   import type { ModuleStyleUpdate } from '../../lib/engine/EngineBridge';
   import {
@@ -423,22 +429,6 @@
         : null,
   );
 
-  /** The attribution line, written once and worn by both ways into the tone —
-      the mark in the header and the photograph in the body. Only the picture
-      shows it: two links to the same page do not need two captions, and the
-      picture is the bigger, more obvious target of the pair. */
-  const toneTip = $derived(
-    module.tone3000
-      ? [
-          module.tone3000.title,
-          module.tone3000.creator.username && `by @${module.tone3000.creator.username}`,
-          module.tone3000.license,
-        ]
-          .filter(Boolean)
-          .join(' · ') + ' — open on TONE3000'
-      : null,
-  );
-
   /** The tone's other captures, when it has more than one. */
   const variants = $derived(module.tone3000?.models ?? []);
 
@@ -491,26 +481,34 @@
       picture alone. */
   const controlsShown = $derived(module.params.length > 0 || expanded || variants.length > 1);
 
-  /** One height, the same on every card with a picture (`CARD_PICTURE_PX`),
-      whatever is beside it. These are the same kind of object and should read
-      as a row of them. Sizing it to the controls column made neighbours
-      differ: taller with a capture selector or a wrapped knob label
-      ("THRESHO LD"), and a thumbnail on a card with one knob row or none
-      (#84). A card with fewer controls grows to the picture instead. */
-  const artSize = CARD_PICTURE_PX;
+  /** Whether the card wears a cover (#102): its picture full width across
+      the top, the header laid over it, the controls in a band below. A card
+      with nothing to show is the plain header-over-controls card. */
+  const hasCover = $derived(!!artwork || !!plugArt);
 
-  /** A plugin picture keeps its own proportions at that height — an editor
-      capture is landscape, and cropped to a square it is a few unreadable
-      knobs — and is drawn from the smallest of the engine's copies that is
-      sharp at this size, not the stored original. */
-  const plugArtWidth = $derived(plugArt ? cardPictureWidth(plugArt.size, artSize) : 0);
+  /** The cover's floor width. A tone's photograph gets the fixed floor; a
+      plugin picture also as much as its own proportions call for at the
+      cover's height, so a landscape editor capture is not cut to its middle
+      on a card with few controls. Wider controls widen the cover further. */
+  const coverFloor = $derived(
+    plugArt ? coverMinWidth(plugArt.size ?? ASSUMED_PICTURE_SIZE) : COVER_MIN_WIDTH_PX,
+  );
+
+  /** The cover's drawn width: the card's, which its controls and title decide,
+      measured. What picks a plugin picture's copy — the drawn box is this
+      wide and `COVER_HEIGHT_PX` tall, and the copy must cover both. */
+  let coverWidth = $state(0);
+
+  /** The plugin picture is drawn from the smallest of the engine's copies
+      that is sharp at the cover's size, not the stored original. Not chosen
+      until the cover has been measured. */
   const plugArtSrc = $derived(
-    plugArt
+    plugArt && coverWidth
       ? pictureCopyFor(
           plugArt,
           drawnPictureHeight(
-            plugArt.size ?? { width: 600, height: 400 },
-            { height: artSize, minWidth: plugArtWidth },
+            plugArt.size ?? ASSUMED_PICTURE_SIZE,
+            { height: COVER_HEIGHT_PX, minWidth: coverWidth },
             pictureScale,
           ),
         )
@@ -746,46 +744,112 @@
        the size the card is animating *to*. -->
   <div class="module-clip">
     <div class="module-clip-inner">
-      <!-- In edit mode the header doubles as the move handle, like a window's
+      <!-- The card's top: its header, laid over the cover when the card has a
+           picture (#102). The picture fills the box behind a black scrim the
+           title is read against; the header keeps its own gestures (rename,
+           the edit-mode drag, the power switch) and the rest of the picture
+           is the picture's click. -->
+      <div
+        class={['module-top', { 'module-cover': hasCover }]}
+        style:min-width={hasCover ? `${coverFloor}px` : undefined}
+        style:height={hasCover ? `${COVER_HEIGHT_PX}px` : undefined}
+        bind:clientWidth={coverWidth}
+      >
+        {#if hasCover}
+          {#if artwork}
+            <!-- The tone's own photograph, on the card rather than in the hover
+               dock: it is what the module *is*, and a picture of the amp is
+               read faster than any title.
+
+               It is the card's cover (#102): full width across the top, the
+               header over it, so it reads as the module's identity rather
+               than as decoration attached to one control.
+
+               It is the second way to the tone's own page — the same link the
+               header's mark carries, on the thing someone is actually looking
+               at. No tooltip: a caption over the picture covered the card next
+               to it, and the attribution is on the module's drawer tile and in
+               its patch menu, with the T3K mark in the header linking to the
+               tone. A button only when there is somewhere to go; a tone with no
+               url stays an inert picture. -->
+            {#if onOpenTone}
+              <button
+                type="button"
+                class="cover-art"
+                onclick={onOpenTone}
+                aria-label="View “{module.tone3000?.title}” on TONE3000"
+              >
+                {@render artworkImage()}
+              </button>
+            {:else}
+              <span class="cover-art">
+                {@render artworkImage()}
+              </span>
+            {/if}
+          {:else if plugArt}
+            <!-- The plugin's own drawer picture (#84), where a tone's photo
+               sits; the cover is widened to its proportions (`coverFloor`),
+               since an editor cropped to its middle is a few unreadable knobs.
+               It is the plugin's, shared by every module hosting it and
+               managed from the drawer. Clicking it opens the plugin's editor,
+               the way the tone's photo opens the tone's page; a missing
+               plugin has no editor, and its picture stays inert. -->
+            {#if module.missing}
+              <span class="cover-art">
+                {@render pluginImage()}
+              </span>
+            {:else}
+              <button
+                type="button"
+                class="cover-art"
+                onclick={onOpen}
+                aria-label="Open {module.name}"
+              >
+                {@render pluginImage()}
+              </button>
+            {/if}
+          {/if}
+        {/if}
+        <!-- In edit mode the header doubles as the move handle, like a window's
            title bar: drag it to any insert gap — or onto the Remove pill that
            floats in at the top mid-drag, which is how a module is deleted.
            The grip line at its top edge is the cue. A click (no movement)
            still reaches the title's rename, so the two gestures share the
            bar. Never draggable while renaming: selecting text in the input
            is the same gesture as a drag. -->
-      <div
-        class={[
-          'module-header relative flex items-center justify-between gap-2 px-3 py-1.5',
-          { 'module-header-editing': editing, 'module-header-grab': editing && !renamingName },
-        ]}
-        draggable={editing && !renamingName}
-        ondragstart={editing ? startModuleDrag : undefined}
-        ondragend={editing ? endModuleDrag : undefined}
-        role="group"
-        aria-label="{module.displayName ?? module.name} header{editing
-          ? ' — drag to move the module'
-          : ''}"
-      >
-        {#if editing}
-          <span class="grab-line" aria-hidden="true"></span>
-        {/if}
-        {#if module.missing}
-          <!-- The plugin behind this card could not be loaded; the module is an
+        <div
+          class={[
+            'module-header relative flex items-center justify-between gap-2 px-3 py-1.5',
+            { 'module-header-editing': editing, 'module-header-grab': editing && !renamingName },
+          ]}
+          draggable={editing && !renamingName}
+          ondragstart={editing ? startModuleDrag : undefined}
+          ondragend={editing ? endModuleDrag : undefined}
+          role="group"
+          aria-label="{module.displayName ?? module.name} header{editing
+            ? ' — drag to move the module'
+            : ''}"
+        >
+          {#if editing}
+            <span class="grab-line" aria-hidden="true"></span>
+          {/if}
+          {#if module.missing}
+            <!-- The plugin behind this card could not be loaded; the module is an
            inert placeholder and the chain treats it as switched off. The badge
            is the state's one always-visible marker, so it leads the header. -->
-          <span
-            class="missing-badge shrink-0"
-            {@attach tooltip(
-              `${module.name} is not installed — audio passes through. Reinstall the plugin and load the rig again to bring this module back.`,
-              { placement: 'top', positionFrom: '.module-panel' },
-            )}
-          >
-            <WarningIcon size={13} weight="fill" aria-hidden="true" />
-            missing
-          </span>
-        {/if}
-        {#if module.tone3000}
-          <!-- The T3K mark leads the header, which is where a mark belongs: it
+            <span
+              class="missing-badge shrink-0"
+              {@attach tooltip(
+                `${module.name} is not installed — audio passes through. Reinstall the plugin and load the rig again to bring this module back.`,
+                { placement: 'top', positionFrom: '.module-panel' },
+              )}
+            >
+              <WarningIcon size={13} weight="fill" aria-hidden="true" />
+              missing
+            </span>
+          {/if}
+          {#if module.tone3000}
+            <!-- The T3K mark leads the header, which is where a mark belongs: it
                says whose tone this is before the title says which one. It is
                also the link — clicking opens the tone's own page on TONE3000,
                which is the attribution their terms ask for and the fastest way
@@ -796,27 +860,27 @@
                attribution tooltip hangs off the picture and not off this mark.
                The mark stays a link so the way out is still there on a card
                whose artwork never arrived. -->
-          <button
-            type="button"
-            class="tone-mark shrink-0"
-            onclick={onOpenTone}
-            disabled={!onOpenTone}
-            aria-label="View “{module.tone3000.title}” on TONE3000"
-          >
-            <Tone3000Logo variant="mark" height={11} />
-          </button>
-        {/if}
-        {#if shownIcon}
-          <!-- Decorative glyph beside the title; coloured by the accent in
+            <button
+              type="button"
+              class="tone-mark shrink-0"
+              onclick={onOpenTone}
+              disabled={!onOpenTone}
+              aria-label="View “{module.tone3000.title}” on TONE3000"
+            >
+              <Tone3000Logo variant="mark" height={11} />
+            </button>
+          {/if}
+          {#if shownIcon}
+            <!-- Decorative glyph beside the title; coloured by the accent in
                scope, so a tinted card tints its icon with it. -->
-          <!-- Pulls the title back against the header's gap: the glyph and the
+            <!-- Pulls the title back against the header's gap: the glyph and the
                title read as one label, not two items in the control row. -->
-          <span class="module-glyph -mr-1 shrink-0" aria-hidden="true">
-            <ModuleGlyph icon={shownIcon} size={20} />
-          </span>
-        {/if}
-        {#if editing && renamingName}
-          <!-- `min-w-[22ch]` — the same cap the title's ghost asks for — is what
+            <span class="module-glyph -mr-1 shrink-0" aria-hidden="true">
+              <ModuleGlyph icon={shownIcon} size={20} />
+            </span>
+          {/if}
+          {#if editing && renamingName}
+            <!-- `min-w-[22ch]` — the same cap the title's ghost asks for — is what
            keeps renaming possible on a narrow card: a one-column (or knobless)
            card squeezed the growable input to a few characters. The card is
            w-fit, so the header widens it for the edit and the FLIP tween below
@@ -824,436 +888,371 @@
            the title's box: the title inherits the page's 1.5 line-height while
            an input's own default is smaller, and the mismatch nudged the whole
            card shorter for the duration of the rename. -->
-          <InlineRenameInput
-            value={module.displayName ?? module.name}
-            placeholder={module.name}
-            ariaLabel="Rename module"
-            class="text-input w-0 min-w-[22ch] grow truncate px-1.5 py-0.5 text-sm leading-normal font-semibold tracking-[0.2px] text-ink"
-            onCommit={commitName}
-            onCancel={() => (renamingName = false)}
-          />
-        {:else if editing}
-          <!-- Sized exactly as the play-mode title: the name is part of what makes
+            <InlineRenameInput
+              value={module.displayName ?? module.name}
+              placeholder={module.name}
+              ariaLabel="Rename module"
+              class="text-input w-0 min-w-[22ch] grow truncate px-1.5 py-0.5 text-sm leading-normal font-semibold tracking-[0.2px] text-ink"
+              onCommit={commitName}
+              onCancel={() => (renamingName = false)}
+            />
+          {:else if editing}
+            <!-- Sized exactly as the play-mode title: the name is part of what makes
            a folded card the width it is, so truncating it once the card unfolds
            would shrink the title just as the card grows. -->
-          <button class="module-title module-title-editable" onclick={() => (renamingName = true)}>
-            <span class="module-title-ghost" aria-hidden="true">{shownTitle}</span>
-            <span class="module-title-text">{shownTitle}</span>
-          </button>
-        {:else}
-          <!-- The title shows whatever the user named the module; the tooltip
+            <button
+              class="module-title module-title-editable"
+              onclick={() => (renamingName = true)}
+            >
+              <span class="module-title-ghost" aria-hidden="true">{shownTitle}</span>
+              <span class="module-title-text">{shownTitle}</span>
+            </button>
+          {:else}
+            <!-- The title shows whatever the user named the module; the tooltip
            carries what the card cannot — the hosted plugin's own name once a
            rename has hidden it, or the whole title once the width cap has cut
            it short (a TONE3000 capture's name routinely runs past it). Placed
            off the card rather than the title, so it sits above the module with
            its arrow on the border instead of hanging over the knob grid. -->
-          <span
-            class="module-title"
-            {@attach tooltip(titleTruncated ? shownTitle : renamed ? module.name : null, {
-              placement: 'top',
-              positionFrom: '.module-panel',
-            })}
-          >
-            <span class="module-title-ghost" aria-hidden="true">{shownTitle}</span>
             <span
-              class="module-title-text"
-              {@attach (el: HTMLElement) => measureTitle(el, shownTitle)}>{shownTitle}</span
+              class="module-title"
+              {@attach tooltip(titleTruncated ? shownTitle : renamed ? module.name : null, {
+                placement: 'top',
+                positionFrom: '.module-panel',
+              })}
             >
-          </span>
-        {/if}
-        {#if module.format === 'legacy' && legacyExtension}
-          <!-- The legacy format's one honest name, its extension; the same
+              <span class="module-title-ghost" aria-hidden="true">{shownTitle}</span>
+              <span
+                class="module-title-text"
+                {@attach (el: HTMLElement) => measureTitle(el, shownTitle)}>{shownTitle}</span
+              >
+            </span>
+          {/if}
+          {#if module.format === 'legacy' && legacyExtension}
+            <!-- The legacy format's one honest name, its extension; the same
                badge the drawer tile wears, so a module can be traced back to
                the plugin it was built from. -->
-          <span
-            class="module-format-chip"
-            {@attach tooltip(`${module.name} is a ${legacyExtension} plugin`, {
-              placement: 'top',
-              positionFrom: '.module-panel',
-            })}>{legacyExtension}</span
-          >
-        {/if}
-        <!-- The header's control cluster: the power switch, and nothing else.
+            <span
+              class="module-format-chip"
+              {@attach tooltip(`${module.name} is a ${legacyExtension} plugin`, {
+                placement: 'top',
+                positionFrom: '.module-panel',
+              })}>{legacyExtension}</span
+            >
+          {/if}
+          <!-- The header's control cluster: the power switch, and nothing else.
              It was a pair — the switch and the options kebab — and two floating
              circles covered the end of the title they overlap, which on a folded
              card is most of it. The kebab moved to the bottom dock (see there);
              what is left is the one control that has to be reachable in play
              mode, so the box stays rather than collapsing into the label. -->
-        <div class="header-actions shrink-0">
-          <!-- Power (bypass): pinned to the right and revealed only on hover. In
+          <div class="header-actions shrink-0">
+            <!-- Power (bypass): pinned to the right and revealed only on hover. In
            play mode it floats over the end of the title where the two overlap. -->
-          <!-- No tooltip: a power symbol on a card that is visibly on or off
+            <!-- No tooltip: a power symbol on a card that is visibly on or off
                needs no caption, and this one sat over the card above it. The
                aria-label below still names the action. -->
-          <label class={['bypass-wrap', { 'bypass-pending': bypassPending }]}>
-            <input
-              type="checkbox"
-              checked={!module.bypassed}
-              disabled={bypassPending}
-              onchange={(e) => onBypass(!e.currentTarget.checked)}
-              aria-busy={bypassPending}
-              aria-label={module.bypassed ? 'Turn on' : 'Turn off'}
-            />
-            <span class="bypass-icon">
-              {#if bypassPending}
-                <CircleNotchIcon class="animate-spin" size={14} weight="bold" aria-hidden="true" />
-              {:else}
-                <PowerIcon size={14} weight="regular" aria-hidden="true" />
-              {/if}
-            </span>
-          </label>
+            <label class={['bypass-wrap', { 'bypass-pending': bypassPending }]}>
+              <input
+                type="checkbox"
+                checked={!module.bypassed}
+                disabled={bypassPending}
+                onchange={(e) => onBypass(!e.currentTarget.checked)}
+                aria-busy={bypassPending}
+                aria-label={module.bypassed ? 'Turn on' : 'Turn off'}
+              />
+              <span class="bypass-icon">
+                {#if bypassPending}
+                  <CircleNotchIcon
+                    class="animate-spin"
+                    size={14}
+                    weight="bold"
+                    aria-hidden="true"
+                  />
+                {:else}
+                  <PowerIcon size={14} weight="regular" aria-hidden="true" />
+                {/if}
+              </span>
+            </label>
+          </div>
         </div>
       </div>
 
-      <!-- A TONE3000 module keeps its body with no knobs at all: the
-           photograph and the capture selector are what the module *is*, not
-           decoration on its controls (#6). So does any module with a picture
-           to show, which then makes a knobless card a little taller (#84). -->
-      {#if controlsShown || artwork || plugArt}
-        <div class="module-body flex flex-1 items-start gap-3 px-3 py-3">
-          {#if artwork}
-            <!-- The tone's own photograph, on the card rather than in the hover
-                 dock: it is what the module *is*, and a picture of the amp is
-                 read faster than any title. Square and small — big enough to
-                 recognise a tweed from a plexi at a glance, not big enough to
-                 compete with the knobs, which are what the card is for.
-
-                 Left of both the capture selector and the grid, so it reads as
-                 the module's identity rather than as decoration attached to one
-                 control. It is drawn at the one height every card's picture
-                 has (see `artSize`), so a row of modules reads as a row of
-                 pictures.
-
-                 It is the second way to the tone's own page — the same link the
-                 header's mark carries, on the thing someone is actually looking
-                 at — and it is where the attribution tooltip lives, placed left
-                 so the caption sits clear of the card rather than over the knobs
-                 it would otherwise cover. A button only when there is somewhere
-                 to go; a tone with no url stays an inert picture. -->
-            {#if onOpenTone}
-              <button
-                type="button"
-                class="tone-art"
-                onclick={onOpenTone}
-                aria-label="View “{module.tone3000?.title}” on TONE3000"
-                style:width="{artSize}px"
-                style:height="{artSize}px"
-                {@attach tooltip(toneTip, { placement: 'left', positionFrom: '.module-panel' })}
-              >
-                {@render artworkImage()}
-              </button>
-            {:else}
-              <span
-                class="tone-art"
-                style:width="{artSize}px"
-                style:height="{artSize}px"
-                {@attach tooltip(toneTip, { placement: 'left', positionFrom: '.module-panel' })}
-              >
-                {@render artworkImage()}
-              </span>
-            {/if}
-          {:else if plugArt}
-            <!-- The plugin's own drawer picture (#84), where a tone's photo
-                 sits: the same height, but the width its proportions call for,
-                 since an editor cropped to a square is a few unreadable knobs.
-                 It is the plugin's, shared by every module hosting it and
-                 managed from the drawer. Clicking it opens the plugin's editor,
-                 the way the tone's photo opens the tone's page; a missing
-                 plugin has no editor, and its picture stays inert. -->
-            {#if module.missing}
-              <span class="tone-art" style:width="{plugArtWidth}px" style:height="{artSize}px">
-                {@render pluginImage()}
-              </span>
-            {:else}
-              <button
-                type="button"
-                class="tone-art"
-                onclick={onOpen}
-                aria-label="Open {module.name}"
-                style:width="{plugArtWidth}px"
-                style:height="{artSize}px"
-                {@attach tooltip(`Open ${module.name}`, {
-                  placement: 'left',
-                  positionFrom: '.module-panel',
-                })}
-              >
-                {@render pluginImage()}
-              </button>
-            {/if}
-          {/if}
-          {#if controlsShown}
-            <!-- `min-w-52` when there is a capture selector: the row below takes
+      <!-- The controls, in their own band under the cover: the capture
+           selector and the knob grid. A card with none of them is its cover
+           alone (#102), or its header alone without a picture. -->
+      {#if controlsShown}
+        <div
+          class={[
+            'module-body flex flex-1 items-start gap-3 px-3 py-3',
+            hasCover && 'px-3.5 pt-3 pb-2.5',
+          ]}
+        >
+          <!-- `min-w-52` when there is a capture selector: the row below takes
                the knob grid's width, and a grid of one column (4rem) left the
                trigger a sliver beside its two arrows — no name at all (#6). 13rem
                is the three-column grid of the template's six knobs, so a sparse
                card is exactly as wide as an ordinary TONE3000 one and the grid
                centres inside it. -->
-            <div class={['flex flex-1 flex-col', variants.length > 1 ? 'min-w-52' : 'min-w-0']}>
-              {#if variants.length > 1}
-                <!-- A tone is usually several captures of one amp — two channels at
+          <div class={['flex flex-1 flex-col', variants.length > 1 ? 'min-w-52' : 'min-w-0']}>
+            {#if variants.length > 1}
+              <!-- A tone is usually several captures of one amp — two channels at
                  three gain settings, say — and choosing between them is playing,
                  not editing: it belongs on the card, one click away, not behind
                  a menu. Sits above the knobs because it changes what they are
                  shaping. The names are TONE3000's own ("TB Brl 3"), which is
                  what the person who made the capture called it. -->
-                <!-- `w-0 min-w-full`: the row takes the width the knob grid decided
+              <!-- `w-0 min-w-full`: the row takes the width the knob grid decided
                  and never asks for more. A capture name is long — that is what
                  they are like — and a card sized to one would not line up with
                  anything else in the rack; the trigger truncates instead — from the
                  start, since captures of one tone share their opening words and
                  differ in the last ones ("… (mid gain)", "… (high gain)"). -->
-                <!-- No visible label: the selector sits alone above the knobs on a
+              <!-- No visible label: the selector sits alone above the knobs on a
                  card that is already a TONE3000 tone, and the names in it read
                  as captures on sight. The name it needs is on the control
                  itself, for anything not looking at the card. -->
-                <!-- The arrows audition neighbouring captures without opening
+              <!-- The arrows audition neighbouring captures without opening
                  the menu. Both sit to the right of the trigger, a paired
                  stepper. Deliberately no wheel gesture: the wheel is how the
                  rack pans, and a row that hijacked it swapped captures while
                  the player was merely scrolling past. -->
-                <!-- Choosing the capture is edit-mode work: which capture a module
+              <!-- Choosing the capture is edit-mode work: which capture a module
                  plays is part of what the module *is*, settled while building
                  the rig, and a stepper an elbow can nudge mid-song is the last
                  thing a performing rack wants. So in perform mode the arrows go
                  and the select is inert — still printing the capture's name,
                  which is the half worth keeping on stage. -->
-                <div class="mb-2 flex w-0 min-w-full items-center gap-1">
-                  <Select
-                    class="min-w-0 flex-1"
-                    size="sm"
-                    variant="plain"
-                    options={variants.map((v) => ({ value: String(v.modelId), label: v.name }))}
-                    value={String(module.tone3000?.modelId ?? '')}
-                    onSelect={(v) => onSelectTone3000Model?.(Number(v))}
-                    disabled={!editing}
-                    truncate="start"
-                    aria-label="Capture"
-                  />
-                  {#if editing}
-                    <IconButton
-                      label="Previous capture"
-                      disabled={variantIndex <= 0}
-                      onclick={() => stepVariant(-1)}
-                    >
-                      <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
-                    </IconButton>
-                    <IconButton
-                      label="Next capture"
-                      disabled={variantIndex < 0 || variantIndex >= variants.length - 1}
-                      onclick={() => stepVariant(1)}
-                    >
-                      <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
-                    </IconButton>
+              <div class="mb-2 flex w-0 min-w-full items-center gap-1">
+                <Select
+                  class="min-w-0 flex-1"
+                  size="sm"
+                  variant="plain"
+                  options={variants.map((v) => ({ value: String(v.modelId), label: v.name }))}
+                  value={String(module.tone3000?.modelId ?? '')}
+                  onSelect={(v) => onSelectTone3000Model?.(Number(v))}
+                  disabled={!editing}
+                  truncate="start"
+                  aria-label="Capture"
+                />
+                {#if editing}
+                  <IconButton
+                    label="Previous capture"
+                    disabled={variantIndex <= 0}
+                    onclick={() => stepVariant(-1)}
+                  >
+                    <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
+                  </IconButton>
+                  <IconButton
+                    label="Next capture"
+                    disabled={variantIndex < 0 || variantIndex >= variants.length - 1}
+                    onclick={() => stepVariant(1)}
+                  >
+                    <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
+                  </IconButton>
+                {/if}
+              </div>
+            {/if}
+            <div
+              class="grid min-h-20 items-start justify-center gap-x-2 gap-y-2"
+              style={`grid-template-columns: repeat(${cols}, 4rem); grid-template-rows: repeat(${ROWS}, auto)`}
+            >
+              <!-- Empty cells double as drop targets (park a dragged knob here) and as
+         "+" placeholders that open the param picker in place to add a knob. -->
+              {#each emptyCells as pos (pos)}
+                <div
+                  class={[
+                    'knob-slot',
+                    {
+                      'knob-slot-active': !!draggingKnobId,
+                      'knob-slot-over': dragOverPos === pos,
+                    },
+                  ]}
+                  style={cellStyle(pos)}
+                  role="presentation"
+                  ondragenter={() => (dragOverPos = pos)}
+                  ondragleave={() => dragOverPos === pos && (dragOverPos = null)}
+                  ondragover={(e) => e.preventDefault()}
+                  ondrop={(e) => onCellDrop(e, pos)}
+                >
+                  {#if !draggingKnobId}
+                    <Select
+                      class="knob-add"
+                      options={paramOptions}
+                      onSelect={(v) => onAddKnob(Number(v), pos)}
+                      filterPlaceholder="Filter parameters…"
+                      aria-label="Add a knob"
+                      trigger={plusPlaceholder}
+                    />
                   {/if}
                 </div>
-              {/if}
-              <div
-                class="grid min-h-20 items-start justify-center gap-x-2 gap-y-2"
-                style={`grid-template-columns: repeat(${cols}, 4rem); grid-template-rows: repeat(${ROWS}, auto)`}
-              >
-                <!-- Empty cells double as drop targets (park a dragged knob here) and as
-         "+" placeholders that open the param picker in place to add a knob. -->
-                {#each emptyCells as pos (pos)}
-                  <div
-                    class={[
-                      'knob-slot',
-                      {
-                        'knob-slot-active': !!draggingKnobId,
-                        'knob-slot-over': dragOverPos === pos,
-                      },
-                    ]}
-                    style={cellStyle(pos)}
-                    role="presentation"
-                    ondragenter={() => (dragOverPos = pos)}
-                    ondragleave={() => dragOverPos === pos && (dragOverPos = null)}
-                    ondragover={(e) => e.preventDefault()}
-                    ondrop={(e) => onCellDrop(e, pos)}
-                  >
-                    {#if !draggingKnobId}
-                      <Select
-                        class="knob-add"
-                        options={paramOptions}
-                        onSelect={(v) => onAddKnob(Number(v), pos)}
-                        filterPlaceholder="Filter parameters…"
-                        aria-label="Add a knob"
-                        trigger={plusPlaceholder}
-                      />
-                    {/if}
-                  </div>
-                {/each}
+              {/each}
 
-                {#each positioned as p (p.knobId)}
-                  <div
-                    class={[
-                      'group relative flex flex-col items-center gap-2 hover:z-50',
-                      {
-                        'knob-dragging': draggingKnobId === p.knobId,
-                        'knob-reorderable': editingKnobs,
-                      },
-                    ]}
-                    style={cellStyle(p.pos!)}
-                    role="presentation"
-                    ondragenter={() => (dragOverPos = p.pos!)}
-                    ondragleave={() => dragOverPos === p.pos! && (dragOverPos = null)}
-                    ondragover={(e) => e.preventDefault()}
-                    ondrop={(e) => onCellDrop(e, p.pos!)}
-                    animate:flip={{ duration: 260, easing: cubicOut }}
-                  >
-                    {#if p.isMeter}
-                      <Meter
-                        label={p.label}
-                        value={p.value}
-                        text={p.text}
-                        bipolar={p.meterBipolar}
-                        onRename={editingKnobs
-                          ? (label) => onRenameKnob(p.knobId, label)
-                          : undefined}
-                      />
-                    {:else if p.isBoolean}
-                      <Switch
-                        label={p.label}
-                        value={p.value}
-                        text={p.text}
-                        onChange={(v) => onParam(p.paramIndex, v)}
-                        onRename={editingKnobs
-                          ? (label) => onRenameKnob(p.knobId, label)
-                          : undefined}
-                      />
-                    {:else}
-                      <Knob
-                        label={p.label}
-                        value={p.value}
-                        defaultValue={module.availableParams.find((ap) => ap.index === p.paramIndex)
-                          ?.defaultValue ?? 0.5}
-                        text={p.text}
-                        valueStrings={p.valueStrings}
-                        onChange={(v) => onParam(p.paramIndex, v)}
-                        onRename={editingKnobs
-                          ? (label) => onRenameKnob(p.knobId, label)
-                          : undefined}
-                      />
-                    {/if}
-                    <!-- Reorder handle: the drag source itself. Unlike the other hover
+              {#each positioned as p (p.knobId)}
+                <div
+                  class={[
+                    'group relative flex flex-col items-center gap-2 hover:z-50',
+                    {
+                      'knob-dragging': draggingKnobId === p.knobId,
+                      'knob-reorderable': editingKnobs,
+                    },
+                  ]}
+                  style={cellStyle(p.pos!)}
+                  role="presentation"
+                  ondragenter={() => (dragOverPos = p.pos!)}
+                  ondragleave={() => dragOverPos === p.pos! && (dragOverPos = null)}
+                  ondragover={(e) => e.preventDefault()}
+                  ondrop={(e) => onCellDrop(e, p.pos!)}
+                  animate:flip={{ duration: 260, easing: cubicOut }}
+                >
+                  {#if p.isMeter}
+                    <Meter
+                      label={p.label}
+                      value={p.value}
+                      text={p.text}
+                      bipolar={p.meterBipolar}
+                      onRename={editingKnobs ? (label) => onRenameKnob(p.knobId, label) : undefined}
+                    />
+                  {:else if p.isBoolean}
+                    <Switch
+                      label={p.label}
+                      value={p.value}
+                      text={p.text}
+                      onChange={(v) => onParam(p.paramIndex, v)}
+                      onRename={editingKnobs ? (label) => onRenameKnob(p.knobId, label) : undefined}
+                    />
+                  {:else}
+                    <Knob
+                      label={p.label}
+                      value={p.value}
+                      defaultValue={module.availableParams.find((ap) => ap.index === p.paramIndex)
+                        ?.defaultValue ?? 0.5}
+                      text={p.text}
+                      valueStrings={p.valueStrings}
+                      onChange={(v) => onParam(p.paramIndex, v)}
+                      onRename={editingKnobs ? (label) => onRenameKnob(p.knobId, label) : undefined}
+                    />
+                  {/if}
+                  <!-- Reorder handle: the drag source itself. Unlike the other hover
              controls it stays mounted and visible for the whole gesture, so the
              element the drag started from is never removed mid-drag. -->
-                    {#if editingKnobs}
-                      <!-- Top-right, matching the module card's own move handle —
+                  {#if editingKnobs}
+                    <!-- Top-right, matching the module card's own move handle —
                drag-to-move lives top-right everywhere. These per-knob buttons
                hug the tile's edges, so each one's tooltip opens outward on the
                side it sits on rather than over the knob it belongs to. The 7
                offset is the button's own 28px width: it parks them flush outside
                the 4rem cell, where a smaller inset reached back over the knob's
                ring (which the knob pulls out further still for fine adjust). -->
-                      <button
-                        class="knob-hover-control knob-option-btn knob-drag-btn absolute -top-7 -right-7 z-50"
-                        draggable="true"
-                        ondragstart={(e) => onKnobDragStart(e, p.knobId)}
-                        ondragend={onKnobDragEnd}
-                        aria-label="Drag to move {p.label}"
-                        {@attach tooltip(`Drag to move ${p.label}`, {
-                          placement: 'right',
-                        })}
-                      >
-                        <ArrowsOutCardinalIcon size={15} weight="bold" aria-hidden="true" />
-                      </button>
-                    {/if}
-                    {#if editingKnobs && !draggingKnobId}
-                      <!-- The two display options stack down the right edge, under the drag
+                    <button
+                      class="knob-hover-control knob-option-btn knob-drag-btn absolute -top-7 -right-7 z-50"
+                      draggable="true"
+                      ondragstart={(e) => onKnobDragStart(e, p.knobId)}
+                      ondragend={onKnobDragEnd}
+                      aria-label="Drag to move {p.label}"
+                      {@attach tooltip(`Drag to move ${p.label}`, {
+                        placement: 'right',
+                      })}
+                    >
+                      <ArrowsOutCardinalIcon size={15} weight="bold" aria-hidden="true" />
+                    </button>
+                  {/if}
+                  {#if editingKnobs && !draggingKnobId}
+                    <!-- The two display options stack down the right edge, under the drag
                handle: the meter toggle, and — only once it is a meter — the
                centred-meter toggle directly below it. -->
+                    <button
+                      class={[
+                        'knob-hover-control knob-option-btn knob-option-mid absolute -right-7 z-50',
+                        { 'knob-option-active': p.isMeter },
+                      ]}
+                      onclick={() => onSetKnobMeter(p.knobId, !p.isMeter)}
+                      aria-pressed={p.isMeter}
+                      aria-label="Toggle {p.label} meter display"
+                      {@attach tooltip('Toggle meter display', {
+                        placement: 'right',
+                      })}
+                    >
+                      <GaugeIcon size={15} weight="bold" aria-hidden="true" />
+                    </button>
+                    {#if p.isMeter}
                       <button
                         class={[
-                          'knob-hover-control knob-option-btn knob-option-mid absolute -right-7 z-50',
-                          { 'knob-option-active': p.isMeter },
+                          'knob-hover-control knob-option-btn knob-option-below absolute -right-7 z-50',
+                          { 'knob-option-active': p.meterBipolar },
                         ]}
-                        onclick={() => onSetKnobMeter(p.knobId, !p.isMeter)}
-                        aria-pressed={p.isMeter}
-                        aria-label="Toggle {p.label} meter display"
-                        {@attach tooltip('Toggle meter display', {
+                        onclick={() => onSetKnobMeterBipolar(p.knobId, !p.meterBipolar)}
+                        aria-pressed={p.meterBipolar}
+                        aria-label="Toggle {p.label} centre meter"
+                        {@attach tooltip('Toggle centred meter', {
                           placement: 'right',
                         })}
                       >
-                        <GaugeIcon size={15} weight="bold" aria-hidden="true" />
+                        <ArrowsInLineVerticalIcon size={15} weight="bold" aria-hidden="true" />
                       </button>
-                      {#if p.isMeter}
-                        <button
-                          class={[
-                            'knob-hover-control knob-option-btn knob-option-below absolute -right-7 z-50',
-                            { 'knob-option-active': p.meterBipolar },
-                          ]}
-                          onclick={() => onSetKnobMeterBipolar(p.knobId, !p.meterBipolar)}
-                          aria-pressed={p.meterBipolar}
-                          aria-label="Toggle {p.label} centre meter"
-                          {@attach tooltip('Toggle centred meter', {
-                            placement: 'right',
-                          })}
-                        >
-                          <ArrowsInLineVerticalIcon size={15} weight="bold" aria-hidden="true" />
-                        </button>
-                      {/if}
-                      <button
-                        class="knob-hover-control knob-remove-btn absolute -top-7 -left-7 z-50"
-                        onclick={() => onRemoveKnob(p.knobId)}
-                        aria-label="Remove {p.label} control"
-                        {@attach tooltip(`Remove ${p.label} control`, {
-                          placement: 'left',
-                        })}
-                      >
-                        <TrashIcon size={15} weight="bold" aria-hidden="true" />
-                      </button>
-                      <!-- MIDI learn, mirroring the meter toggle across the tile: left
+                    {/if}
+                    <button
+                      class="knob-hover-control knob-remove-btn absolute -top-7 -left-7 z-50"
+                      onclick={() => onRemoveKnob(p.knobId)}
+                      aria-label="Remove {p.label} control"
+                      {@attach tooltip(`Remove ${p.label} control`, {
+                        placement: 'left',
+                      })}
+                    >
+                      <TrashIcon size={15} weight="bold" aria-hidden="true" />
+                    </button>
+                    <!-- MIDI learn, mirroring the meter toggle across the tile: left
                column at widget height. One control, clear-first — Learn when
                unbound, clear when bound. Meters are read-only and get none. -->
-                      {#if !p.isMeter}
-                        <button
-                          class={[
-                            'knob-hover-control knob-option-btn knob-option-mid midi-learn-btn absolute -left-7 z-50',
-                            {
-                              'knob-option-active': !!p.midi,
-                              'midi-listening': knobMidiLearningId === p.knobId,
-                            },
-                          ]}
-                          aria-pressed={knobMidiLearningId === p.knobId}
-                          onclick={() =>
-                            p.midi
-                              ? onKnobMidiClear(p.knobId)
-                              : onKnobMidiLearnToggle(p.knobId, !!p.isBoolean)}
-                          aria-label={p.midi
-                            ? `Clear MIDI control of ${p.label}`
-                            : `Learn MIDI control for ${p.label}`}
-                          {@attach tooltip(
-                            p.midi
-                              ? `${describeTrigger(p.midi)} — click to clear`
-                              : knobMidiLearningId === p.knobId
-                                ? 'Listening — press a switch or move a controller'
-                                : 'Learn MIDI control',
-                            { placement: 'left' },
-                          )}
-                        >
-                          <PianoKeysIcon size={15} weight="bold" aria-hidden="true" />
-                        </button>
-                      {/if}
-                      <!-- The mapping selector sits below the knob on hover so it adds no
+                    {#if !p.isMeter}
+                      <button
+                        class={[
+                          'knob-hover-control knob-option-btn knob-option-mid midi-learn-btn absolute -left-7 z-50',
+                          {
+                            'knob-option-active': !!p.midi,
+                            'midi-listening': knobMidiLearningId === p.knobId,
+                          },
+                        ]}
+                        aria-pressed={knobMidiLearningId === p.knobId}
+                        onclick={() =>
+                          p.midi
+                            ? onKnobMidiClear(p.knobId)
+                            : onKnobMidiLearnToggle(p.knobId, !!p.isBoolean)}
+                        aria-label={p.midi
+                          ? `Clear MIDI control of ${p.label}`
+                          : `Learn MIDI control for ${p.label}`}
+                        {@attach tooltip(
+                          p.midi
+                            ? `${describeTrigger(p.midi)} — click to clear`
+                            : knobMidiLearningId === p.knobId
+                              ? 'Listening — press a switch or move a controller'
+                              : 'Learn MIDI control',
+                          { placement: 'left' },
+                        )}
+                      >
+                        <PianoKeysIcon size={15} weight="bold" aria-hidden="true" />
+                      </button>
+                    {/if}
+                    <!-- The mapping selector sits below the knob on hover so it adds no
                vertical space to the edit layout. Hidden while a knob is being
                dragged so it doesn't flash under the pointer. -->
-                      <div
-                        class="knob-hover-control absolute top-full left-1/2 z-50 -translate-x-1/2"
-                      >
-                        <Select
-                          class="knob-param-select w-28"
-                          options={paramOptions}
-                          value={String(p.paramIndex)}
-                          onSelect={(v) => onRemapKnob(p.knobId, Number(v))}
-                          filterPlaceholder="Filter parameters…"
-                          aria-label="Map {p.label} to parameter"
-                        />
-                      </div>
-                    {/if}
-                  </div>
-                {/each}
-              </div>
+                    <div
+                      class="knob-hover-control absolute top-full left-1/2 z-50 -translate-x-1/2"
+                    >
+                      <Select
+                        class="knob-param-select w-28"
+                        options={paramOptions}
+                        value={String(p.paramIndex)}
+                        onSelect={(v) => onRemapKnob(p.knobId, Number(v))}
+                        filterPlaceholder="Filter parameters…"
+                        aria-label="Map {p.label} to parameter"
+                      />
+                    </div>
+                  {/if}
+                </div>
+              {/each}
             </div>
-          {/if}
+          </div>
         </div>
       {/if}
     </div>
@@ -1731,7 +1730,8 @@
     box-shadow: inset 0 1px 0 transparent;
   }
   .module-panel.module-bypassed .module-title,
-  .module-panel.module-bypassed .module-body {
+  .module-panel.module-bypassed .module-body,
+  .module-panel.module-bypassed .cover-art {
     opacity: 0.5;
     filter: grayscale(0.85) brightness(0.85);
   }
@@ -1740,8 +1740,10 @@
      border keep signalling the state meanwhile. */
   .module-panel.module-bypassed.module-editing:hover .module-title,
   .module-panel.module-bypassed.module-editing:hover .module-body,
+  .module-panel.module-bypassed.module-editing:hover .cover-art,
   .module-panel.module-bypassed.module-editing:focus-within .module-title,
-  .module-panel.module-bypassed.module-editing:focus-within .module-body {
+  .module-panel.module-bypassed.module-editing:focus-within .module-body,
+  .module-panel.module-bypassed.module-editing:focus-within .cover-art {
     opacity: 1;
     filter: none;
   }
@@ -1899,47 +1901,87 @@
     cursor: default;
   }
 
-  /* The card's picture, down the left of the body, at one height on every
-     card (see `artSize`) — square for a tone's photograph, the plugin
-     picture's own proportions otherwise.
+  /* The cover (#102): the card's picture full width across its top, the
+     header laid over it, the controls in a band below. No padding, no frame
+     of its own — the card's edges are the picture's edges.
 
-     A frame with the image absolutely inside it, rather than the image itself
-     stretched. A picture is 1200px wide before anything styles it, and an
-     <img> laid out as a flex item contributes that to the row — which is how
-     the card once ended up several thousand pixels across. Out of flow it
-     contributes nothing, and the frame is given both dimensions inline. */
-  .tone-art {
+     The picture is a frame filling the box with the image absolutely inside
+     it, rather than the image itself stretched: a picture is 1200px wide before
+     anything styles it, and an <img> in flow contributes that to the card's
+     width. Out of flow it contributes nothing, so the card stays as wide as
+     its controls and title decide (with the cover's floor as a minimum). */
+  .module-cover {
     position: relative;
+    display: flex;
+    flex-direction: column;
     flex: none;
+    /* The panel does not clip (its docks hang outside it), so the cover
+       rounds itself to the card's inner radius: the top corners always, the
+       bottom ones too when nothing sits below it. */
+    border-radius: calc(1rem - 1px) calc(1rem - 1px) 0 0;
+    overflow: hidden;
+  }
+  .module-cover:not(:has(+ .module-body)) {
+    border-radius: calc(1rem - 1px);
+  }
+  .cover-art {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
     padding: 0;
     border: 0;
-    border-radius: 8px;
-    overflow: hidden;
     background: none;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 12%, transparent);
+    transition:
+      opacity 0.3s ease,
+      filter 0.3s ease;
+  }
+  /* Faded into the controls band rather than cut off above it. A mask, not a
+     gradient to the panel colour: a tinted card's panel is not that colour,
+     and a mask fades into whatever the card is. */
+  .module-cover:has(+ .module-body) .cover-art {
+    mask-image: linear-gradient(to bottom, black calc(100% - 2.25rem), transparent);
   }
   /* Only the linked form is a control; a tone with no page to open keeps the
      plain picture's cursor. */
-  button.tone-art {
+  button.cover-art {
     cursor: pointer;
   }
-  button.tone-art:hover img {
-    opacity: 0.88;
+  button.cover-art:hover img {
+    opacity: 0.9;
   }
-  .tone-art img {
+  .cover-art img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
+    /* Amps and pedals are photographed with the subject above centre; a wide,
+       short cover keeps more of it. */
+    object-position: 50% 40%;
     transition: opacity 0.15s ease;
+  }
+  /* The scrim the title is read against. Black, not the panel colour: a
+     panel-tinted scrim shows as a lighter band across a dark photograph,
+     while black vanishes into it and still darkens a white one. Dense enough
+     at the top that a white title reads on any picture. It comes and goes
+     with the header (below), so a resting card is its picture alone. */
+  .module-cover::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 5rem;
+    background: linear-gradient(to bottom, rgb(0 0 0 / 0.85), rgb(0 0 0 / 0.6) 45%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
   }
 
   /* A module with no mapped knobs renders no body while folded, so the header
      is the whole card — its separator would draw a stray line along the bottom
      edge with nothing under it to separate. The extra `.module-panel` out-
      specifies the tinted/bypassed header rules further down. */
-  .module-panel .module-header:not(:has(+ .module-body)) {
+  .module-panel .module-top:not(:has(+ .module-body)) .module-header {
     border-bottom-color: transparent;
   }
 
@@ -2950,6 +2992,10 @@
     opacity: 0.4;
     filter: grayscale(0.9);
   }
+  .module-panel.module-missing .cover-art {
+    opacity: 0.5;
+    filter: grayscale(0.9);
+  }
   .missing-badge {
     display: inline-flex;
     align-items: center;
@@ -2969,5 +3015,62 @@
      a white card. Same @supports trade-off as the palette clamp above. */
   :global(:root[data-theme='light']) .module-panel.module-missing {
     --missing: oklch(from #f59e0b 0.55 c h);
+  }
+
+  /* The header over a cover (#102). Last in the block, and doubled on the
+     panel class, so it out-cascades every tint, variant, bypassed and missing
+     header rule above: over a photograph the header draws no fill, separator
+     or highlight of its own — any of them shows as a box across the picture —
+     and its text is light in both themes, since it is read against the black
+     scrim and not the panel. The tint stays on the card's border and on the
+     controls band.
+
+     At rest a card with a cover shows its picture and nothing over it: the
+     name, the T3K mark and the power switch appear, with their scrim, while
+     the card is hovered or holds focus (a rename, a keyboard user), while one
+     of its menus is open, while it is being dragged — and always on a missing
+     module, whose badge is that state's one marker. The picture already says
+     which module this is; the title is the detail. A card with no
+     picture keeps its header in view as always. `visibility` follows
+     `opacity` so the hidden header takes no clicks — the picture under it
+     does. */
+  .module-panel.module-panel .module-cover > .module-header {
+    position: relative;
+    z-index: 2;
+    --color-ink: #ffffff;
+    --color-muted: #c4ccd6;
+    background: transparent;
+    border-bottom-color: transparent;
+    box-shadow: none;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+  .module-panel:is(:hover, :focus-within, .module-menu-open, .module-drag-source, .module-missing)
+    .module-cover
+    > .module-header.module-header {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 0.2s ease,
+      visibility 0s;
+  }
+  .module-panel:is(:hover, :focus-within, .module-menu-open, .module-drag-source, .module-missing)
+    .module-cover::before {
+    opacity: 1;
+  }
+  /* Closer to the top edge than a plain header sits: over a picture there is
+     no separator to centre between, and every pixel it rises is picture. Edit
+     mode keeps room above for the grip line, just less of it. */
+  .module-panel.module-panel .module-cover > .module-header {
+    padding-top: 0.125rem;
+  }
+  .module-panel.module-panel .module-cover > .module-header-editing {
+    padding-top: 0.75rem;
+  }
+  .module-cover .module-title {
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
   }
 </style>

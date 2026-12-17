@@ -1166,12 +1166,19 @@ under memory pressure, so the page does not unload pictures far from view. Two h
 the page (held memory, stalled scrolling) and copies sent as data URLs (the page
 held every picture's bytes whether shown or not).
 
-**Module cards show the same picture** (issue #84), left of the controls where
-a TONE3000 tone's photo sits — the tone's photo wins, and the plugin picture
-takes over only if the photo fails to load. Same height as that square
-(`features/module/cardPicture.ts`: 152 px on every card, whatever controls sit
-beside it — a card with fewer grows to it), but the picture's own proportions within ¾–2½, drawn from the
-shortest copy that covers it (`pictureCopyFor`); clicking it opens the
+**Module cards show the same picture** (issue #84) as their **cover** (#102):
+full width across the top of the card, with the header laid over it on a black
+scrim and the controls in a padded band below — the tone's photo wins, and the
+plugin picture takes over only if the photo fails to load. One height on every
+card (`COVER_HEIGHT_PX` in `features/module/cardPicture.ts`); the width is the
+card's, which its controls and title decide, with a floor (`coverMinWidth`) so a
+knobless card still shows a recognisable picture and a landscape capture is not
+cut to its middle. A wide card crops the picture top and bottom, accepted. The
+picture fades into the controls through a mask, not a gradient to the panel
+colour, so it fades into a tinted card too; the header over it draws no fill,
+separator or highlight, and keeps light text in both themes. It is drawn from
+the shortest copy that covers the measured cover (`pictureCopyFor`); clicking it
+opens the tone's page or the
 plugin's editor. Whether it shows is Settings → Rack pictures first
 (`AppSettings.rackPictures`): `showAll` and `hideAll` override every card,
 and only at `perModule`, the default, does the card's own choice count —
