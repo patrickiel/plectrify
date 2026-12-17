@@ -306,6 +306,7 @@ export const TEST_TARGETS = [
   'PlectrifyNoiseGateTests',
   'PlectrifyPluginBinaryTests',
   'PlectrifyPluginScanWorkerTests',
+  'PlectrifyStaleScanEntriesTests',
   'PlectrifyPluginThumbnailTests',
   'PlectrifyUpdateManifestTests',
 ] as const;

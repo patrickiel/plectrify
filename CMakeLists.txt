@@ -1279,6 +1279,25 @@ if (BUILD_TESTING)
         juce::juce_recommended_warning_flags)
     add_test(NAME Plectrify.PluginScanWorker COMMAND PlectrifyPluginScanWorkerTests)
 
+    # The scan's ghost-entry rule (Source/plugins/StaleScanEntries.h, issue
+    # #94): which known entries a rescan of their file did not find again,
+    # against a real KnownPluginList and a file time the test owns.
+    juce_add_console_app(PlectrifyStaleScanEntriesTests PRODUCT_NAME "Plectrify Stale Scan Entries Tests")
+    juce_generate_juce_header(PlectrifyStaleScanEntriesTests)
+    target_sources(PlectrifyStaleScanEntriesTests PRIVATE
+        Tests/plugins/StaleScanEntriesTests.cpp)
+    target_include_directories(PlectrifyStaleScanEntriesTests PRIVATE Source/plugins)
+    target_compile_definitions(PlectrifyStaleScanEntriesTests PRIVATE
+        JUCE_USE_CURL=0
+        JUCE_WEB_BROWSER=0
+        JUCE_PLUGINHOST_VST3=0)     # the rule needs no format
+    target_link_libraries(PlectrifyStaleScanEntriesTests PRIVATE
+        juce::juce_audio_processors
+        PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    add_test(NAME Plectrify.StaleScanEntries COMMAND PlectrifyStaleScanEntriesTests)
+
     # The drawer's plugin thumbnails (Source/rackui/PluginThumbnailStore.h):
     # file naming, the blank-capture rule, scaling and a store/list/remove round
     # trip in a temporary folder. The screen read-back itself needs a window
