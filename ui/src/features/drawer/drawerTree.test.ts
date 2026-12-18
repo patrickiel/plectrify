@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  barWith,
   buildDrawerTree,
-  firstSectionWith,
-  isTone3000Root,
-  isUncategorised,
-  isSectionOpen,
-  resolveOpenKeys,
-  withSectionClosed,
-  withSectionOpened,
   hasBothFormats,
-  type DrawerFormatFilter,
+  NO_FILTER,
+  resolveOpenBar,
+  type DrawerBar,
+  type DrawerFilter,
   type DrawerTree,
 } from './drawerTree';
-import { patchSectionKey } from '../../lib/engine/drawerGroups';
+import { EMPTY_TAG_STATE, type DrawerTagState } from '../../lib/engine/drawerTags';
 import type { CataloguePackage } from '../../lib/engine/catalogue';
 import type { Patch, PluginInfo } from '../../lib/engine/types';
 
@@ -45,329 +42,175 @@ const pkg = (over: Partial<CataloguePackage> & { id: string }): CataloguePackage
   ...over,
 });
 
-const plugin = (over: Partial<PluginInfo> & { id: string }): PluginInfo => ({
-  name: over.id,
-  ...over,
+const tone = (gear: string) => ({
+  toneId: 1,
+  modelId: 1,
+  title: 't',
+  format: 'nam',
+  file: 'f',
+  gear,
+  creator: { username: 'u' },
 });
 
-/** The usual call: patches and plugins, no packages, no filter. */
+/** The usual call: patches and plugins, no packages, no tags, no filter. */
 const build = (input: {
   patches?: Patch[];
   plugins?: PluginInfo[];
   packages?: CataloguePackage[];
-  filter?: string;
-  format?: DrawerFormatFilter;
+  tags?: Partial<DrawerTagState>;
+  filter?: Partial<DrawerFilter>;
 }): DrawerTree =>
   buildDrawerTree({
     patches: input.patches ?? [],
     plugins: input.plugins ?? [],
     packages: input.packages ?? [],
-    filter: input.filter ?? '',
-    format: input.format,
+    tagState: { ...EMPTY_TAG_STATE, ...input.tags },
+    filter: { ...NO_FILTER, ...input.filter },
     legacyExtension: '.so',
   });
 
-const titles = (tree: DrawerTree) => tree.treeRoots.map((n) => n.title);
+const labels = (bar: DrawerBar<unknown>) => bar.headings.map((h) => h.label);
+const ids = (bar: DrawerBar<{ id: string }>) =>
+  bar.headings.flatMap((h) => h.items.map((i) => i.id));
 
-describe('buildDrawerTree — the patch tree', () => {
-  it('nests a path into a parent row with a child row', () => {
-    const tree = build({ patches: [patch({ id: 'a', category: 'Effects / Reverb' })] });
-
-    expect(titles(tree)).toEqual(['Effects']);
-    const [effects] = tree.treeRoots;
-    expect(effects.children.map((c) => c.title)).toEqual(['Reverb']);
-    expect(effects.label).toBe('Effects');
-    expect(effects.children[0].label).toBe('Effects / Reverb');
-  });
-
-  it('counts the whole subtree, not the node’s own entries', () => {
+describe('buildDrawerTree — automatic headings', () => {
+  it('reads My patches, then TONE3000 by gear, then the packs', () => {
     const tree = build({
       patches: [
-        patch({ id: 'a', category: 'Effects' }),
-        patch({ id: 'b', category: 'Effects / Reverb' }),
-        patch({ id: 'c', category: 'Effects / Reverb' }),
+        patch({ id: 'pack1', readOnly: true }),
+        patch({ id: 't1', tone3000: tone('pedal') }),
+        patch({ id: 'mine' }),
+        patch({ id: 't2', tone3000: tone('amp') }),
       ],
+      packages: [pkg({ id: 'pack1', name: 'JTM45' })],
     });
-
-    const [effects] = tree.treeRoots;
-    // One of its own plus the two under Reverb.
-    expect(effects.entries).toHaveLength(1);
-    expect(effects.count).toBe(3);
-    expect(effects.children[0].count).toBe(2);
+    expect(labels(tree.patches)).toEqual([
+      'My patches',
+      'TONE3000 · Amp',
+      'TONE3000 · Pedal',
+      'Pack · JTM45',
+    ]);
+    expect(tree.patches.headings[1].detail).toBe('Amp');
   });
 
-  it('keys a node exactly as patchSectionKey does, so the drawer and a patch menu agree', () => {
-    const tree = build({ patches: [patch({ id: 'a', category: 'Effects / Reverb' })] });
-
-    expect(tree.treeRoots[0].key).toBe(patchSectionKey(['Effects']));
-    expect(tree.treeRoots[0].children[0].key).toBe(patchSectionKey(['Effects', 'Reverb']));
+  it('ignores a category for the heading — it is a tag now', () => {
+    const tree = build({ patches: [patch({ id: 'a', category: 'Live / Clean' })] });
+    expect(labels(tree.patches)).toEqual(['My patches']);
   });
 
-  it('holds the drawer’s fixed reading order: TONE3000, Effects, catalogue, then the user’s', () => {
-    const tree = build({
-      patches: [
-        patch({ id: 'z', category: 'Zed' }),
-        patch({ id: 'c', category: 'Cabs & IRs' }),
-        patch({ id: 'e', category: 'Effects' }),
-        patch({ id: 't', category: 'TONE3000' }),
-      ],
-      packages: [pkg({ id: 'irs', category: ['Cabs & IRs'] })],
-    });
-
-    expect(titles(tree)).toEqual(['TONE3000', 'Effects', 'Cabs & IRs', 'Zed']);
-  });
-});
-
-describe('buildDrawerTree — the uncategorised row', () => {
-  it('hoists the uncategorised root out of the tree', () => {
-    const tree = build({ patches: [patch({ id: 'a' }), patch({ id: 'b', category: 'Effects' })] });
-
-    expect(tree.uncategorised?.entries.map((e) => e.patch.id)).toEqual(['a']);
-    expect(titles(tree)).toEqual(['Effects']);
+  it('files a pack the catalogue no longer lists under Packs', () => {
+    const tree = build({ patches: [patch({ id: 'gone', readOnly: true })] });
+    expect(labels(tree.patches)).toEqual(['Packs']);
   });
 
-  it('leaves its children as ordinary roots at the end of the list', () => {
-    const tree = build({
-      patches: [
-        patch({ id: 'a' }),
-        patch({ id: 'b', category: 'Uncategorised / Odds' }),
-        patch({ id: 'c', category: 'Effects' }),
-      ],
-    });
-
-    expect(tree.uncategorised?.entries.map((e) => e.patch.id)).toEqual(['a']);
-    expect(titles(tree)).toEqual(['Effects', 'Odds']);
+  it('sorts within a heading by name', () => {
+    const tree = build({ patches: [patch({ id: 'b' }), patch({ id: 'a' })] });
+    expect(ids(tree.patches)).toEqual(['a', 'b']);
   });
 
-  it('merges a hand-typed lower-case heading into the fallback', () => {
-    const tree = build({
-      patches: [patch({ id: 'a' }), patch({ id: 'b', category: 'uncategorised' })],
-    });
-
-    expect(tree.uncategorised?.count).toBe(2);
-    expect(tree.treeRoots).toHaveLength(0);
-  });
-
-  it('is undefined when every patch is filed', () => {
-    const tree = build({ patches: [patch({ id: 'a', category: 'Effects' })] });
-
-    expect(tree.uncategorised).toBeUndefined();
-  });
-});
-
-describe('buildDrawerTree — the plugins section', () => {
-  it('counts every maker bucket', () => {
+  it('groups plugins by maker', () => {
     const tree = build({
       plugins: [
-        plugin({ id: 'p1', manufacturer: 'Acme' }),
-        plugin({ id: 'p2', manufacturer: 'Acme' }),
-        plugin({ id: 'p3', manufacturer: 'Beta' }),
-        plugin({ id: 'p4', manufacturer: 'Beta' }),
+        { id: '1', name: 'X', manufacturer: 'Acme' },
+        { id: '2', name: 'Y', manufacturer: 'Acme' },
+        { id: '3', name: 'Z' },
       ],
     });
-
-    expect(tree.pluginsSection?.count).toBe(4);
-    expect(tree.pluginsSection?.groups).toHaveLength(2);
-  });
-
-  it('is absent when no plugins are installed', () => {
-    expect(build({}).pluginsSection).toBeUndefined();
+    expect(labels(tree.plugins)).toEqual(['Acme', 'Other']);
+    expect(tree.plugins.count).toBe(3);
   });
 });
 
-describe('buildDrawerTree — allSections', () => {
-  it('reads uncategorised first, then depth-first parent-before-child, then plugins', () => {
-    const tree = build({
-      patches: [
-        patch({ id: 'a' }),
-        patch({ id: 'b', category: 'Effects' }),
-        patch({ id: 'c', category: 'Effects / Reverb' }),
-      ],
-      plugins: [plugin({ id: 'p1', manufacturer: 'Acme' })],
-    });
+describe('buildDrawerTree — tags and favourites', () => {
+  const patches = [
+    patch({ id: 'clean', category: 'Live' }),
+    patch({ id: 'lead' }),
+    patch({ id: 'crunch' }),
+  ];
+  const tags: Partial<DrawerTagState> = {
+    patchTags: { lead: ['Live', 'Solo'] },
+    favoritePatches: ['crunch', 'lead'],
+  };
 
-    expect(tree.allSections.map((s) => s.key)).toEqual([
-      patchSectionKey(['Uncategorised']),
-      patchSectionKey(['Effects']),
-      patchSectionKey(['Effects', 'Reverb']),
-      'plugins',
+  it('narrows to the items carrying every chosen tag, flat and A–Z', () => {
+    const tree = build({ patches, tags, filter: { tags: ['Live'] } });
+    expect(tree.flat).toBe(true);
+    expect(tree.patches.headings).toHaveLength(1);
+    expect(tree.patches.headings[0].label).toBe('');
+    expect(ids(tree.patches)).toEqual(['clean', 'lead']);
+    expect(ids(build({ patches, tags, filter: { tags: ['Live', 'Solo'] } }).patches)).toEqual([
+      'lead',
     ]);
   });
 
-  it('is empty when there is nothing at all — what the empty state asks', () => {
-    expect(build({}).allSections).toHaveLength(0);
-  });
-});
-
-describe('buildDrawerTree — the filter', () => {
-  const patches = [
-    patch({ id: 'a', name: 'Crunch', pluginName: 'Mock Amp', category: 'Effects' }),
-    patch({ id: 'b', name: 'Clean', displayName: 'Glassy', pluginName: 'Other Amp' }),
-  ];
-  const plugins = [
-    plugin({ id: 'p1', name: 'Archetype', manufacturer: 'Neural DSP' }),
-    plugin({ id: 'p2', name: 'Valhalla', manufacturer: 'Valhalla' }),
-  ];
-
-  const ids = (tree: DrawerTree) =>
-    tree.allSections.flatMap((s) => (s.kind === 'patches' ? s.entries.map((e) => e.patch.id) : []));
-
-  it('matches a patch on its own name', () => {
-    expect(ids(build({ patches, filter: 'crunch' }))).toEqual(['a']);
+  it('narrows to favourites, alone or with a tag', () => {
+    expect(ids(build({ patches, tags, filter: { favorites: true } }).patches)).toEqual([
+      'crunch',
+      'lead',
+    ]);
+    expect(
+      ids(build({ patches, tags, filter: { favorites: true, tags: ['Live'] } }).patches),
+    ).toEqual(['lead']);
   });
 
-  it('matches a patch on its display name', () => {
-    expect(ids(build({ patches, filter: 'glassy' }))).toEqual(['b']);
+  it('offers chips with what each would leave, Favourites first', () => {
+    const chips = build({ patches, tags }).patches.chips;
+    expect(chips).toEqual([
+      { tag: null, count: 2, selected: false },
+      { tag: 'Live', count: 2, selected: false },
+      { tag: 'Solo', count: 1, selected: false },
+    ]);
   });
 
-  it('matches a patch on its plugin', () => {
-    expect(ids(build({ patches, filter: 'other amp' }))).toEqual(['b']);
+  it('counts chips within what is already chosen, keeping a chosen one at zero', () => {
+    const chips = build({ patches, tags, filter: { tags: ['Solo'] } }).patches.chips;
+    expect(chips).toEqual([
+      { tag: null, count: 1, selected: false },
+      { tag: 'Live', count: 1, selected: false },
+      { tag: 'Solo', count: 1, selected: true },
+    ]);
+    const none = build({ patches: [patch({ id: 'x' })], filter: { tags: ['Gone'] } });
+    expect(none.patches.chips).toEqual([]);
   });
 
-  it('matches a patch on its heading', () => {
-    expect(ids(build({ patches, filter: 'effects' }))).toEqual(['a']);
-  });
-
-  it('matches a plugin on its vendor, not only its own name', () => {
-    const tree = build({ plugins, filter: 'neural' });
-    expect(tree.pluginsSection?.groups.flatMap(([, p]) => p.map((x) => x.id))).toEqual(['p1']);
-  });
-
-  it('leaves nothing standing when it matches nothing', () => {
-    const tree = build({ patches, plugins, filter: 'zzz' });
-    expect(tree.uncategorised).toBeUndefined();
-    expect(tree.treeRoots).toHaveLength(0);
-    expect(tree.pluginsSection).toBeUndefined();
-  });
-
-  it('ignores surrounding whitespace', () => {
-    expect(ids(build({ patches, filter: '  crunch  ' }))).toEqual(['a']);
-  });
-});
-
-describe('open sections', () => {
-  const tree = build({
-    patches: [patch({ id: 'a' }), patch({ id: 'b', category: 'Effects' })],
-    plugins: [plugin({ id: 'p1', manufacturer: 'Acme' })],
-  });
-  const effects = patchSectionKey(['Effects']);
-  const tone = patchSectionKey(['TONE3000']);
-  const pedal = patchSectionKey(['TONE3000', 'Pedal']);
-
-  // The uncategorised row is allSections[0] and has no header to open, so the
-  // first-run default must reach past it to the first real section.
-  it('opens the first section, not the uncategorised row, until anything is chosen', () => {
-    expect(resolveOpenKeys(null, tree)).toEqual([effects]);
-  });
-
-  it('falls back to the plugins section when there are no patch roots', () => {
-    const noRoots = build({
-      patches: [patch({ id: 'a' })],
-      plugins: [plugin({ id: 'p1', manufacturer: 'Acme' })],
+  it('counts each bar on its own', () => {
+    const tree = build({
+      patches,
+      plugins: [{ id: 'p', name: 'Verb' }],
+      tags: { ...tags, pluginTags: { 'vst3/Verb': ['Ambient'] } },
     });
-    expect(resolveOpenKeys(null, noRoots)).toEqual(['plugins']);
-  });
-
-  it('opens nothing in an empty drawer, or once everything was closed', () => {
-    expect(resolveOpenKeys(null, build({}))).toEqual([]);
-    expect(resolveOpenKeys([], tree)).toEqual([]);
-  });
-
-  it('keeps any number of sections open at once', () => {
-    const open = withSectionOpened(withSectionOpened([], tone), 'plugins');
-    expect(isSectionOpen(tone, open)).toBe(true);
-    expect(isSectionOpen('plugins', open)).toBe(true);
-    expect(isSectionOpen(effects, open)).toBe(false);
-  });
-
-  it('holds a section open while a section below it is', () => {
-    expect(isSectionOpen(tone, [pedal])).toBe(true);
-    expect(isSectionOpen(patchSectionKey(['TONE3000', 'Amp']), [pedal])).toBe(false);
-  });
-
-  it('closes a section with everything below it, and nothing beside it', () => {
-    const open = [tone, pedal, 'plugins'];
-    expect(withSectionClosed(open, tone)).toEqual(['plugins']);
-    expect(withSectionClosed(open, pedal)).toEqual([tone, 'plugins']);
-  });
-
-  it('does not list a section twice', () => {
-    expect(withSectionOpened([tone], tone)).toEqual([tone]);
+    expect(tree.plugins.chips.map((c) => c.tag)).toEqual(['Ambient']);
+    expect(tree.patches.chips.map((c) => c.tag)).toEqual([null, 'Live', 'Solo']);
   });
 });
 
-describe('isUncategorised', () => {
-  it('matches the fallback heading whatever its casing', () => {
-    expect(isUncategorised({ key: patchSectionKey(['Uncategorised']) })).toBe(true);
-    expect(isUncategorised({ key: 'patches:uncategorised' })).toBe(true);
-    expect(isUncategorised({ key: patchSectionKey(['Effects']) })).toBe(false);
-  });
-});
+describe('buildDrawerTree — the search', () => {
+  const patches = [
+    patch({ id: 'a', name: 'Bright', pluginName: 'Neural' }),
+    patch({ id: 'b', name: 'Dark', displayName: 'Midnight' }),
+  ];
 
-describe('isTone3000Root', () => {
-  const tree = build({
-    patches: [
-      patch({ id: 'a', category: 'TONE3000' }),
-      patch({ id: 'b', category: 'TONE3000 / Pedal' }),
-      patch({ id: 'c', category: 'tone3000' }),
-    ],
-    plugins: [plugin({ id: 'p1', manufacturer: 'Acme' })],
-  });
-  const root = tree.treeRoots[0];
-
-  it('titles the root with the wordmark', () => {
-    expect(isTone3000Root(root, 0)).toBe(true);
+  it('matches a patch on its name, display name, plugin and tags', () => {
+    expect(ids(build({ patches, filter: { query: 'bri' } }).patches)).toEqual(['a']);
+    expect(ids(build({ patches, filter: { query: 'midn' } }).patches)).toEqual(['b']);
+    expect(ids(build({ patches, filter: { query: 'neural' } }).patches)).toEqual(['a']);
+    expect(
+      ids(
+        build({ patches, tags: { patchTags: { b: ['Doom'] } }, filter: { query: 'doom' } }).patches,
+      ),
+    ).toEqual(['b']);
   });
 
-  it('leaves the subsections as text', () => {
-    expect(isTone3000Root(root.children[0], 1)).toBe(false);
+  it('flattens, and ignores surrounding whitespace', () => {
+    const tree = build({ patches, filter: { query: '  dark ' } });
+    expect(tree.flat).toBe(true);
+    expect(ids(tree.patches)).toEqual(['b']);
   });
 
-  it('is case-folded, like the grouping that merged the heading', () => {
-    // The lower-case heading merged into the same root, which is still titled
-    // by the logo.
-    expect(root.count).toBe(3);
-  });
-
-  it('is never the plugins section', () => {
-    expect(isTone3000Root(tree.pluginsSection!, 0)).toBe(false);
-  });
-});
-
-describe('firstSectionWith', () => {
-  const tree = build({
-    patches: [
-      patch({ id: 'a' }),
-      patch({ id: 'b', category: 'Effects' }),
-      patch({ id: 'c', category: 'Effects / Reverb' }),
-    ],
-    plugins: [plugin({ id: 'p1', manufacturer: 'Acme' })],
-  });
-
-  it('finds a tile in the uncategorised row', () => {
-    expect(firstSectionWith(tree.allSections, new Set(['a']))?.key).toBe(
-      patchSectionKey(['Uncategorised']),
-    );
-  });
-
-  it('finds a tile in a nested section', () => {
-    expect(firstSectionWith(tree.allSections, new Set(['c']))?.key).toBe(
-      patchSectionKey(['Effects', 'Reverb']),
-    );
-  });
-
-  it('finds a plugin by its id', () => {
-    expect(firstSectionWith(tree.allSections, new Set(['p1']))?.key).toBe('plugins');
-  });
-
-  it('returns the first in display order when several match', () => {
-    expect(firstSectionWith(tree.allSections, new Set(['c', 'b']))?.key).toBe(
-      patchSectionKey(['Effects']),
-    );
-  });
-
-  it('finds nothing for an unknown id', () => {
-    expect(firstSectionWith(tree.allSections, new Set(['nope']))).toBeUndefined();
+  it('leaves nothing standing when it matches nothing, but keeps the total', () => {
+    const tree = build({ patches, filter: { query: 'zzz' } });
+    expect(tree.patches.headings).toEqual([]);
+    expect(tree.patches.total).toBe(2);
   });
 });
 
@@ -381,43 +224,67 @@ describe('buildDrawerTree — plugin format', () => {
   };
   const unmarked: PluginInfo = { id: 'VST3-Verb', name: 'Verb', manufacturer: 'A' };
   const names = (tree: DrawerTree) =>
-    (tree.pluginsSection?.groups ?? []).flatMap(([, ps]) => ps.map((p) => p.name)).sort();
+    tree.plugins.headings.flatMap((h) => h.items.map((p) => p.name)).sort();
 
   it('shows every format by default', () => {
     expect(names(build({ plugins: [amp, old, unmarked] }))).toEqual(['Amp', 'SoulForce', 'Verb']);
   });
 
   it('narrows to one format, reading an unmarked plugin as VST3', () => {
-    expect(names(build({ plugins: [amp, old, unmarked], format: 'vst3' }))).toEqual([
+    expect(names(build({ plugins: [amp, old, unmarked], filter: { format: 'vst3' } }))).toEqual([
       'Amp',
       'Verb',
     ]);
-    expect(names(build({ plugins: [amp, old, unmarked], format: 'legacy' }))).toEqual([
+    expect(names(build({ plugins: [amp, old, unmarked], filter: { format: 'legacy' } }))).toEqual([
       'SoulForce',
     ]);
   });
 
-  it('leaves patches alone', () => {
+  it('leaves patches alone, and keeps the headings — a format is not a filter that flattens', () => {
     const tree = build({
-      patches: [patch({ id: 'p1', category: 'Amps' })],
+      patches: [patch({ id: 'p1' })],
       plugins: [amp, old],
-      format: 'legacy',
+      filter: { format: 'legacy' },
     });
-    expect(titles(tree)).toEqual(['Amps']);
+    expect(ids(tree.patches)).toEqual(['p1']);
+    expect(tree.flat).toBe(false);
   });
 
-  it('lets the text filter match the file type as a whole word', () => {
-    expect(names(build({ plugins: [amp, old, unmarked], filter: '.so' }))).toEqual(['SoulForce']);
-    expect(names(build({ plugins: [amp, old, unmarked], filter: 'vst3' }))).toEqual([
+  it('lets the search match the file type as a whole word', () => {
+    expect(names(build({ plugins: [amp, old, unmarked], filter: { query: '.so' } }))).toEqual([
+      'SoulForce',
+    ]);
+    expect(names(build({ plugins: [amp, old, unmarked], filter: { query: 'vst3' } }))).toEqual([
       'Amp',
       'Verb',
     ]);
-    expect(names(build({ plugins: [amp, old, unmarked], filter: 's' }))).toEqual(['SoulForce']);
+    expect(names(build({ plugins: [amp, old, unmarked], filter: { query: 's' } }))).toEqual([
+      'SoulForce',
+    ]);
   });
 
   it('knows when both formats are present', () => {
     expect(hasBothFormats([amp, unmarked])).toBe(false);
     expect(hasBothFormats([old])).toBe(false);
     expect(hasBothFormats([amp, old])).toBe(true);
+  });
+});
+
+describe('the open bar', () => {
+  it('opens Patches until the user chooses, or Plugins when there are none', () => {
+    expect(resolveOpenBar(null, build({ patches: [patch({ id: 'a' })] }))).toBe('patches');
+    expect(resolveOpenBar(null, build({ plugins: [{ id: 'p', name: 'P' }] }))).toBe('plugins');
+  });
+
+  it('keeps what the user chose', () => {
+    const tree = build({ patches: [patch({ id: 'a' })] });
+    expect(resolveOpenBar('plugins', tree)).toBe('plugins');
+  });
+
+  it('finds the bar holding an id, for a reveal', () => {
+    const tree = build({ patches: [patch({ id: 'a' })], plugins: [{ id: 'p', name: 'P' }] });
+    expect(barWith(tree, new Set(['p']))).toBe('plugins');
+    expect(barWith(tree, new Set(['a', 'p']))).toBe('patches');
+    expect(barWith(tree, new Set(['zzz']))).toBe(undefined);
   });
 });

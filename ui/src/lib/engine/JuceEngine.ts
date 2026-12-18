@@ -1677,14 +1677,6 @@ export class JuceEngine implements EngineBridge {
     void this.rewritePatchDoc(patchId, path, { name: clean, displayName: clean });
   }
 
-  setPatchCategory(patchId: string, category: string): void {
-    const path = patchPath(patchId);
-    if (!path || !this.isUserPatch(patchId)) return;
-    // '' clears: undefined leaves no key behind in the written JSON, so the
-    // heading goes back to being derived rather than pinned to an empty one.
-    void this.rewritePatchDoc(patchId, path, { category: category.trim() || undefined });
-  }
-
   setPatchLook(patchId: string, look: ModuleStyleUpdate): void {
     const path = patchPath(patchId);
     if (!path || !this.isUserPatch(patchId)) return;

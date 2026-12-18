@@ -59,7 +59,7 @@ function damagedRoot(): Record<string, string> {
   return {
     'settings.json': JSON.stringify({
       rackZoom: 1.25,
-      drawerPatchOrder: { [`patches:${damage(damage('Verstärker'))}`]: ['a', 'b'] },
+      pluginTags: { [`vst3/${damage(damage('Verstärker'))}`]: [damage('Ölig')] },
     }),
     'patches/a.patch': patch(damage(damage(damage('EVH 5150III® 100S')))),
     'patches/b.patch': patch('Plain'),
@@ -83,7 +83,7 @@ describe('the one-time repair of text the Linux bridge garbled', () => {
     expect(JSON.parse(files['patches/a.patch']!).name).toBe('EVH 5150III® 100S');
     expect(JSON.parse(files['rigs/index.json']!)[0].name).toBe('Città');
     const settings = JSON.parse(files['settings.json']!);
-    expect(settings.drawerPatchOrder).toEqual({ 'patches:Verstärker': ['a', 'b'] });
+    expect(settings.pluginTags).toEqual({ 'vst3/Verstärker': ['Ölig'] });
     expect(settings.rackZoom).toBe(1.25);
     expect(settings.storedTextRepaired).toBe(true);
     // Untouched: a document with nothing to repair, and a recording.

@@ -39,7 +39,7 @@ export function drawnPictureHeight(picture: PictureSize, box: PictureBox, scale:
 }
 
 /** The height of every picture in the drawer at each of its sizes
-    (`AppSettings.drawerPluginSize`, chosen in its View menu): the plugin
+    (`AppSettings.drawerPluginSize`, chosen by its size switch): the plugin
     tiles' pictures, the plugin picture on a patch tile and a TONE3000 tile's
     photo alike, so a size reads as one size whatever the tile is. None at
     small, which is names only. */

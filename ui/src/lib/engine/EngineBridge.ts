@@ -246,11 +246,6 @@ export interface EngineBridge {
   /** Rename a saved patch. An empty name is ignored. A patch marked
       `readOnly` (one installed from a pack) is not the user's to rename. */
   renamePatch(patchId: string, name: string): void;
-  /** File a saved patch under a drawer heading of the user's own choosing,
-      or clear it with '' so the heading is derived again (see
-      `Patch.category`). A `readOnly` patch is not the user's to refile —
-      its pack's category applies. */
-  setPatchCategory(patchId: string, category: string): void;
   /** Change a saved patch's look — colour, style, icon, texture and picture
       choice — and nothing else: no capture, so the tone, the knob mapping, the
       category and any TONE3000 provenance stay exactly as stored (issue #91).

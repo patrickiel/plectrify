@@ -1,14 +1,13 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { CaretRightIcon, DotsSixVerticalIcon, PlugIcon } from 'phosphor-svelte';
+  import { CaretRightIcon, DotsSixVerticalIcon, PlugIcon, StarIcon } from 'phosphor-svelte';
   import { slide } from 'svelte/transition';
-  import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
-  import type { HTMLButtonAttributes } from 'svelte/elements';
   import type { ModuleStyleUpdate, PluginScanState } from '../../lib/engine/EngineBridge';
   import type {
     BlacklistedPlugin,
+    DrawerBarKey,
     DrawerPluginSize,
     HiddenPlugin,
     Patch,
@@ -43,38 +42,54 @@
     visiblePlugins,
   } from '../../lib/engine/hiddenPlugins';
   import type { CatalogueState } from '../../lib/engine/catalogue';
+  import type { Attachment } from 'svelte/attachments';
   import { packageDrawerItems, packageIdForPatch } from '../../lib/engine/drawerGroups';
+  import {
+    addTag,
+    canonicalTag,
+    deleteTag,
+    isFavorite,
+    removeTag,
+    renameTag,
+    setFavorite,
+    tagNames,
+    tagsOf,
+    type DrawerTagState,
+    type TagSubject,
+  } from '../../lib/engine/drawerTags';
   import { DrawerDrag } from './drawerDrag.svelte';
   import {
+    barWith,
     buildDrawerTree,
-    firstSectionWith,
-    isTone3000Root,
-    isUncategorised,
-    isSectionOpen,
-    resolveOpenKeys,
-    withSectionClosed,
-    withSectionOpened,
-    type DrawerSection,
-    type PatchNode,
     hasBothFormats,
+    patchTitle,
+    resolveOpenBar,
+    type DrawerBar,
     type DrawerFormatFilter,
   } from './drawerTree';
   import { onRevealRequest, type RevealRequest } from './reveal';
   import { DrawerResize } from './drawerResize.svelte';
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import DrawerShelf from './DrawerShelf.svelte';
+  import DrawerTagChips from './DrawerTagChips.svelte';
+  import DrawerTagEditor from './DrawerTagEditor.svelte';
   import PatchTile from './PatchTile.svelte';
   import PluginPictureMenu from './PluginPictureMenu.svelte';
   import Tone3000Logo from '../tone3000/Tone3000Logo.svelte';
 
   /**
    * The edit-mode module drawer: everything a module can be made from, laid
-   * out to be dragged onto the rack's insert points. One list of collapsible
-   * sections under
-   * one filter — patch categories first (a patch is a ready-made module:
-   * knobs, look and tone), then bare plugins bucketed by manufacturer.
-   * Clicking a tile places nothing: the insert point is the user's to choose,
-   * so a tile's one gesture is the drag.
+   * out to be dragged onto the rack's insert points. Two bars, one open at a
+   * time — Patches (a patch is a ready-made module: knobs, look and tone) and
+   * Plugins — under one search. Headings inside a bar are automatic: the
+   * user's own patches, TONE3000 downloads by gear, each pack by name, and
+   * plugins by maker (drawerGroups.ts). What the user adds is tags and
+   * favourites (drawerTags.ts), offered as chips in the open bar; a search or
+   * a chip flattens the bar into one A–Z grid (drawerTree.ts).
+   *
+   * A click on a card selects it for the tag strip along the bottom; it places
+   * nothing, since the insert point is the user's to choose, so a card's one
+   * way into the rack is the drag.
    *
    * Dumb on purpose: every list arrives as a prop and every action leaves as
    * a callback, so the in-flight drag state can live in Rack beside the
@@ -99,9 +114,9 @@
     onCapturePicture?: (plugin: PluginInfo) => void;
     onChoosePicture?: (plugin: PluginInfo) => void;
     onRemovePicture?: (plugin: PluginInfo) => void;
-    /** Plugins the user left out of the Plugins section (persisted app
-        setting). Nothing else here is narrowed by it: `plugins` stays the whole
-        library, so a patch tile for a hidden plugin still drags. */
+    /** Plugins the user left out of the Plugins bar (persisted app setting).
+        Nothing else here is narrowed by it: `plugins` stays the whole library,
+        so a patch tile for a hidden plugin still drags. */
     hiddenPlugins: HiddenPlugin[];
     /** Drawer height in CSS pixels (persisted app setting, pre chrome
         scale); committed back through onSetHeight when the top edge is
@@ -114,18 +129,15 @@
         collapses. */
     collapsed: boolean;
     onSetCollapsed: (collapsed: boolean) => void;
-    /** Keys of the sections left open (persisted app setting), any number at
-        once — `null` until the user first opens or closes one, which shows the
-        first section open. A stale key is inert rather than migrated, so a
-        rescan or a renamed category costs nothing (see resolveOpenKeys). */
-    openSections: string[] | null;
-    onSetOpenSections: (keys: string[]) => void;
-    /** Maker headings in the Plugins section that are closed (persisted app
-        setting). A filter shows every match whatever this says. */
-    collapsedMakers: string[];
-    onSetCollapsedMakers: (makers: string[]) => void;
+    /** The open bar (`AppSettings.drawerOpenBar`, persisted). */
+    openBar: DrawerBarKey | null;
+    onSetOpenBar: (bar: DrawerBarKey) => void;
+    /** Tags and favourites (persisted app settings); every edit leaves as a
+        partial change to them. */
+    tagState: DrawerTagState;
+    onSetTagState: (change: Partial<DrawerTagState>) => void;
     /** How large the drawer draws its pictures (persisted app setting), set
-        by the switch in its header: the Plugins section's text chips or tiles
+        by the switch in its header: the Plugins bar's text chips or tiles
         led by the plugin's picture, and the plugin picture on patch tiles
         (none at small; see `PATCH_PICTURE_HEIGHTS`). */
     pluginSize?: DrawerPluginSize;
@@ -153,16 +165,6 @@
     onDragStart: (payload: { pluginId: string; patchId?: string; tone3000?: boolean }) => void;
     onDragEnd: () => void;
     onRenamePatch: (patchId: string, name: string) => void;
-    /** Hand order per patch section (persisted app setting): section key →
-        patch ids in display order. Written back through onReorderPatches when
-        a reorder drag lands — in the section it started in, or in the one that
-        adopted it on the way. */
-    patchOrder: Record<string, string[]>;
-    onReorderPatches: (sectionKey: string, patchIds: string[]) => void;
-    /** File a patch under a heading. A drag that lands in another category
-        reports this *and* onReorderPatches, in that order: one gesture says
-        both which section the patch belongs to and where in it. */
-    onSetPatchCategory: (patchId: string, category: string) => void;
     /** Change a patch's look from its tile, without loading it or touching
         its tone — see `EngineBridge.setPatchLook`. */
     onSetPatchLook: (patchId: string, look: ModuleStyleUpdate) => void;
@@ -209,10 +211,10 @@
     onSetHeight,
     collapsed,
     onSetCollapsed,
-    openSections,
-    onSetOpenSections,
-    collapsedMakers,
-    onSetCollapsedMakers,
+    openBar,
+    onSetOpenBar,
+    tagState,
+    onSetTagState,
     pluginSize = 'medium',
     uiScale = 1,
     rackPictures = 'perModule',
@@ -222,9 +224,6 @@
     onDragStart,
     onDragEnd,
     onRenamePatch,
-    patchOrder,
-    onReorderPatches,
-    onSetPatchCategory,
     onSetPatchLook,
     onDeletePatch,
     onScan,
@@ -238,16 +237,24 @@
     legacyExtension,
   }: Props = $props();
 
-  let filter = $state('');
-  const filterActive = $derived(filter.trim() !== '');
+  let query = $state('');
+  const searching = $derived(query.trim() !== '');
+
+  /** The chips chosen: Favourites, and any number of tags, all of which must
+      hold. Local, like the search: a filter is a question asked now, and a
+      drawer that reopened already narrowed would look half-empty. */
+  let favoritesOnly = $state(false);
+  let chosenTags = $state<string[]>([]);
+  /** The open bar's chip row is in its rename/delete mode. */
+  let editingTags = $state(false);
 
   /** The bare plugins this drawer offers: the library minus what was hidden. */
   const shownPlugins = $derived(visiblePlugins(plugins, hiddenPlugins));
 
-  /** The plugins section's format toggle. Offered only while the library holds
-      both formats and this build loads the older one; otherwise it reads as
-      'all' whatever was last chosen, so a rescan that drops the last .so
-      plugin cannot leave the list filtered down to nothing. */
+  /** The format switch. Offered only while the library holds both formats and
+      this build loads the older one; otherwise it reads as 'all' whatever was
+      last chosen, so a rescan that drops the last .so plugin cannot leave the
+      list filtered down to nothing. */
   let formatChoice = $state<DrawerFormatFilter>('all');
   const showFormatToggle = $derived(legacyExtension !== undefined && hasBothFormats(shownPlugins));
   const format = $derived(showFormatToggle ? formatChoice : 'all');
@@ -267,28 +274,13 @@
 
   const scanning = $derived(pluginScan.status === 'scanning');
 
-  /** Declared before `sunk`, which reads it. Props cross as getters and
-      callbacks as wrappers — never captured values, which would freeze at
-      construction. */
-  const drag = new DrawerDrag({
-    patches: () => patches,
-    patchOrder: () => patchOrder,
-    sections: () => tree.allSections,
-    lowered: () => lowered,
-    isOpen: (section) => isOpen(section),
-    onOpenSection: (key) => openSection(key),
-    onSetPatchCategory: (patchId, category) => onSetPatchCategory(patchId, category),
-    onReorderPatches: (sectionKey, patchIds) => onReorderPatches(sectionKey, patchIds),
-    onRackDragEnd: () => onDragEnd(),
-  });
+  /** Declared before `sunk`, which reads it. */
+  const drag = new DrawerDrag(() => lowered);
 
   /** Down to the shelf, whether the user parked it there or a drag out of the
-      drawer is holding it out of the way. A live reorder overrides the
-      lowering: a rack drag converted mid-flight needs the list it is
-      reordering back on screen, and Rack keeps `lowered` up until the drag
-      ends. The user's own collapse is not overridden by either — that one
-      they parked deliberately. */
-  const sunk = $derived((collapsed || (lowered && !drag.dragBack)) && drag.reorder === null);
+      drawer is holding it out of the way — unless that drag has come back
+      over it (see DrawerDrag). */
+  const sunk = $derived(collapsed || (lowered && !drag.dragBack));
   /** Constructed after `sunk`, which it reads. */
   const resize = new DrawerResize({
     collapsed: () => collapsed,
@@ -307,85 +299,130 @@
     new Map(plugins.map((p) => [pluginIdentityKey(p.name, p.format), p.id])),
   );
 
-  /** Everything the list draws: the filtered patch tree, the uncategorised row
-      hoisted out above it, the plugins section, and the depth-first flat view
-      the reveal, the reorder lookup and the stale-key resolution walk. Built in
-      one pure pass — see drawerTree.ts. */
+  /** Everything the list draws, in one pure pass — see drawerTree.ts. */
   const tree = $derived(
     buildDrawerTree({
       patches,
       plugins: shownPlugins,
       packages: catalogue.items,
-      filter,
-      format,
+      tagState,
+      filter: { query, format, favorites: favoritesOnly, tags: chosenTags },
       legacyExtension,
     }),
   );
 
-  const openKeys = $derived(resolveOpenKeys(openSections, tree));
+  /** Every tag in use, across both bars: the vocabulary offered to the tag
+      editor and listed by Edit tags. */
+  const allTags = $derived(tagNames(patches, shownPlugins, tagState));
 
-  /** Open means in the open list, or above something that is: a stored key
-      holds every ancestor of it open with it. A filter holds every
-      surviving section open, because a match hidden behind a collapsed
-      heading reads as no match at all; clicks while filtering persist nothing
-      (see selectSection), so clearing the filter returns to the chosen one. */
-  function isOpen(section: DrawerSection): boolean {
-    return filterActive || isSectionOpen(section.key, openKeys);
+  const storedOpen = $derived(resolveOpenBar(openBar, tree));
+
+  /** A search opens every bar it found something in, whichever was open — a
+      match behind a closed bar reads as no match at all. Otherwise the one
+      the user left open. */
+  function isOpen(bar: DrawerBar<unknown>): boolean {
+    if (searching && tree.patches.count + tree.plugins.count > 0) return bar.count > 0;
+    return storedOpen === bar.key;
   }
 
-  /** Open a section, leaving the others as they are. */
-  function openSection(key: string) {
-    if (!isSectionOpen(key, openKeys)) onSetOpenSections(withSectionOpened(openKeys, key));
+  const patchesOpen = $derived(isOpen(tree.patches));
+  const pluginsOpen = $derived(isOpen(tree.plugins));
+
+  function toggleBar(bar: DrawerBar<unknown>) {
+    editingTags = false;
+    // One bar is always open: pressing the open one switches to the other,
+    // as an accordion of two has nowhere else to go.
+    const other = bar.key === 'patches' ? 'plugins' : 'patches';
+    onSetOpenBar(storedOpen === bar.key && !searching ? other : bar.key);
   }
 
-  /** A closed row opens beside whatever else is open; an open one closes
-      with everything below it, leaving the levels above and every other
-      section where they were. */
-  function selectSection(section: DrawerSection) {
-    if (filterActive) return;
-    onSetOpenSections(
-      isOpen(section)
-        ? withSectionClosed(openKeys, section.key)
-        : withSectionOpened(openKeys, section.key),
+  function toggleChip(tag: string | null) {
+    if (tag === null) favoritesOnly = !favoritesOnly;
+    else
+      chosenTags = chosenTags.includes(tag)
+        ? chosenTags.filter((t) => t !== tag)
+        : [...chosenTags, tag];
+  }
+
+  function renameTagEverywhere(from: string, raw: string) {
+    const change = renameTag(from, raw, patches, shownPlugins, tagState);
+    if (Object.keys(change).length === 0) return;
+    // A chosen chip follows its tag, in the spelling the rename wrote, rather
+    // than filtering on a word nothing carries any more.
+    const to = canonicalTag(
+      raw,
+      allTags.filter((t) => t !== from),
     );
+    chosenTags = [...new Set(chosenTags.map((t) => (t === from ? to : t)))];
+    onSetTagState(change);
   }
 
-  /** Held open while filtering, for the reason `isOpen` gives. */
-  function isMakerOpen(maker: string): boolean {
-    return filterActive || !collapsedMakers.includes(maker);
+  function deleteTagEverywhere(tag: string) {
+    chosenTags = chosenTags.filter((t) => t !== tag);
+    onSetTagState(deleteTag(tag, patches, tagState));
   }
 
-  function toggleMaker(maker: string) {
-    if (filterActive) return;
-    onSetCollapsedMakers(
-      collapsedMakers.includes(maker)
-        ? collapsedMakers.filter((m) => m !== maker)
-        : [...collapsedMakers, maker],
-    );
+  /** What "Show everything" clears, and what the amber line says is on. */
+  const narrowed = $derived(favoritesOnly || chosenTags.length > 0 || format !== 'all');
+  const narrowedText = $derived(
+    [
+      favoritesOnly || chosenTags.length > 0
+        ? `Tagged ${[...(favoritesOnly ? ['Favourites'] : []), ...chosenTags].join(' + ')}`
+        : '',
+      format !== 'all'
+        ? `Plugins: ${format === 'legacy' ? (legacyExtension ?? '') : 'VST3'} only`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
+
+  function showEverything() {
+    favoritesOnly = false;
+    chosenTags = [];
+    formatChoice = 'all';
   }
 
-  const sectionSlide = $derived({
-    duration: prefersReducedMotion.current ? 0 : 130,
-    easing: cubicOut,
+  // --- Selection and the tag editor -----------------------------------------
+
+  /** The card selected for the tag strip, by kind and id. Resolved against
+      the props on every read, so a patch deleted or a plugin rescanned away
+      while selected simply ends the selection. */
+  let selected = $state<{ kind: 'patch' | 'plugin'; id: string } | null>(null);
+
+  const selection = $derived.by((): { subject: TagSubject; name: string } | null => {
+    const sel = selected;
+    if (!sel) return null;
+    if (sel.kind === 'patch') {
+      const patch = patches.find((p) => p.id === sel.id);
+      return patch ? { subject: { kind: 'patch', patch }, name: patchTitle(patch) } : null;
+    }
+    const plugin = shownPlugins.find((p) => p.id === sel.id);
+    return plugin ? { subject: { kind: 'plugin', plugin }, name: plugin.name } : null;
   });
 
-  /** FLIP for the tiles while a reorder drag shuffles them: the preview
-      reads as tiles stepping aside rather than the list snapping between
-      states. Also carries the settling after a drop, a rename's re-sort and
-      a re-filed patch arriving in its new section, since all of them are the
-      same keyed list changing order. */
-  const tileFlip = $derived({
-    duration: prefersReducedMotion.current ? 0 : 180,
-    easing: cubicOut,
-  });
+  function select(kind: 'patch' | 'plugin', id: string) {
+    selected = selected?.kind === kind && selected.id === id ? null : { kind, id };
+  }
+
+  function isSelected(kind: 'patch' | 'plugin', id: string): boolean {
+    return selected?.kind === kind && selected.id === id;
+  }
+
+  function toggleFavorite(subject: TagSubject) {
+    onSetTagState(setFavorite(subject, !isFavorite(subject, tagState), tagState));
+  }
+
+  const patchSubject = (patch: Patch): TagSubject => ({ kind: 'patch', patch });
+  const pluginSubject = (plugin: PluginInfo): TagSubject => ({ kind: 'plugin', plugin });
 
   // --- Reveal ---------------------------------------------------------------
   // "Show me this in the drawer", asked by the Packages panel about a package
   // it has just installed and by a TONE3000 download about the patch it has
   // just produced (see reveal.ts). Everything between that request and the tile
-  // being visible is this drawer's problem: the filter may be hiding it, its
-  // section may be collapsed, the drawer itself may be collapsed, and the list
-  // may be scrolled somewhere else entirely.
+  // being visible is this drawer's problem: a filter may be hiding it, its
+  // bar may be closed, the drawer itself may be collapsed, and the list may be
+  // scrolled somewhere else entirely.
 
   /** The scrolling list, so a tile is looked up inside the drawer — Rack's
       drag ghost is a PatchTile too, and it carries the same patch id. */
@@ -446,12 +483,34 @@
     }
   }
 
+  /** Where each bar's body was scrolled to, so switching between Patches and
+      Plugins comes back to the same place. A closed bar's body is unmounted,
+      so the offset has to live out here; it is plain data, not state —
+      nothing draws from it, the body only reads it once as it mounts. */
+  const barScroll: Record<DrawerBarKey, number> = { patches: 0, plugins: 0 };
+
+  /** Restores a bar body's scroll offset as it mounts and records it as it
+      changes. */
+  function keepScroll(key: DrawerBarKey): Attachment<HTMLElement> {
+    return (el) => {
+      el.scrollTop = barScroll[key];
+      const save = () => (barScroll[key] = el.scrollTop);
+      el.addEventListener('scroll', save, { passive: true });
+      return () => el.removeEventListener('scroll', save);
+    };
+  }
+
+  const barSlide = $derived({
+    duration: prefersReducedMotion.current ? 0 : 130,
+    easing: cubicOut,
+  });
+
   onMount(() => {
     const stop = onRevealRequest(async (request) => {
       // The TONE3000 tile is in the shelf, not in the list: nothing to resolve,
-      // nothing to scroll to, and no section to open — raising the drawer is
-      // the whole of it. (The tile survives a collapse, but a request to look
-      // at the drawer that left it shut would be answering a different
+      // nothing to scroll to, and no bar to open — raising the drawer is the
+      // whole of it. (The tile survives a collapse, but a request to look at
+      // the drawer that left it shut would be answering a different
       // question.)
       if (request.kind === 'browse') {
         if (collapsed) onSetCollapsed(false);
@@ -466,34 +525,26 @@
 
       // A filter would be hiding the very thing we were asked to show, and a
       // collapsed drawer shows nothing at all.
-      filter = '';
+      query = '';
+      showEverything();
       const wasCollapsed = collapsed;
       if (wasCollapsed) onSetCollapsed(false);
 
-      // The sections list is derived from the filter just cleared. The first
-      // section (in list order) holding one of the ids is opened beside
-      // whatever is open already — scrollToFirst lands the eye there anyway,
+      // The bars are derived from the filter just cleared. The first bar
+      // holding one of the ids is opened — scrollToFirst lands the eye there,
       // and the pulse marks the rest wherever they sit.
       await tick();
       const wanted = new Set(ids);
-      const hit = firstSectionWith(tree.allSections, wanted);
-      if (hit && !isUncategorised(hit)) openSection(hit.key);
-      // A closed maker group hides its plugins just as a closed section does.
-      if (hit?.kind === 'plugins') {
-        const hidden = hit.groups
-          .filter(([, makerPlugins]) => makerPlugins.some((p) => wanted.has(p.id)))
-          .map(([maker]) => maker);
-        if (hidden.some((maker) => collapsedMakers.includes(maker)))
-          onSetCollapsedMakers(collapsedMakers.filter((maker) => !hidden.includes(maker)));
-      }
+      const bar = barWith(tree, wanted);
+      if (bar && storedOpen !== bar) onSetOpenBar(bar);
       revealedIds = wanted;
 
-      // A section that was shut mounts its tiles behind a slide, and a drawer
+      // A bar that was shut mounts its tiles behind a slide, and a drawer
       // that was collapsed is still growing back to its stored height, so
       // where the tile ends up is not known until both have played out.
       await tick();
       const settle = wasCollapsed && !prefersReducedMotion.current ? 220 : 20;
-      setTimeout(() => scrollToFirst(ids), sectionSlide.duration + settle);
+      setTimeout(() => scrollToFirst(ids), barSlide.duration + settle);
 
       clearTimeout(revealTimer);
       revealTimer = setTimeout(() => (revealedIds = new Set()), REVEAL_MS);
@@ -502,9 +553,6 @@
       stop();
       clearTimeout(revealTimer);
       clearTimeout(browseTimer);
-      // The drawer can be unmounted with an armed drag in flight (leaving
-      // edit mode); the window must not keep the conversion listener.
-      drag.destroy();
     };
   });
 
@@ -565,7 +613,7 @@
 
   /** The plugin picture a patch tile draws under its title (issue #90):
       the patch's plugin's, by the same name + format identity the card the
-      drop creates uses, at the height the drawer's View menu asks for and
+      drop creates uses, at the height the drawer's size switch asks for and
       the copy that covers that box at this scale. None at small. */
   function patchTilePicture(patch: Patch) {
     const pictureHeight = PATCH_PICTURE_HEIGHTS[pluginSize];
@@ -628,7 +676,7 @@
     onMeasure={(px) => (resize.shelfHeight = px)}
     {collapsed}
     shownHeight={resize.shownHeight}
-    bind:filter
+    bind:filter={query}
     onFilterFocus={() => {
       if (collapsed) onSetCollapsed(false);
     }}
@@ -639,6 +687,7 @@
     {blacklisted}
     {onManageBlacklist}
     {scanLabel}
+    hasPlugins={plugins.length > 0}
     {scanning}
     {onScan}
     {onBrowseTone3000}
@@ -655,124 +704,115 @@
        source's ancestor inert mid-drag aborts the drag outright. It is the
        list alone, never the shelf: the header's controls are the reason the
        shelf stays. -->
-  <div class="relative min-h-0 flex-1 overflow-y-auto pb-3" bind:this={listEl} inert={collapsed}>
-    {#snippet patchEntries(section: PatchNode)}
-      {#each drag.orderedEntries(section) as entry (entry.patch.id)}
-        {@const packageId = packageIdOf(entry.patch)}
-        <!-- The wrapper exists for animate:flip, which only rides the
-             immediate element child of a keyed each. It dims the tile in hand
-             so the preview shows the slot the drop would take. -->
-        <div
-          animate:flip={tileFlip}
-          role="presentation"
-          class={[
-            'flex-none',
-            drag.reorder?.patchId === entry.patch.id &&
-              'opacity-40 transition-opacity duration-120',
-          ]}
-        >
-          <PatchTile
-            patch={entry.patch}
-            pluginId={pluginIdByIdentity.get(
-              pluginIdentityKey(entry.patch.pluginName, entry.patch.pluginFormat),
-            )}
-            revealed={revealedIds.has(entry.patch.id)}
-            pluginPicture={patchTilePicture(entry.patch)}
-            {rackPictures}
-            size={pluginSize}
-            onDragStart={(payload) => {
-              // A plain drag leaves for the rack, but stays armed for the
-              // mid-drag conversion — coming back over the drawer.
-              drag.armPlainDrag(section.key, entry.patch.id, !filterActive);
-              onDragStart(payload);
-            }}
-            onDragEnd={() => drag.endPlainDrag()}
-            onReorderStart={filterActive
-              ? undefined
-              : () => drag.startReorder(section.key, entry.patch.id)}
-            onReorderEnd={() => drag.endReorder()}
-            onRename={(name) => onRenamePatch(entry.patch.id, name)}
-            onSetCategory={(category) => onSetPatchCategory(entry.patch.id, category)}
-            onSetLook={(look) => onSetPatchLook(entry.patch.id, look)}
-            onDelete={() => onDeletePatch(entry.patch.id)}
-            captureMissing={missingCaptures?.has(entry.patch.id) ?? false}
-            onRepair={() => onRepairPatch?.(entry.patch.id)}
-            onOpenTone={entry.patch.tone3000?.url && onOpenToneUrl
-              ? () => onOpenToneUrl(entry.patch.tone3000!.url!)
-              : undefined}
-            onShowPackage={packageId && onShowPackage ? () => onShowPackage(packageId) : undefined}
-          />
-        </div>
-      {/each}
-    {/snippet}
-
-    <!-- The uncategorised patches, resolved in place: no heading, no
-           accordion, always visible above the sections. The container still
-           carries the section's reorder/refile handlers, so dragging within
-           the row reorders it, and a drag carried in from a section is adopted
-           here exactly as it would be by any other — the drop un-files the
-           patch and places it in the row in one go. -->
-    {#if tree.uncategorised}
-      {@const section = tree.uncategorised}
+  <!-- The two bars are an accordion that never scrolls away: the list itself
+       does not scroll, the open bar's body does, and takes all the height
+       there is — so a closed bar sits pinned at the drawer's bottom edge and
+       both stay one click away however long the open one runs. A search opens
+       both, and they share the height. -->
+  <div class="relative flex min-h-0 flex-1 flex-col" bind:this={listEl} inert={collapsed}>
+    {#if narrowed}
+      <!-- Amber, like every "something is held" signal in the app: a filter
+           that outlives the moment it was chosen is the one way the drawer
+           can look emptier than it is. -->
       <div
-        class={[
-          'flex flex-wrap items-start gap-2 border-b border-[var(--edge-hair)] px-3 pt-2.5 pb-2.5',
-          drag.refileKey === section.key && 'refile-target',
-        ]}
-        role="list"
-        ondragover={(e) => drag.reorderOver(e, section)}
-        ondragleave={() => drag.refileLeave(section)}
-        ondrop={(e) => drag.reorderDrop(e, section)}
+        class="flex flex-none items-center gap-2 border-b border-[var(--edge-hair)] bg-hot/10 px-3 py-1.5 text-[length:var(--drawer-font-label)] text-hot"
+        role="status"
       >
-        {@render patchEntries(section)}
+        <span class="min-w-0 truncate">{narrowedText}</span>
+        <button
+          type="button"
+          class="ml-auto flex-none cursor-pointer font-semibold underline-offset-2 hover:underline"
+          onclick={showEverything}>Show everything</button
+        >
       </div>
     {/if}
 
-    <!-- Shared by the patch rows and the Plugins section. `refile` carries the
-         drop handlers a patch row needs and is left off the Plugins one, which
-         nothing can be filed into. A snippet rather than a component: the
-         `.refile-target` rule below also dresses the uncategorised row, and one
-         scoped selector cannot span two components. -->
-    {#snippet sectionHeader(
-      section: DrawerSection,
-      depth: number,
-      open: boolean,
-      refile?: HTMLButtonAttributes,
-    )}
-      <h4>
-        <button
-          type="button"
-          class={[
-            'flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-[length:var(--drawer-font-heading)] font-semibold tracking-[.06em] text-muted uppercase transition-colors duration-120 hover:text-[color-mix(in_srgb,var(--color-ink)_80%,transparent)]',
-            open && 'text-[color-mix(in_srgb,var(--color-ink)_80%,transparent)]',
-            drag.refileKey === section.key && 'refile-target',
-          ]}
-          style:padding-left={depth > 0 ? `${0.75 + depth * 0.75}rem` : undefined}
-          onclick={() => selectSection(section)}
-          aria-expanded={open}
-          {...refile}
-        >
-          <CaretRightIcon
-            size={11}
-            weight="bold"
+    {#snippet barHeader(bar: DrawerBar<unknown>, title: string, open: boolean)}
+      <div
+        class={[
+          'flex h-10 flex-none items-center gap-2 pr-3',
+          open ? 'border-b border-[var(--edge-hair)]' : 'bar-closed',
+        ]}
+      >
+        <h4 class="flex-none">
+          <button
+            type="button"
             class={[
-              'flex-none transition-[rotate] duration-130 ease-[cubic-bezier(.25,.8,.25,1)]',
-              open && 'rotate-90',
+              'flex cursor-pointer items-center gap-2 py-2 pr-1 pl-3 text-left text-[length:var(--drawer-font-heading)] font-semibold tracking-[.06em] text-muted uppercase transition-colors duration-120 hover:text-[color-mix(in_srgb,var(--color-ink)_80%,transparent)]',
+              open && 'text-[color-mix(in_srgb,var(--color-ink)_80%,transparent)]',
             ]}
+            onclick={() => toggleBar(bar)}
+            aria-expanded={open}
+          >
+            <CaretRightIcon
+              size={11}
+              weight="bold"
+              class={[
+                'flex-none transition-[rotate] duration-130 ease-[cubic-bezier(.25,.8,.25,1)]',
+                open && 'rotate-90',
+              ]}
+            />
+            {title}
+            <span class="font-medium tracking-normal tabular-nums opacity-75">{bar.count}</span>
+          </button>
+        </h4>
+        {#if open}
+          <DrawerTagChips
+            chips={bar.chips}
+            {allTags}
+            editing={editingTags}
+            onToggleEditing={() => (editingTags = !editingTags)}
+            onToggle={toggleChip}
+            onRename={renameTagEverywhere}
+            onDelete={deleteTagEverywhere}
           />
-          {#if isTone3000Root(section, depth)}
-            <!-- The wordmark is the title: its own alt text names the
-                   section, so the button reads the same to a screen reader
-                   as every other heading does. -->
-            <Tone3000Logo height={12} class="shrink-0" />
+        {/if}
+      </div>
+    {/snippet}
+
+    <!-- A heading inside a bar: automatic, so nothing to open or close. A
+         flattened bar has one heading with no label, and draws none. -->
+    {#snippet heading(label: string, count: number, detail?: string, tone3000?: boolean)}
+      {#if label}
+        <h5
+          class="flex items-center gap-1.5 pt-2 pb-1.5 text-[length:var(--drawer-font-label)] font-semibold tracking-[.06em] text-muted/80 uppercase"
+        >
+          {#if tone3000}
+            <!-- The wordmark is the word: TONE3000's own name for itself
+                 everywhere else they appear. Its alt text names it. -->
+            <Tone3000Logo height={11} class="shrink-0" />
+            <span class="truncate">· {detail}</span>
           {:else}
-            <span class="truncate">{section.title}</span>
+            <span class="truncate">{label}</span>
           {/if}
           <span class="ml-auto pl-2 font-medium tracking-normal tabular-nums opacity-75"
-            >{section.count}</span
+            >{count}</span
           >
-        </button>
-      </h4>
+        </h5>
+      {/if}
+    {/snippet}
+
+    <!-- The star of a plugin entry, over it by `position`: shown on hover or
+         focus, and lit while the plugin is a favourite. A sibling of the
+         draggable entry like the picture button, so pressing it never starts
+         a drag. -->
+    {#snippet pluginStar(plugin: PluginInfo, position: string)}
+      {@const subject = pluginSubject(plugin)}
+      {@const on = isFavorite(subject, tagState)}
+      <button
+        type="button"
+        class={[
+          'absolute z-10 flex size-6 cursor-pointer items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] transition-opacity group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 focus-visible:opacity-100',
+          on ? 'text-hot' : 'text-muted opacity-0 hover:text-hot',
+          position,
+        ]}
+        onclick={() => toggleFavorite(subject)}
+        aria-pressed={on}
+        aria-label={on ? `Unstar ${plugin.name}` : `Star ${plugin.name}`}
+        {@attach tooltip(on ? 'Remove from Favourites' : 'Add to Favourites')}
+      >
+        <StarIcon size={14} weight={on ? 'fill' : 'regular'} />
+      </button>
     {/snippet}
 
     <!-- The picture button of a plugin entry, placed over it by `position`.
@@ -805,10 +845,15 @@
       size: PictureSize | undefined,
     )}
       <span class="group/entry relative flex-none" role="listitem">
+        <!-- The click selects for the tag strip; the keyboard's way there is
+             the picture and star buttons beside it, and the drag is the
+             entry's real gesture. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <span
           class={[
             'plugin-chip group flex cursor-grab items-center gap-1 rounded-lg border border-ink/20 bg-panel py-1 pr-2 pl-1 text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
             revealedIds.has(plugin.id) && 'animate-reveal-pulse',
+            isSelected('plugin', plugin.id) && 'entry-selected',
           ]}
           data-reveal-id={plugin.id}
           role="group"
@@ -816,7 +861,8 @@
           draggable="true"
           ondragstart={(e) => startPluginDrag(e, plugin)}
           ondragend={onDragEnd}
-          {@attach tooltip('Drag to add or replace', { image: picture })}
+          onclick={() => select('plugin', plugin.id)}
+          {@attach tooltip('Drag to add or replace · click to tag', { image: picture })}
         >
           <!-- The same grip every draggable thing in the drawer
                carries (see BrowseTone3000Tile, PatchTile): one
@@ -843,6 +889,10 @@
             />
           {/if}
           {plugin.name}
+          {#if isFavorite(pluginSubject(plugin), tagState)}
+            <!-- Room for the star button, which sits over this end. -->
+            <span class="w-5 flex-none" aria-hidden="true"></span>
+          {/if}
           {#if plugin.format === 'legacy' && legacyExtension}
             <!-- The one thing that distinguishes a legacy plugin from
                a VST3 of the same name: what its file is called. -->
@@ -852,6 +902,7 @@
             >
           {/if}
         </span>
+        {@render pluginStar(plugin, 'top-1/2 right-8 -translate-y-1/2')}
         {@render pictureMenu(plugin, picture, size, 'top-1/2 right-1 -translate-y-1/2')}
       </span>
     {/snippet}
@@ -862,20 +913,27 @@
       size: PictureSize | undefined,
     )}
       {@const tile = TILE_SIZES[pluginSize === 'small' ? 'medium' : pluginSize]}
+      {@const tags = tagsOf(pluginSubject(plugin), tagState)}
       <!-- The plugin led by its picture. Every tile in a size is one height and
            as wide as its picture is at that height, so a wide equaliser and a
            narrow pedal both show whole rather than cropped to one frame — only
            an extreme shape is trimmed, at the size's min and max widths. The
            name row takes its width from the picture (w-0 min-w-full) and is
-           cut short rather than wrapped. The tooltip says what the tile is
-           for, as the chip's does (issue #66); only medium adds the picture
-           large, since large and xlarge already show it at that size. A
-           plugin with no picture yet keeps a 3:2 tile with a quiet placeholder. -->
+           cut short rather than wrapped, and so is the tags line under it. The
+           tooltip says what the tile is for, as the chip's does (issue #66);
+           only medium adds the picture large, since large and xlarge already
+           show it at that size. A plugin with no picture yet keeps a 3:2 tile
+           with a quiet placeholder. -->
       <span class="group/entry relative inline-flex flex-none" role="listitem">
+        <!-- The click selects for the tag strip; the keyboard's way there is
+             the picture and star buttons beside it, and the drag is the
+             entry's real gesture. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <span
           class={[
             'plugin-chip group inline-flex flex-col overflow-hidden rounded-lg border border-ink/20 bg-panel text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
             revealedIds.has(plugin.id) && 'animate-reveal-pulse',
+            isSelected('plugin', plugin.id) && 'entry-selected',
           ]}
           data-reveal-id={plugin.id}
           role="group"
@@ -883,7 +941,8 @@
           draggable="true"
           ondragstart={(e) => startPluginDrag(e, plugin)}
           ondragend={onDragEnd}
-          {@attach tooltip('Drag to add or replace', {
+          onclick={() => select('plugin', plugin.id)}
+          {@attach tooltip('Drag to add or replace · click to tag', {
             image: pluginSize === 'medium' ? picture : undefined,
           })}
         >
@@ -929,120 +988,139 @@
               >
             {/if}
           </span>
+          {#if tags.length > 0}
+            <span
+              class="-mt-1 w-0 min-w-full truncate px-2 pb-1 text-[length:var(--drawer-font-label)] text-ink/65"
+              >{tags.join(' · ')}</span
+            >
+          {/if}
         </span>
-        {@render pictureMenu(plugin, picture, size, 'top-1 right-1')}
+        <!-- The star in the top-right corner, where every card keeps it; the
+             picture button takes the other corner. -->
+        {@render pluginStar(plugin, 'top-1 right-1')}
+        {@render pictureMenu(plugin, picture, size, 'top-1 left-1')}
       </span>
     {/snippet}
 
-    {#snippet patchNodeRow(node: PatchNode, depth: number)}
-      {@const open = isOpen(node)}
-      <!-- Only a top-level row is ruled off: the hairlines divide the drawer's
-           categories, and repeating them inside one would draw the subsections
-           as a second list rather than as part of it. -->
-      <section
-        class={depth === 0 ? 'border-t border-[var(--edge-hair)] first:border-t-0' : undefined}
-      >
-        {@render sectionHeader(node, depth, open, {
-          ondragover: (e) => drag.refileOver(e, node),
-          ondragleave: () => drag.refileLeave(node),
-          ondrop: (e) => drag.refileDrop(e, node),
-        })}
-        {#if open}
-          <div transition:slide={sectionSlide}>
-            {#if node.entries.length > 0}
-              <div
-                class="flex flex-wrap items-start gap-2 px-3 pt-0.5 pb-2"
-                style:padding-left={depth > 0 ? `${0.75 + depth * 0.75}rem` : undefined}
-                role="list"
-                ondragover={(e) => drag.reorderOver(e, node)}
-                ondragleave={() => drag.refileLeave(node)}
-                ondrop={(e) => drag.reorderDrop(e, node)}
-              >
-                {@render patchEntries(node)}
-              </div>
-            {/if}
-            {#each node.children as child (child.key)}
-              {@render patchNodeRow(child, depth + 1)}
-            {/each}
-          </div>
-        {/if}
-      </section>
+    {#snippet patchEntries(items: Patch[])}
+      {#each items as patch (patch.id)}
+        {@const packageId = packageIdOf(patch)}
+        {@const subject = patchSubject(patch)}
+        <PatchTile
+          {patch}
+          pluginId={pluginIdByIdentity.get(pluginIdentityKey(patch.pluginName, patch.pluginFormat))}
+          revealed={revealedIds.has(patch.id)}
+          pluginPicture={patchTilePicture(patch)}
+          {rackPictures}
+          size={pluginSize}
+          {onDragStart}
+          {onDragEnd}
+          onRename={(name) => onRenamePatch(patch.id, name)}
+          tags={tagsOf(subject, tagState)}
+          favorite={isFavorite(subject, tagState)}
+          onToggleFavorite={() => toggleFavorite(subject)}
+          selected={isSelected('patch', patch.id)}
+          onSelect={() => select('patch', patch.id)}
+          onSetLook={(look) => onSetPatchLook(patch.id, look)}
+          onDelete={() => onDeletePatch(patch.id)}
+          captureMissing={missingCaptures?.has(patch.id) ?? false}
+          onRepair={() => onRepairPatch?.(patch.id)}
+          onOpenTone={patch.tone3000?.url && onOpenToneUrl
+            ? () => onOpenToneUrl(patch.tone3000!.url!)
+            : undefined}
+          onShowPackage={packageId && onShowPackage ? () => onShowPackage(packageId) : undefined}
+        />
+      {/each}
     {/snippet}
 
-    {#each tree.treeRoots as node (node.key)}
-      {@render patchNodeRow(node, 0)}
-    {/each}
-
-    {#if tree.pluginsSection}
-      {@const section = tree.pluginsSection}
-      {@const open = isOpen(section)}
-      <section class="border-t border-[var(--edge-hair)] first:border-t-0">
-        {@render sectionHeader(section, 0, open)}
-        {#if open}
-          <div class="flex flex-col px-3 pt-0.5 pb-2" transition:slide={sectionSlide}>
-            {#each section.groups as [maker, makerPlugins] (maker)}
-              {@const makerOpen = isMakerOpen(maker)}
-              <div class="pt-1 first:pt-0">
-                <h5>
-                  <button
-                    type="button"
-                    class="flex w-full cursor-pointer items-center gap-1.5 pt-1 pb-1.5 text-left text-[length:var(--drawer-font-label)] font-semibold tracking-[.06em] text-muted/80 uppercase transition-colors duration-120 hover:text-[color-mix(in_srgb,var(--color-ink)_80%,transparent)]"
-                    onclick={() => toggleMaker(maker)}
-                    aria-expanded={makerOpen}
-                  >
-                    <CaretRightIcon
-                      size={10}
-                      weight="bold"
-                      class={[
-                        'flex-none transition-[rotate] duration-130 ease-[cubic-bezier(.25,.8,.25,1)]',
-                        makerOpen && 'rotate-90',
-                      ]}
-                    />
-                    <span class="truncate">{maker}</span>
-                    <span class="ml-auto pl-2 font-medium tracking-normal tabular-nums opacity-75"
-                      >{makerPlugins.length}</span
-                    >
-                  </button>
-                </h5>
-                {#if makerOpen}
-                  <div
-                    class="flex flex-wrap items-start gap-2"
-                    role="list"
-                    transition:slide={sectionSlide}
-                  >
-                    {#each makerPlugins as plugin (plugin.id)}
-                      {@const picture = thumbnailFor(thumbnails, plugin)}
-                      {@const size = thumbnailSizeFor(thumbnails, plugin)}
-                      {#if pluginSize === 'small'}
-                        {@render pluginChip(plugin, picture, size)}
-                      {:else}
-                        {@render pluginTile(plugin, picture, size)}
-                      {/if}
-                    {/each}
-                  </div>
-                {/if}
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </section>
-    {/if}
-
-    {#if tree.allSections.length === 0}
-      <p class="px-3 py-4 text-xs text-muted">
-        {#if filterActive}
-          No matches.
-        {:else if plugins.length === 0}
-          No plugins found. Scan for plugins, or install a starter set from the Packages panel.
-        {:else if shownPlugins.length === 0}
-          Every plugin is hidden. Bring them back under Settings → Hidden plugins.
+    {#snippet emptyBar(bar: DrawerBar<unknown>, message: string)}
+      <p class="px-3 pt-1 pb-3 text-xs text-muted">
+        {#if bar.total > 0}
+          Nothing here matches the filter above.
         {:else}
-          Nothing here yet. Save a patch from a module's patch menu, or install one from the
-          Packages panel.
+          {message}
         {/if}
       </p>
-    {/if}
+    {/snippet}
+
+    <!-- Patches. -->
+    <section class={['flex min-h-0 flex-col', patchesOpen && 'flex-1']}>
+      {@render barHeader(tree.patches, 'Patches', patchesOpen)}
+      {#if patchesOpen}
+        <div
+          class="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
+          transition:slide={barSlide}
+          {@attach keepScroll('patches')}
+        >
+          {#each tree.patches.headings as group (group.key)}
+            {@render heading(
+              group.label,
+              group.items.length,
+              group.detail,
+              group.kind === 'tone3000',
+            )}
+            <div class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']} role="list">
+              {@render patchEntries(group.items)}
+            </div>
+          {:else}
+            {@render emptyBar(
+              tree.patches,
+              'No patches yet. Save one from a module’s patch menu, or install one from the Packages panel.',
+            )}
+          {/each}
+        </div>
+      {/if}
+    </section>
+
+    <!-- Plugins. -->
+    <section
+      class={['flex min-h-0 flex-col border-t border-[var(--edge-hair)]', pluginsOpen && 'flex-1']}
+    >
+      {@render barHeader(tree.plugins, 'Plugins', pluginsOpen)}
+      {#if pluginsOpen}
+        <div
+          class="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
+          transition:slide={barSlide}
+          {@attach keepScroll('plugins')}
+        >
+          {#each tree.plugins.headings as group (group.key)}
+            {@render heading(group.label, group.items.length)}
+            <div class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']} role="list">
+              {#each group.items as plugin (plugin.id)}
+                {@const picture = thumbnailFor(thumbnails, plugin)}
+                {@const size = thumbnailSizeFor(thumbnails, plugin)}
+                {#if pluginSize === 'small'}
+                  {@render pluginChip(plugin, picture, size)}
+                {:else}
+                  {@render pluginTile(plugin, picture, size)}
+                {/if}
+              {/each}
+            </div>
+          {:else}
+            {@render emptyBar(
+              tree.plugins,
+              plugins.length === 0
+                ? 'No plugins found. Scan for plugins, or install a starter set from the Packages panel.'
+                : 'Every plugin is hidden. Bring them back under Settings → Hidden plugins.',
+            )}
+          {/each}
+        </div>
+      {/if}
+    </section>
   </div>
+
+  {#if selection}
+    <DrawerTagEditor
+      name={selection.name}
+      tags={tagsOf(selection.subject, tagState)}
+      favorite={isFavorite(selection.subject, tagState)}
+      suggestions={allTags.filter((t) => !tagsOf(selection.subject, tagState).includes(t))}
+      onAdd={(raw) => onSetTagState(addTag(selection.subject, raw, tagState, allTags))}
+      onRemove={(tag) => onSetTagState(removeTag(selection.subject, tag, tagState))}
+      onToggleFavorite={() => toggleFavorite(selection.subject)}
+      onClose={() => (selected = null)}
+    />
+  {/if}
 </div>
 
 <style>
@@ -1067,6 +1145,10 @@
     --drawer-font-title: 0.8rem; /* tile titles, plugin chips */
     --drawer-font-label: 0.7rem; /* badges, hints, secondary text */
     --drawer-font-micro: 0.6rem; /* knob labels */
+    /* The accent as the drawer has it, resolved here: a tinted patch tile
+       re-points --color-accent at its own colour, and its selection ring must
+       still be the app's. */
+    --drawer-accent: var(--color-accent);
   }
   /* Light: the app's cards are pure white a step above the chrome, but in here
      the chips sit *on* that near-white chrome, where white-on-white leaves the
@@ -1085,19 +1167,18 @@
     transform: translate(0, 0);
   }
 
-  /* The section a reorder drag would file the patch under if released now: the
-     same accent language as every drop zone, on the header so a closed section
-     answers as well as an open one — and it stays lit once that section has
-     adopted the drag, so the heading above the tiles stepping aside says which
-     category they belong to. Also on the uncategorised row itself, which has
-     no header. Element+class so it outranks the header's own
-     text-colour utilities without an !important. (Both are drawn by this
-     component — the header is a snippet, not a child — so one scoped rule
-     reaches them.) */
-  button.refile-target,
-  div.refile-target {
-    color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  /* A closed bar is a band, a step off the open bar's surface, so the two
+     read as rows of one accordion rather than as headings in a list. */
+  .bar-closed {
+    background: color-mix(in srgb, var(--color-ink) calc(3% * var(--ink-k, 1)), transparent);
+  }
+
+  /* Selected for the tag strip: the same ring PatchTile draws round a
+     selected patch. */
+  .entry-selected {
+    box-shadow:
+      0 0 0 2px var(--color-accent),
+      0 0 0 4px color-mix(in srgb, var(--color-accent) 25%, transparent);
   }
 
   /* Click-collapse, keyboard steps and the reopen all tween; a live drag

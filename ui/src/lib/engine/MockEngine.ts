@@ -2377,14 +2377,6 @@ export class MockEngine implements EngineBridge {
     this.writePatch(patchId, { ...existing, name: clean, displayName: clean });
   }
 
-  setPatchCategory(patchId: string, category: string): void {
-    const existing = this.storedPatches[patchId];
-    if (!existing) return;
-    // '' clears, so the heading goes back to being derived rather than
-    // pinned to an empty one.
-    this.writePatch(patchId, { ...existing, category: category.trim() || undefined });
-  }
-
   setPatchLook(patchId: string, look: ModuleStyleUpdate): void {
     const existing = this.storedPatches[patchId];
     if (!existing) return;

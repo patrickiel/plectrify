@@ -1,19 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CATEGORY_PATH_SEPARATOR,
-  DRAWER_UNCATEGORISED,
+  MY_PATCHES_HEADING,
   patchGroups,
+  patchHeading,
   UNKNOWN_MAKER,
-  groupPatches,
   groupPluginsByMaker,
-  isSectionOnBranch,
-  orderPatchEntries,
   packageDrawerItems,
   packageIdForPatch,
-  parentSectionKey,
-  patchCategory,
-  patchSectionKey,
-  splitCategoryPath,
 } from './drawerGroups';
 import type { CataloguePackage } from './catalogue';
 import type { Patch, PluginInfo } from './types';
@@ -133,218 +126,82 @@ describe('packageIdForPatch', () => {
   });
 });
 
-describe('patchCategory', () => {
-  it('reads a separator-joined category as a nested path', () => {
-    expect(patchCategory(patch({ id: 'a', category: 'TONE3000 / Pedal' }))).toEqual([
-      'TONE3000',
-      'Pedal',
-    ]);
+describe('patchHeading', () => {
+  const tone = {
+    toneId: 1,
+    modelId: 2,
+    title: 't',
+    format: 'nam',
+    file: 'f',
+    creator: { username: 'u' },
+  };
+
+  it('puts a TONE3000 download under its gear', () => {
+    expect(patchHeading(patch({ id: 'a', tone3000: { ...tone, gear: 'amp-cab' } }), [])).toEqual({
+      key: 'tone3000:Amp + Cab',
+      kind: 'tone3000',
+      label: 'TONE3000 · Amp + Cab',
+      detail: 'Amp + Cab',
+    });
   });
 
-  it('leaves a pack patch uncategorised when its document names no heading', () => {
-    // Nothing is inherited from the package that installed it: a pack files
-    // its patches by writing `category` into patch.json like anyone else.
-    const p = patch({ id: 'amalgam-jtm45', readOnly: true });
-    expect(patchCategory(p)).toEqual([DRAWER_UNCATEGORISED]);
-  });
-
-  it('files a pack patch under the heading its own document names', () => {
-    const p = patch({ id: 'amalgam-jtm45', readOnly: true, category: 'Amps' });
-    expect(patchCategory(p)).toEqual(['Amps']);
-  });
-
-  it('leaves a user patch uncategorised, not filed under its plugin’s package', () => {
-    const p = patch({ id: 'p1', pluginName: 'Dragonfly Hall' });
-    expect(patchCategory(p)).toEqual([DRAWER_UNCATEGORISED]);
-  });
-
-  it('falls back to uncategorised when nothing can name a heading', () => {
-    expect(patchCategory(patch({ id: 'p1' }))).toEqual([DRAWER_UNCATEGORISED]);
-  });
-
-  it('treats a blank heading as unset rather than as a nameless section', () => {
-    const p = patch({ id: 'amalgam-jtm45', readOnly: true, category: '  ' });
-    expect(patchCategory(p)).toEqual([DRAWER_UNCATEGORISED]);
-  });
-});
-
-describe('groupPatches', () => {
-  const packages = [
-    pkg({ id: 'amalgam-jtm45', category: ['Amps'] }),
-    pkg({ id: 'dragonfly-reverb', kind: 'plugin', category: ['Effects', 'Reverb'] }),
-  ];
-
-  it('orders roots by the drawer rule: Effects before the other catalogue headings, uncategorised last', () => {
-    const roots = groupPatches(
-      [
-        patch({ id: 'loose' }),
-        patch({ id: 'amalgam-jtm45', readOnly: true, category: 'Amps' }),
-        patch({ id: 'dragonfly-reverb', readOnly: true, category: 'Effects / Reverb' }),
-      ],
-      packages,
+  it('puts a pack patch under its package, exact id before prefix', () => {
+    const packages = [
+      pkg({ id: 'amalgam', name: 'Amalgam' }),
+      pkg({ id: 'amalgam_jtm', name: 'JTM' }),
+    ];
+    expect(patchHeading(patch({ id: 'amalgam_jtm', readOnly: true }), packages).label).toBe(
+      'Pack · JTM',
     );
-    expect(roots.map((n) => n.category)).toEqual(['Effects', 'Amps', DRAWER_UNCATEGORISED]);
+    expect(patchHeading(patch({ id: 'amalgam_x', readOnly: true }), packages).label).toBe(
+      'Pack · Amalgam',
+    );
+    expect(patchHeading(patch({ id: 'other', readOnly: true }), packages).label).toBe('Packs');
   });
 
-  it('pins TONE3000 first and files user headings behind the catalogue ones', () => {
-    const roots = groupPatches(
-      [
-        patch({ id: 'mine', category: 'My Board' }),
-        patch({ id: 'amalgam-jtm45', readOnly: true, category: 'Amps' }),
-        patch({ id: 'dragonfly-reverb', readOnly: true, category: 'Effects / Reverb' }),
-        patch({
-          id: 'tone',
-          pluginName: 'NeuralAmpModeler',
-          tone3000: {
-            toneId: 1,
-            modelId: 2,
-            format: 'nam',
-            gear: 'amp',
-            title: 'JCM',
-            creator: { username: 'akka5' },
-            file: 'nam/1-2.nam',
-          },
-        }),
-      ],
-      packages,
-    );
-    expect(roots.map((n) => n.category)).toEqual(['TONE3000', 'Effects', 'Amps', 'My Board']);
-  });
-
-  it('nests a path the same way the packages panel does', () => {
-    const roots = groupPatches(
-      [patch({ id: 'dragonfly-reverb', readOnly: true, category: 'Effects / Reverb' })],
-      packages,
-    );
-    expect(roots[0].category).toBe('Effects');
-    expect(roots[0].children[0].category).toBe('Reverb');
-    expect(roots[0].children[0].entries[0].patch.id).toBe('dragonfly-reverb');
-  });
-
-  it('merges a user heading with a catalogue one of the same name', () => {
-    const roots = groupPatches(
-      [
-        patch({ id: 'mine', category: 'Amps' }),
-        patch({ id: 'amalgam-jtm45', readOnly: true, category: 'Amps' }),
-      ],
-      packages,
-    );
-    expect(roots).toHaveLength(1);
-    expect(roots[0].entries.map((e) => e.patch.id)).toEqual(['mine', 'amalgam-jtm45']);
-  });
-
-  it('merges and pins case-insensitively: a hand-typed "effects" is the Effects section', () => {
-    const roots = groupPatches(
-      [
-        patch({ id: 'mine', category: 'effects / Fuzz' }),
-        patch({ id: 'amalgam-jtm45', readOnly: true, category: 'Amps' }),
-      ],
-      packages,
-    );
-    expect(roots.map((n) => n.category)).toEqual(['effects', 'Amps']);
-    expect(roots[0].children.map((n) => n.category)).toEqual(['Fuzz']);
+  it('puts everything else under My patches, whatever its category says', () => {
+    expect(patchHeading(patch({ id: 'a', category: 'Amps' }), []).label).toBe(MY_PATCHES_HEADING);
+    // A user's patch whose id happens to match a package is still theirs.
+    expect(patchHeading(patch({ id: 'amalgam' }), [pkg({ id: 'amalgam' })]).kind).toBe('mine');
   });
 });
 
 describe('patchGroups', () => {
-  const packages = [
-    pkg({ id: 'dragonfly-reverb', kind: 'plugin', category: ['Effects', 'Reverb'] }),
-  ];
-
-  it('flattens the tree depth-first, a parent above its subsections', () => {
+  it('orders mine, TONE3000, packs, each run A–Z, and sorts within by name', () => {
+    const tone = {
+      toneId: 1,
+      modelId: 2,
+      title: 't',
+      format: 'nam',
+      file: 'f',
+      creator: { username: 'u' },
+    };
     const groups = patchGroups(
       [
-        patch({ id: 'hall', category: `Effects${CATEGORY_PATH_SEPARATOR}Reverb` }),
-        patch({ id: 'multi', category: 'Effects' }),
-        patch({ id: 'loose' }),
+        patch({ id: 'z', readOnly: true }),
+        patch({ id: 'y', readOnly: true }),
+        patch({ id: 'p', tone3000: { ...tone, gear: 'pedal' } }),
+        patch({ id: 'b' }),
+        patch({ id: 'a' }),
+        patch({ id: 'c', tone3000: { ...tone, gear: 'amp' } }),
       ],
-      packages,
+      [pkg({ id: 'z', name: 'Alpha' }), pkg({ id: 'y', name: 'Beta' })],
     );
-    expect(groups.map((g) => g.label)).toEqual([
-      'Effects',
-      `Effects${CATEGORY_PATH_SEPARATOR}Reverb`,
-      DRAWER_UNCATEGORISED,
+    expect(groups.map((g) => [g.label, g.patches.map((p) => p.id)])).toEqual([
+      ['My patches', ['a', 'b']],
+      ['TONE3000 · Amp', ['c']],
+      ['TONE3000 · Pedal', ['p']],
+      ['Pack · Alpha', ['z']],
+      ['Pack · Beta', ['y']],
     ]);
   });
 
-  it('applies the drawer’s hand order inside a heading, keyed as the drawer keys it', () => {
-    const patches = [patch({ id: 'a', category: 'Amps' }), patch({ id: 'b', category: 'Amps' })];
-    const [section] = patchGroups(patches, []);
-    const reordered = patchGroups(patches, [], { [section.key]: ['b'] });
-    expect(reordered[0].entries.map((e) => e.patch.id)).toEqual(['b', 'a']);
-  });
-});
-
-describe('section keys', () => {
-  it('names a heading path, nested or not', () => {
-    expect(patchSectionKey(['Amps'])).toBe('patches:Amps');
-    expect(patchSectionKey(['TONE3000', 'Pedal', 'S'])).toBe('patches:TONE3000/Pedal/S');
-  });
-
-  it('walks one level up, and stops at a root', () => {
-    expect(parentSectionKey(['TONE3000', 'Pedal', 'S'])).toBe('patches:TONE3000/Pedal');
-    expect(parentSectionKey(['Amps'])).toBeUndefined();
-  });
-
-  it('holds every ancestor of the open heading open', () => {
-    const open = patchSectionKey(['TONE3000', 'Pedal', 'S']);
-    expect(isSectionOnBranch(patchSectionKey(['TONE3000']), open)).toBe(true);
-    expect(isSectionOnBranch(patchSectionKey(['TONE3000', 'Pedal']), open)).toBe(true);
-    expect(isSectionOnBranch(open, open)).toBe(true);
-  });
-
-  it('leaves a sibling, a descendant and a same-prefixed heading closed', () => {
-    const open = patchSectionKey(['TONE3000', 'Pedal']);
-    expect(isSectionOnBranch(patchSectionKey(['TONE3000', 'Amp + Cab']), open)).toBe(false);
-    expect(isSectionOnBranch(patchSectionKey(['TONE3000', 'Pedal', 'S']), open)).toBe(false);
-    // The separator is what stops "Pedal" from claiming "Pedals".
-    expect(isSectionOnBranch(patchSectionKey(['TONE3000', 'Pedals']), open)).toBe(false);
-    expect(isSectionOnBranch('plugins', open)).toBe(false);
-  });
-
-  it('is the key flattenPatchGroups mints, so the drawer and a patch menu agree', () => {
-    const groups = patchGroups([patch({ id: 'a', category: 'Effects / Reverb' })], []);
-    expect(groups.map((g) => g.key)).toContain(patchSectionKey(['Effects', 'Reverb']));
-  });
-});
-
-describe('splitCategoryPath', () => {
-  it('reads a stored category as a heading path', () => {
-    expect(splitCategoryPath('Pedal')).toEqual(['Pedal']);
-    expect(splitCategoryPath('TONE3000 / Pedal')).toEqual(['TONE3000', 'Pedal']);
-  });
-
-  it('splits on a slash however it was spaced', () => {
-    expect(splitCategoryPath('Test/Sub')).toEqual(['Test', 'Sub']);
-    expect(splitCategoryPath('AA /SS')).toEqual(['AA', 'SS']);
-  });
-
-  it('still reads a category stored under the old " · " separator', () => {
-    expect(splitCategoryPath('TONE3000 · Pedal')).toEqual(['TONE3000', 'Pedal']);
-  });
-
-  it('drops empty segments so a stray separator names no blank heading', () => {
-    expect(splitCategoryPath(' / Pedal')).toEqual(['Pedal']);
-    expect(splitCategoryPath(' / ')).toEqual([]);
-    expect(splitCategoryPath(' · ')).toEqual([]);
-  });
-});
-
-describe('orderPatchEntries', () => {
-  const entries = ['a', 'b', 'c', 'd'].map((id) => ({ patch: patch({ id }), category: ['X'] }));
-  const ids = (out: { patch: Patch }[]) => out.map((e) => e.patch.id);
-
-  it('keeps the incoming order without a stored one', () => {
-    expect(ids(orderPatchEntries(entries, undefined))).toEqual(['a', 'b', 'c', 'd']);
-    expect(ids(orderPatchEntries(entries, []))).toEqual(['a', 'b', 'c', 'd']);
-  });
-
-  it('puts ordered ids first and appends the rest in incoming order', () => {
-    expect(ids(orderPatchEntries(entries, ['c', 'a']))).toEqual(['c', 'a', 'b', 'd']);
-  });
-
-  it('skips ids naming patches no longer in the section', () => {
-    expect(ids(orderPatchEntries(entries, ['gone', 'd', 'b']))).toEqual(['d', 'b', 'a', 'c']);
+  it('keeps a pack’s authored order ahead of names', () => {
+    const groups = patchGroups(
+      [patch({ id: 'a', readOnly: true }), patch({ id: 'b', readOnly: true, order: 1 })],
+      [],
+    );
+    expect(groups[0].patches.map((p) => p.id)).toEqual(['b', 'a']);
   });
 });
 

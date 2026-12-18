@@ -99,12 +99,12 @@ describe('mojibakeReviver', () => {
     });
   });
 
-  it('repairs object keys, which the drawer order takes from patch categories', () => {
+  it('repairs object keys, which the plugin tags take from plugin names', () => {
     const stored = {
-      drawerPatchOrder: { [`patches:${damageTimes('Verstärker', 2)}`]: ['a', 'b'] },
+      pluginTags: { [`vst3/${damageTimes('Verstärker', 2)}`]: ['a', 'b'] },
     };
     expect(JSON.parse(JSON.stringify(stored), mojibakeReviver)).toEqual({
-      drawerPatchOrder: { 'patches:Verstärker': ['a', 'b'] },
+      pluginTags: { 'vst3/Verstärker': ['a', 'b'] },
     });
   });
 

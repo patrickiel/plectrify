@@ -4,6 +4,7 @@
     PaletteIcon,
     PencilSimpleIcon,
     PlugIcon,
+    StarIcon,
     TagIcon,
     TrashIcon,
   } from 'phosphor-svelte';
@@ -40,6 +41,11 @@
    * another — and its credit on that line, which TONE3000's terms ask for.
    * No picture, or one that will not load, leaves the same quiet placeholder
    * a plugin tile without one has. At small the drawer lists names only.
+   *
+   * The line below the picture names the plugin until the patch has tags,
+   * which then take its place (a TONE3000 tone keeps its credit there). A
+   * click on the tile selects it for the drawer's tag editor; the star in
+   * the title bar's corner (on hover, and lit while on) is Favourites.
    */
   interface Props {
     patch: Patch;
@@ -55,7 +61,7 @@
         all three, see drawerPicture.ts). Keyed by name + format, so a dimmed
         tile has one too. */
     pluginPicture?: { src: string; width: number; height: number };
-    /** The drawer's size (`AppSettings.drawerPluginSize`, its View menu).
+    /** The drawer's size (`AppSettings.drawerPluginSize`, its size switch).
         Small is names only: no picture or photo, just the header
         (and a TONE3000 tone's credit). Above it a tone's photo grows with
         each step. The plugin
@@ -69,8 +75,16 @@
     onDragStart?: (payload: { pluginId: string; patchId: string }) => void;
     onDragEnd?: () => void;
     onRename?: (name: string) => void;
-    /** Set ('' clears) the drawer heading this patch files under. */
-    onSetCategory?: (category: string) => void;
+    /** The patch's tags (drawerTags.ts), shown on the line below the picture. */
+    tags?: readonly string[];
+    /** Starred: in Favourites. */
+    favorite?: boolean;
+    onToggleFavorite?: () => void;
+    /** Selected for the drawer's tag editor — drawn with the accent ring. */
+    selected?: boolean;
+    /** Select (or, selected, deselect) the tile for the tag editor: a click
+        anywhere on it that is not one of its own buttons, or its tag button. */
+    onSelect?: () => void;
     /** Change the patch's look — colour, style, icon, texture, picture —
         without loading it and without recapturing its tone (issue #91). A
         `null` field asks for the default outright, so loading the patch clears
@@ -90,15 +104,6 @@
         not in the catalogue this build fetched) leaves the badge a plain
         label, which is what it always was. */
     onShowPackage?: () => void;
-    /** A drag left this tile that can only ever be the drawer's own reorder,
-        never a rack drag — which is a dimmed tile's, since it has no plugin
-        to build a module from. An installed tile's drag leaves as the rack's
-        and is converted, if at all, by the drawer. Absent, a dimmed tile is
-        not draggable at all. */
-    onReorderStart?: () => void;
-    /** That reorder drag ended (dropped or not); the plain drag's end still
-        reports through onDragEnd. */
-    onReorderEnd?: () => void;
   }
 
   let {
@@ -111,19 +116,20 @@
     onDragStart,
     onDragEnd,
     onRename,
-    onSetCategory,
+    tags = [],
+    favorite = false,
+    onToggleFavorite,
+    selected = false,
+    onSelect,
     onSetLook,
     onDelete,
     captureMissing = false,
     onRepair,
     onOpenTone,
     onShowPackage,
-    onReorderStart,
-    onReorderEnd,
   }: Props = $props();
 
   let renaming = $state(false);
-  let editingCategory = $state(false);
   /** The Look popover is open. Holds the edit cluster revealed: the pointer is
       over the popover, not the tile, and the button it was opened from should
       not fade out from under the panel it anchors. */
@@ -142,8 +148,8 @@
   const shown = $derived(applyLookChange(patch, lookPreview));
   /** The tile's size, frozen while an inline editor is open. The tile is
       sized by its content (`w-fit`), and both editors change that content —
-      the rename input carries an input's ~20-character intrinsic width, and
-      the category editor replaces the whole preview — so without the freeze
+      the rename input carries an input's ~20-character intrinsic width — so
+      without the freeze
       the tile jumps the moment editing starts and shoves its neighbours
       around. Measured in layout pixels (offsetWidth is blind to the chrome
       zoom), released when the editor closes so a committed rename may size
@@ -197,16 +203,9 @@
     return { height, width, cap: Math.max(width, PATCH_TILE_MIN_WIDTH_CAP) };
   });
 
-  /** Draggable for either gesture: the plain drag needs an installed plugin
-      (dropping it could otherwise create nothing), while a reorder is about
-      the tile's place in the drawer and works for a dimmed tile too —
-      startDrag sorts out which one a given drag is. */
-  const draggable = $derived(
-    (pluginId !== undefined || onReorderStart !== undefined) && !renaming && !editingCategory,
-  );
-  /** True while the current drag is the drawer's reorder rather than a rack
-      drag, so dragend reports to the right owner. */
-  let reorderDrag = false;
+  /** Draggable only with an installed plugin: dropping it could otherwise
+      create nothing. */
+  const draggable = $derived(pluginId !== undefined && !renaming);
 
   /** The tile element, so the whole tile is always what follows the cursor —
       see startDrag. */
@@ -218,34 +217,8 @@
   const title = $derived(patchTitleOverride(patch) ?? patch.name);
 
   function startDrag(e: DragEvent) {
-    if (!draggable || !e.dataTransfer) return;
-    if (pluginId === undefined) {
-      // A dimmed tile has no plugin to build a module from, so its drag can
-      // only ever be the drawer's own reorder — and a distinct payload type
-      // keeps the rack's drop zones from seeing it at all. Every other tile
-      // leaves as a rack drag and becomes a reorder only by being carried
-      // back over the drawer (see drawerDrag.svelte.ts).
-      if (!onReorderStart) {
-        e.preventDefault();
-        return;
-      }
-      reorderDrag = true;
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('application/x-plectrify-drawer-reorder', patch.id);
-      e.dataTransfer.setData('text/plain', patch.name);
-      if (tileEl) {
-        const rect = tileEl.getBoundingClientRect();
-        e.dataTransfer.setDragImage(tileEl, e.clientX - rect.left, e.clientY - rect.top);
-      }
-      onReorderStart();
-      return;
-    }
-    reorderDrag = false;
-    // copyMove, not copy, wherever the mid-drag reorder conversion is on the
-    // table: the converted drag sets its drop effect to `move`, and a drag
-    // whose effectAllowed excludes it has its drop refused — the reorder
-    // would preview and then snap back on release.
-    e.dataTransfer.effectAllowed = onReorderStart ? 'copyMove' : 'copy';
+    if (!draggable || pluginId === undefined || !e.dataTransfer) return;
+    e.dataTransfer.effectAllowed = 'copy';
     // The custom type keeps anything that is not a rack drop zone from
     // interpreting the payload; text/plain is the Firefox-compatible minimum
     // that makes the drag real.
@@ -264,10 +237,11 @@
     onDragStart?.(payload);
   }
 
-  function endDrag() {
-    if (reorderDrag) onReorderEnd?.();
-    else onDragEnd?.();
-    reorderDrag = false;
+  /** A click on the tile itself selects it; its own buttons, the rename
+      field and the T3K mark keep their clicks. */
+  function clickTile(e: MouseEvent) {
+    if (renaming || (e.target as Element | null)?.closest('button, input, a')) return;
+    onSelect?.();
   }
 
   function openRename() {
@@ -285,23 +259,11 @@
     if (clean) onRename?.(clean);
     closeRename();
   }
-
-  function openCategory() {
-    freezeSize();
-    editingCategory = true;
-  }
-
-  function closeCategory() {
-    editingCategory = false;
-    editSize = null;
-  }
-
-  function commitCategory(value: string) {
-    onSetCategory?.(value.trim());
-    closeCategory();
-  }
 </script>
 
+<!-- The click selects the tile for the drawer's tag strip; the Tags button in
+     its hover cluster is the keyboard's way to the same place. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div
   class={[
     'patch-tile group relative flex w-fit flex-none cursor-grab flex-col overflow-hidden rounded-xl border border-ink/20 bg-panel select-none',
@@ -312,6 +274,7 @@
     shown.styleVariant === 'outline' && 'variant-outline',
     pluginId === undefined && 'cursor-default opacity-45 grayscale-[.5]',
     revealed && 'animate-reveal-pulse',
+    selected && 'tile-selected',
   ]}
   style={shown.color ? `--module-color:${shown.color}` : undefined}
   style:max-width={media ? `${media.cap + 2}px` : undefined}
@@ -321,14 +284,14 @@
   bind:this={tileEl}
   {draggable}
   ondragstart={startDrag}
-  ondragend={endDrag}
+  ondragend={() => onDragEnd?.()}
+  onclick={clickTile}
   role="listitem"
+  aria-current={selected || undefined}
   {@attach tooltip(
     pluginId === undefined
       ? `${patch.pluginName} is not installed`
-      : onReorderStart
-        ? 'Drag to the rack · reorder within the drawer'
-        : undefined,
+      : 'Drag to the rack · click to tag',
   )}
 >
   <div class="tile-header relative flex items-center gap-1 py-1 pr-2 pl-1">
@@ -364,6 +327,27 @@
         class="min-w-0 flex-1 truncate text-[length:var(--drawer-font-title,.8rem)] font-semibold tracking-[.2px] text-ink"
         >{title}</span
       >
+      <!-- The star sits in the title bar's corner on every tile: shown on
+           hover or focus, and stays lit while the patch is a favourite. In
+           the flow, so the floating controls below start left of it and never
+           cover it. -->
+      {#if onToggleFavorite}
+        <button
+          type="button"
+          class={[
+            'relative z-10 flex flex-none cursor-pointer items-center rounded p-0.5 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink/10 focus-visible:opacity-100',
+            favorite ? 'text-hot' : 'text-muted opacity-0 hover:text-hot',
+          ]}
+          onclick={onToggleFavorite}
+          aria-pressed={favorite}
+          aria-label={favorite ? `Unstar patch ${patch.name}` : `Star patch ${patch.name}`}
+          {@attach tooltip(favorite ? 'Remove from Favourites' : 'Add to Favourites')}
+        >
+          <StarIcon size={14} weight={favorite ? 'fill' : 'regular'} />
+        </button>
+      {:else if favorite}
+        <StarIcon size={12} weight="fill" class="flex-none text-hot" aria-label="Favourite" />
+      {/if}
       {#if patch.readOnly}
         <!-- Same floating hover reveal as the edit cluster below: the badge
              answers "why can't I edit this?", a question only asked once the
@@ -377,7 +361,7 @@
                that answers. -->
           <button
             type="button"
-            class="absolute inset-y-0.5 right-1 flex cursor-pointer items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px] hover:text-accent focus-visible:opacity-100 focus-visible:backdrop-blur-[2px]"
+            class="absolute inset-y-0.5 right-7 flex cursor-pointer items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px] hover:text-accent focus-visible:opacity-100 focus-visible:backdrop-blur-[2px]"
             onclick={(e) => {
               // The tile is a drag source and, in the plugin list, a click
               // target of its own; neither should fire because the badge was
@@ -391,7 +375,7 @@
           >
         {:else}
           <span
-            class="absolute inset-y-0.5 right-1 flex items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-hover:opacity-100 group-hover:backdrop-blur-[2px]"
+            class="absolute inset-y-0.5 right-7 flex items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-hover:opacity-100 group-hover:backdrop-blur-[2px]"
             {@attach tooltip('Installed with a package')}>Pack</span
           >
         {/if}
@@ -414,7 +398,7 @@
              while the tuner's needle moved. -->
         <span
           class={[
-            'absolute inset-y-0 right-1 flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px]',
+            'absolute inset-y-0 right-7 flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px]',
             lookOpen && 'opacity-100 backdrop-blur-[2px]',
           ]}
         >
@@ -430,14 +414,14 @@
           <button
             type="button"
             class="cursor-pointer rounded p-1 text-muted hover:bg-ink/10 hover:text-accent"
-            onclick={openCategory}
-            aria-label="Set category for patch {patch.name}"
-            {@attach tooltip('Set category')}
+            onclick={() => onSelect?.()}
+            aria-label="Tags for patch {patch.name}"
+            {@attach tooltip('Tags')}
           >
             <TagIcon size={15} />
           </button>
           {#if onSetLook}
-            <!-- The look, edited in place like the name and the category: a
+            <!-- The look, edited in place like the name: a
                  read-modify-write of the patch's own file that leaves the tone
                  and the mapping alone — never the card's Update, which
                  recaptures both. It opens above the tile, since the drawer can
@@ -485,7 +469,7 @@
     {/if}
   </div>
 
-  {#if media && !editingCategory}
+  {#if media}
     <!-- The picture box, edge to edge under the title as a plugin tile's is
          under its name. Plain lazy images: the plugin picture is the copy the
          drawer picked for this box, so a library of hundreds of patches
@@ -529,22 +513,14 @@
     </span>
   {/if}
 
-  <!-- The line below the picture: which plugin the patch is for, or a
-       TONE3000 tone's credit — attribution is an obligation under their
-       terms, not decoration, so it rides on the tile itself rather than
-       living only in a tooltip, at small too. At small a plain patch is its
-       header alone (names only, as the View menu says). -->
-  {#if !compact || editingCategory || patch.tone3000}
+  <!-- The line below the picture: a TONE3000 tone's credit — attribution is
+       an obligation under their terms, not decoration, so it rides on the
+       tile itself rather than living only in a tooltip, at small too — else
+       the patch's tags, else which plugin the patch is for. At small a plain
+       patch is its header alone (names only, as the size switch says). -->
+  {#if !compact || patch.tone3000}
     <div class="flex min-w-0 px-2 py-1.5">
-      {#if editingCategory}
-        <InlineRenameInput
-          value={patch.category ?? ''}
-          ariaLabel="Category for patch {patch.name} (empty for automatic)"
-          class="text-input min-w-0 flex-1 px-1 py-0 text-[length:var(--drawer-font-label,.7rem)]"
-          onCommit={commitCategory}
-          onCancel={closeCategory}
-        />
-      {:else if patch.tone3000}
+      {#if patch.tone3000}
         <Tone3000Badge
           provenance={patch.tone3000}
           size="compact"
@@ -552,6 +528,10 @@
           {onRepair}
           onOpen={onOpenTone}
         />
+      {:else if tags.length > 0}
+        <span class="min-w-0 truncate text-[length:var(--drawer-font-label,.7rem)] text-ink/75"
+          >{tags.join(' · ')}</span
+        >
       {:else}
         <span class="min-w-0 truncate text-[length:var(--drawer-font-label,.7rem)] text-muted"
           >{patch.pluginName}</span
@@ -579,6 +559,14 @@
      chips and BrowseTone3000Tile). */
   .patch-tile {
     transform: translate(0, 0);
+  }
+  /* Selected for the tag editor: the accent ring, outside the border so the
+     tint and style variants keep theirs. The drawer's accent, not this
+     tile's: a tinted tile re-points --color-accent at its own colour. */
+  .tile-selected {
+    box-shadow:
+      0 0 0 2px var(--drawer-accent, var(--color-accent)),
+      0 0 0 4px color-mix(in srgb, var(--drawer-accent, var(--color-accent)) 25%, transparent);
   }
   .tile-header {
     background: color-mix(in srgb, var(--color-ink) 4%, transparent);

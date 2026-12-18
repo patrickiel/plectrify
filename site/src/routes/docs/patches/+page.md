@@ -47,6 +47,22 @@ A patch saved without a tone (some are shipped that way deliberately) applies it
 and leaves whatever tone the module already had. That is genuinely useful: one good mapping for
 your favourite amp sim, re-usable across a dozen different sounds.
 
+## Finding patches in the drawer
+
+The module drawer has two bars, **Patches** and **Plugins**, and one is open at a time. Their
+headings sort themselves: your own patches, TONE3000 tones by the kind of gear, each installed pack
+by name, and plugins by maker.
+
+What you add on top is **tags**. Click a patch or a plugin in the drawer and a strip along the
+bottom shows its tags: remove one, add one already in use, or type a new one and press Enter. A
+card can carry any number. The star on a card puts it in **Favourites**. The open bar shows its
+tags as chips with a count each. Click a chip to show only what carries it, and click several to
+narrow further. While a chip or a search is active, the bar is one alphabetical grid without
+headings, and an amber line above the list says what is narrowing it. **Edit tags** renames or
+deletes a tag on every card at once.
+
+A category you gave a patch before tags existed is its first tag, so nothing you filed is lost.
+
 ## Installed patch packs
 
 Some patches arrive with the app rather than from you. They install through the

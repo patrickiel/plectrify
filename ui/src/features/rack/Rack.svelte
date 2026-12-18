@@ -244,8 +244,8 @@
     }, 50);
   }
 
-  /** Each plugin's patches, grouped and hand-ordered exactly as the drawer
-      files them, for that plugin's modules to switch between. Resolved once
+  /** Each plugin's patches, under the same automatic headings as the drawer
+      draws, for that plugin's modules to switch between. Resolved once
       per plugin rather than per card: several modules can host the same
       plugin, and they all get the same answer. */
   const patchSectionsByPlugin = $derived.by(() => {
@@ -259,8 +259,7 @@
       else byPlugin.set(key, [patch]);
     }
     const out = new Map<string, PatchGroup[]>();
-    for (const [key, list] of byPlugin)
-      out.set(key, patchGroups(list, catalogue.items, appSettings.drawerPatchOrder));
+    for (const [key, list] of byPlugin) out.set(key, patchGroups(list, catalogue.items));
     return out;
   });
 
@@ -2297,10 +2296,10 @@
               onSetHeight={(px) => onSetAppSettings({ drawerHeight: px })}
               collapsed={appSettings.drawerCollapsed}
               onSetCollapsed={(c) => onSetAppSettings({ drawerCollapsed: c })}
-              openSections={appSettings.drawerOpenSections}
-              onSetOpenSections={(keys) => onSetAppSettings({ drawerOpenSections: keys })}
-              collapsedMakers={appSettings.drawerCollapsedMakers}
-              onSetCollapsedMakers={(makers) => onSetAppSettings({ drawerCollapsedMakers: makers })}
+              openBar={appSettings.drawerOpenBar}
+              onSetOpenBar={(bar) => onSetAppSettings({ drawerOpenBar: bar })}
+              tagState={appSettings}
+              onSetTagState={(change) => onSetAppSettings(change)}
               pluginSize={appSettings.drawerPluginSize}
               uiScale={appSettings.uiScale}
               rackPictures={appSettings.rackPictures}
@@ -2310,12 +2309,6 @@
               onDragStart={startInsertDrag}
               onDragEnd={endRackDrag}
               onRenamePatch={(patchId, name) => engine.renamePatch(patchId, name)}
-              patchOrder={appSettings.drawerPatchOrder}
-              onReorderPatches={(sectionKey, patchIds) =>
-                onSetAppSettings({
-                  drawerPatchOrder: { ...appSettings.drawerPatchOrder, [sectionKey]: patchIds },
-                })}
-              onSetPatchCategory={(patchId, category) => engine.setPatchCategory(patchId, category)}
               onSetPatchLook={(patchId, look) => engine.setPatchLook(patchId, look)}
               onDeletePatch={(patchId) => engine.deletePatch(patchId)}
               onScan={scanPlugins}
