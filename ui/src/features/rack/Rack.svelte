@@ -8,7 +8,7 @@
     SwapIcon,
     TrashIcon,
   } from 'phosphor-svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { cubicOut } from 'svelte/easing';
@@ -244,8 +244,8 @@
     }, 50);
   }
 
-  /** Each plugin's patches, grouped and hand-ordered exactly as the drawer
-      files them, for that plugin's modules to switch between. Resolved once
+  /** Each plugin's patches, under the same automatic headings as the drawer
+      draws, for that plugin's modules to switch between. Resolved once
       per plugin rather than per card: several modules can host the same
       plugin, and they all get the same answer. */
   const patchSectionsByPlugin = $derived.by(() => {
@@ -259,8 +259,7 @@
       else byPlugin.set(key, [patch]);
     }
     const out = new Map<string, PatchGroup[]>();
-    for (const [key, list] of byPlugin)
-      out.set(key, patchGroups(list, catalogue.items, appSettings.drawerPatchOrder));
+    for (const [key, list] of byPlugin) out.set(key, patchGroups(list, catalogue.items));
     return out;
   });
 
@@ -574,6 +573,29 @@
   const groups = $derived([...routing.groups].sort((a, b) => a.position - b.position));
   const hasSplit = $derived(groups.length > 0);
   const rackIsEmpty = $derived(rack.length === 0 && !hasSplit);
+  /** Whether the empty rack is drawn. It follows `rackIsEmpty`, except that
+      it waits for the last card's exit to play out: drawn at once, the empty
+      drop zone stood beside the card still leaving, and the trunk — centred
+      on the taller card — ran past the plugs above them until it had gone.
+      The card's `outroend` shows it (`settleEmptyRack`); the timer is only
+      the fallback for a rack emptied with no card leaving. Starts as the rack
+      is, so one that opens empty shows so at once. */
+  let emptyRackShown = $state(untrack(() => rackIsEmpty));
+  // Effect: a timer — the fallback for an emptied rack whose last card played
+  // no exit transition, so the empty state cannot wait on one forever.
+  $effect(() => {
+    if (!rackIsEmpty) {
+      emptyRackShown = false;
+      return;
+    }
+    if (emptyRackShown) return;
+    const timer = setTimeout(() => (emptyRackShown = true), moduleRevealMs + 400);
+    return () => clearTimeout(timer);
+  });
+
+  function settleEmptyRack() {
+    if (rackIsEmpty) emptyRackShown = true;
+  }
   const serial = $derived(rack.filter((m) => !m.laneId));
   // Serial modules ahead of the first split — the whole chain when unsplit.
   const headSegment = $derived(serial.slice(0, groups[0]?.position ?? serial.length));
@@ -1209,10 +1231,13 @@
   // fade — width alone would leave a 1rem hole until unmount. `min-width: 0`
   // overrides the flex item's implicit min-content floor, without which the
   // width animation would be clamped and never actually shrink.
+  /** How long a module card takes to arrive or leave (moduleReveal). */
+  const moduleRevealMs = $derived(prefersReducedMotion.current ? 0 : 240);
+
   function moduleReveal(node: Element) {
     const width = (node as HTMLElement).offsetWidth;
     return {
-      duration: prefersReducedMotion.current ? 0 : 240,
+      duration: moduleRevealMs,
       easing: cubicOut,
       css: (t: number, u: number) =>
         `overflow: hidden; min-width: 0; width: ${t * width}px; margin-right: calc(${u} * (var(--rack-gap) * -1)); opacity: ${t};`,
@@ -1888,7 +1913,11 @@
        reproduces the row's own gap so the layout is unchanged at rest. -->
             {#snippet cardRow(segment: RackModule[], startPosition: number, nextGroupId?: string)}
               {#each segment as m, i (moduleRenderKey(segment, m, i))}
-                <div class="flex flex-none items-center gap-(--rack-gap)" transition:moduleReveal>
+                <div
+                  class="flex flex-none items-center gap-(--rack-gap)"
+                  transition:moduleReveal
+                  onoutroend={settleEmptyRack}
+                >
                   {@render card(m)}
                   {@render insertGap(
                     {
@@ -1910,7 +1939,11 @@
                 segment[0],
               ])}
               {#each segment as m, i (moduleRenderKey(segment, m, i))}
-                <div class="flex flex-none items-center gap-(--rack-gap)" transition:moduleReveal>
+                <div
+                  class="flex flex-none items-center gap-(--rack-gap)"
+                  transition:moduleReveal
+                  onoutroend={settleEmptyRack}
+                >
                   {@render card(m)}
                   {@render insertGap({ laneId, beforeModuleId: segment[i + 1]?.id }, undefined, [
                     m,
@@ -1923,11 +1956,18 @@
             <!-- Scrolling/padding live outside the route canvas so 50% means the same
        signal centre for the serial line, module cards, and split mask. -->
             <div
-              class={['rack-canvas m-auto pt-4 pb-12', rackIsEmpty && 'w-full']}
+              class={['rack-canvas m-auto pt-4 pb-12', emptyRackShown && 'w-full']}
               style:zoom={rackZoom}
             >
               <div
-                class={['rack-flow', { 'rack-flow-empty': rackIsEmpty }]}
+                class={[
+                  'rack-flow',
+                  {
+                    'rack-flow-empty': emptyRackShown,
+                    'rack-flow-unplugged':
+                      emptyRackShown && !starterInstalling && plugins.length > 0,
+                  },
+                ]}
                 style:--route-thickness="{routeGrid.thickness}px"
                 style:--route-trunk-top={trunkTop(flow, routeGrid)}
                 style:--trunk-mask={trunkMask}
@@ -1939,7 +1979,7 @@
                   IN
                 </div>
 
-                {#if rackIsEmpty}
+                {#if emptyRackShown}
                   {#if starterInstalling}
                     <!-- A first run, with the starter bundle downloading. It
                          takes minutes, nobody asked for it, and the drawer is
@@ -1970,14 +2010,15 @@
                   {:else if plugins.length > 0}
                     {@const emptyTarget = { serialPosition: 0 }}
                     {@const emptyKey = targetKey(emptyTarget)}
-                    <!-- The empty rack is one drop target and says so once: the
-                       panel itself carries the dashed accent outline every
-                       insert gap uses, so the mark and the words inside it only
-                       have to name the gesture. It used to carry a ring of its
-                       own inside a card-styled panel, with a title above a
-                       sentence — three statements of the same thing, none of
-                       them the outline that actually marks a target.
-                       Opaque, so the trunk reads as entering and leaving it. -->
+                    <!-- The empty rack is one drop target, drawn as the trunk
+                       itself coming apart: the line ends in two jack plugs
+                       facing each other across a gap, the rig waiting for
+                       something to be patched in. No panel, fill or outline —
+                       a dashed box was one more thing on screen that was not
+                       the signal path. The plugs are the trunk's own line
+                       (its colour, thickness and glow), so the trunk is cut
+                       out where the zone sits (.rack-flow-unplugged) rather
+                       than hidden behind something opaque. -->
                     <!-- The same in perform mode as in edit: an empty rack has
                          one thing to say either way, and a card that named the
                          mode ("Add modules") only made the user answer a
@@ -1996,7 +2037,7 @@
                     <button
                       type="button"
                       class={[
-                        'empty-drop-zone relative z-2 mx-auto max-w-[27rem] min-w-[22rem] flex-[1_1_24rem] cursor-pointer',
+                        'empty-drop-zone relative z-2 mx-auto flex-none cursor-pointer',
                         { 'drop-zone-over': dragOverTargetKey === emptyKey },
                       ]}
                       onclick={() => {
@@ -2017,13 +2058,47 @@
                         dropOnTarget(emptyTarget);
                       }}
                     >
-                      <!-- Unchanged under a drag but for the outline firming up
-                           (see .empty-drop-zone.drop-zone-over): a hovered gap
-                           elsewhere in the chain does not restate what is
-                           arriving either — that is the drag image's job. -->
+                      <!-- Hover nudges the plugs together; a drag held over the
+                           zone brings them nearly into contact and lights a
+                           spark between them. The words stay as they are: a
+                           hovered gap elsewhere in the chain does not restate
+                           what is arriving either — that is the drag image's
+                           job. -->
+                      <span class="unplugged" aria-hidden="true">
+                        {#each ['in', 'out'] as side (side)}
+                          <span class={['jack', `jack-${side}`]}>
+                            <span class="jack-cable"></span>
+                            <!-- A 1/4" mono guitar plug, cable end first: the
+                                 rubber boot, the barrel with its grip rings,
+                                 the collar, the long sleeve, the insulating
+                                 ring (the gap) and the grooved tip. Metal is
+                                 filled a little more than the barrel. -->
+                            <svg class="jack-head" viewBox="0 0 88 24">
+                              <path class="jack-body" d="M1 9.5L12 6.5V17.5L1 14.5Z" />
+                              <path d="M5 8.5v7M8.5 7.5v9" />
+                              <rect
+                                class="jack-body"
+                                x="12"
+                                y="3"
+                                width="28"
+                                height="18"
+                                rx="2.5"
+                              />
+                              <path d="M26 5v14M30 5v14M34 5v14" />
+                              <rect class="jack-metal" x="40" y="6" width="4" height="12" rx="1" />
+                              <rect class="jack-metal" x="44" y="8" width="26" height="8" />
+                              <path
+                                class="jack-metal"
+                                d="M73 8H77L78.5 10L80 8H82Q87 10 87.5 12Q87 14 82 16H80L78.5 14L77 16H73Z"
+                              />
+                            </svg>
+                          </span>
+                        {/each}
+                        <span class="jack-spark"></span>
+                      </span>
                       <span class="empty-drop-content">
-                        <PlusIcon size={16} weight="bold" />
-                        Drag a patch or plugin here
+                        <span class="empty-drop-title">Drag a patch or plugin here</span>
+                        <span class="empty-drop-hint">or click to open the drawer</span>
                       </span>
                     </button>
                   {:else}
@@ -2297,10 +2372,10 @@
               onSetHeight={(px) => onSetAppSettings({ drawerHeight: px })}
               collapsed={appSettings.drawerCollapsed}
               onSetCollapsed={(c) => onSetAppSettings({ drawerCollapsed: c })}
-              openSections={appSettings.drawerOpenSections}
-              onSetOpenSections={(keys) => onSetAppSettings({ drawerOpenSections: keys })}
-              collapsedMakers={appSettings.drawerCollapsedMakers}
-              onSetCollapsedMakers={(makers) => onSetAppSettings({ drawerCollapsedMakers: makers })}
+              openBar={appSettings.drawerOpenBar}
+              onSetOpenBar={(bar) => onSetAppSettings({ drawerOpenBar: bar })}
+              tagState={appSettings}
+              onSetTagState={(change) => onSetAppSettings(change)}
               pluginSize={appSettings.drawerPluginSize}
               uiScale={appSettings.uiScale}
               rackPictures={appSettings.rackPictures}
@@ -2310,12 +2385,6 @@
               onDragStart={startInsertDrag}
               onDragEnd={endRackDrag}
               onRenamePatch={(patchId, name) => engine.renamePatch(patchId, name)}
-              patchOrder={appSettings.drawerPatchOrder}
-              onReorderPatches={(sectionKey, patchIds) =>
-                onSetAppSettings({
-                  drawerPatchOrder: { ...appSettings.drawerPatchOrder, [sectionKey]: patchIds },
-                })}
-              onSetPatchCategory={(patchId, category) => engine.setPatchCategory(patchId, category)}
               onSetPatchLook={(patchId, look) => engine.setPatchLook(patchId, look)}
               onDeletePatch={(patchId) => engine.deletePatch(patchId)}
               onScan={scanPlugins}
@@ -2789,57 +2858,154 @@
   .module-slot :global(.module-panel) {
     transition: filter 0.15s ease;
   }
-  /* The empty rack is an insert gap the width of the chain, and it is drawn as
-     one: the dashed accent outline, the accent wash and the solid-on-hover
-     firming are .module-drop-zone's, at panel scale. Opaque, so it masks the
-     trunk and the route reads as entering and leaving it. */
-  .empty-drop-zone {
-    display: grid;
-    place-items: center;
-    width: 100%;
-    min-height: 5.5rem;
-    padding: 1.1rem 1.35rem;
-    border-radius: 0.75rem;
-    border: 1px dashed color-mix(in srgb, var(--color-accent) 55%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 7%, var(--color-panel-solid));
-    transition:
-      border-color 0.15s ease,
-      border-style 0.15s ease,
-      background 0.15s ease,
-      box-shadow 0.15s ease;
+  /* The empty rack: the trunk ends in two jack plugs facing each other across
+     the zone. The zone is a fixed width so the trunk's cut-out can be written
+     in CSS — it is centred in the chain by its auto margins, and the trunk is
+     inset by the same label width at both ends, so 50% of the one is the
+     centre of the other. */
+  .rack-flow-unplugged {
+    --unplug-width: 22rem;
+    /* Head drawn in an 88-unit box; how far apart the tips sit at rest, on
+       hover and with a drag held over the zone. */
+    --jack-head: 88px;
+    --jack-gap: 72px;
   }
-  /* Inert to the pointer, exactly as .drop-zone-plus is in an insert gap: the
-     zone is the drop target, and a child that can receive dragenter/dragleave
-     of its own tears a hole in it — crossing onto the mark or the words fires
-     the zone's dragleave and the outline drops out, leaving only the panel's
-     padding highlighting. */
-  .empty-drop-content {
+  .rack-flow-unplugged::before {
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(50% - var(--unplug-width) / 2),
+      transparent 0 calc(50% + var(--unplug-width) / 2),
+      #000 0
+    );
+  }
+  .empty-drop-zone {
+    width: var(--unplug-width);
+    height: 8rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.75rem;
+    background: none;
+  }
+  .empty-drop-zone:hover {
+    --jack-gap: 44px;
+  }
+  .empty-drop-zone.drop-zone-over {
+    --jack-gap: 10px;
+  }
+  /* Everything inside is inert to the pointer, exactly as .drop-zone-plus is in
+     an insert gap: the zone is the drop target, and a child that can receive
+     dragenter/dragleave of its own tears a hole in it — crossing onto a plug or
+     the words fires the zone's dragleave and the drag state drops out.
+
+     The line sits at the trunk's own snapped offset rather than at 50%: the
+     zone is the tallest thing in the chain, so its top is the flow's top and
+     the measured offset lands the plugs on the very pixel row the trunk
+     occupies on either side. */
+  .unplugged {
+    position: absolute;
+    inset-inline: 0;
+    top: var(--route-trunk-top, calc(50% - var(--route-thickness) / 2));
+    height: var(--route-thickness);
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  /* One plug: a length of cable and the head. The cable is the trunk carried on
+     — same colour, thickness and glow — and the head is stroked at the same
+     thickness, so the line never changes weight on its way into the plug. The
+     glow is a drop-shadow over both, the convention the trunk's box-shadow
+     shares (see --route-glow-blur). Animated by width, not transform: the
+     cable's outer end stays pinned to where the trunk was cut. */
+  .jack {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    width: calc(50% - var(--jack-gap) / 2);
+    height: 100%;
+    filter: drop-shadow(0 0 var(--route-glow-blur) var(--route-glow-color));
+    transition: width 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  .jack-out {
+    flex-direction: row-reverse;
+  }
+  /* A pixel past the zone's edge, so subpixel rounding between the zone's
+     position and the trunk's mask can never open a seam. */
+  .jack-in .jack-cable {
+    margin-left: -1px;
+  }
+  .jack-out .jack-cable {
+    margin-right: -1px;
+  }
+  .jack-cable {
+    flex: 1;
+    align-self: stretch;
+    background: var(--route-color);
+  }
+  .jack-head {
+    flex: none;
+    width: var(--jack-head);
+    height: calc(var(--jack-head) * 24 / 88);
+    overflow: visible;
+    fill: none;
+    stroke: var(--route-color);
+    stroke-width: var(--route-thickness);
+    stroke-linejoin: round;
+  }
+  .jack-out .jack-head {
+    transform: scaleX(-1);
+  }
+  .jack-body {
+    fill: color-mix(in srgb, var(--route-color) 7%, transparent);
+  }
+  .jack-metal {
+    fill: color-mix(in srgb, var(--route-color) 22%, transparent);
+  }
+  .jack-spark {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin: -3px;
+    border-radius: 50%;
+    background: var(--color-accent);
+    box-shadow: 0 0 14px 5px color-mix(in srgb, var(--color-accent) 45%, transparent);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .empty-drop-zone.drop-zone-over .jack-spark {
+    opacity: 1;
+    animation: jack-spark 1.1s ease-in-out infinite;
+  }
+  @keyframes jack-spark {
+    50% {
+      transform: scale(0.6);
+      opacity: 0.5;
+    }
+  }
+  .empty-drop-content {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--route-trunk-top, 50%) + 1.4rem);
+    display: grid;
+    justify-items: center;
+    gap: 0.15rem;
+    pointer-events: none;
+  }
+  .empty-drop-title {
     font-size: 0.8rem;
     font-weight: 600;
     color: color-mix(in srgb, var(--color-accent) 70%, var(--color-muted));
-    pointer-events: none;
     transition: color 0.15s ease;
   }
-  /* It is a button too (a press raises the drawer), so it answers the pointer —
-     softly, and short of the drop state: hovering it is not the same event as a
-     tile being held over it. */
-  .empty-drop-zone:hover {
-    border-color: color-mix(in srgb, var(--color-accent) 75%, transparent);
-    background: color-mix(in srgb, var(--color-accent) 11%, var(--color-panel-solid));
+  .empty-drop-hint {
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: color-mix(in srgb, var(--color-muted) 75%, transparent);
   }
-  .empty-drop-zone:hover .empty-drop-content {
+  .empty-drop-zone:hover .empty-drop-title {
     color: color-mix(in srgb, var(--color-accent) 88%, var(--color-muted));
   }
-  .empty-drop-zone.drop-zone-over {
-    border-style: solid;
-    border-color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 16%, var(--color-panel-solid));
-    box-shadow: 0 0 14px color-mix(in srgb, var(--color-accent) 25%, transparent);
-  }
-  .empty-drop-zone.drop-zone-over .empty-drop-content {
+  .empty-drop-zone.drop-zone-over .empty-drop-title {
     color: var(--color-accent);
   }
 

@@ -308,10 +308,10 @@ export interface Patch {
   texture?: ModuleTexture | null;
   picture?: ModulePicture | null;
   knobs: KnobDef[];
-  /** The drawer heading the user filed this patch under — a single heading,
-      not a path. Absent means "derive one": an installed pack's patch takes
-      its package's category, a user patch takes the category of the package
-      its plugin came from, and failing both it lands under "Uncategorised". */
+  /** A heading the patch was filed under before the drawer had tags, or the
+      one a pack's `patch.json` names. Nothing writes it any more: the drawer
+      reads it as the patch's one tag until the user edits the patch's tags,
+      whose list then lives in `AppSettings.patchTags` (see drawerTags.ts). */
   category?: string;
   /** Where this patch's capture came from, when it came from TONE3000. The
       drawer tile, the module card and the patch dropdown all render it, and a
@@ -487,6 +487,9 @@ export type Tone3000Architecture = (typeof TONE3000_ARCHITECTURES)[number];
 /** The drawer's four plugin sizes, smallest first. */
 export type DrawerPluginSize = 'small' | 'medium' | 'large' | 'xlarge';
 
+/** The module drawer's two bars. */
+export type DrawerBarKey = 'patches' | 'plugins';
+
 /** Whether module cards show their picture (issue #84): each card's own
     choice, or every card's picture shown or hidden whatever the card says. */
 export type RackPictures = 'perModule' | 'showAll' | 'hideAll';
@@ -509,18 +512,25 @@ export interface AppSettings {
       stays visible so edit mode keeps its way back in; the stored height is
       untouched, so expanding restores the drawer as it was. */
   drawerCollapsed: boolean;
-  /** Keys of the drawer sections left open (`patches:<path>` or `plugins`),
-      any number at once; a key holds its ancestors open with it. `null` until
-      the user first opens or closes one, which opens the first section. Keys
-      naming sections that no longer exist are inert, so a rescan or a renamed
-      category never needs a migration. Replaces `drawerOpenSection`, the
-      single key of the one-at-a-time accordion, which is read once into this
-      (see normalizeAppSettings). */
-  drawerOpenSections: string[] | null;
-  /** Maker headings of the drawer's Plugins section the user has closed. The
-      closed ones are stored, not the open ones, so a newly scanned vendor
-      starts open. A name no plugin reports any more is simply ignored. */
-  drawerCollapsedMakers: string[];
+  /** Which of the drawer's two bars is open — Patches or Plugins, one at a
+      time, and never neither. `null` until the user first chooses, which
+      opens Patches when there are any. Replaces
+      `drawerOpenSections`, the many-at-once accordion of category headings,
+      which is read once into this (see normalizeAppSettings). */
+  drawerOpenBar: DrawerBarKey | null;
+  /** The user's own tags, per patch id: the drawer's filter chips (see
+      drawerTags.ts). A patch with no entry answers with its old `category`
+      as its one tag; an empty list means the user removed them all. */
+  patchTags: Record<string, string[]>;
+  /** The same per plugin, keyed by identity (`pluginTagKey`: format and
+      name, never the path-hashed id). */
+  pluginTags: Record<string, string[]>;
+  /** Starred patches (issue #89), by id — pack patches included, which is
+      why this is a setting and not a field in the patch file. */
+  favoritePatches: string[];
+  /** Starred plugins, by `pluginTagKey`. Hiding a plugin wins over starring
+      it: a hidden plugin is out of the drawer, Favourites included. */
+  favoritePlugins: string[];
   /** How large the drawer draws its plugins: `small` is the text chip (with
       the plugin's picture beside the name when it has one), `medium`,
       `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.
@@ -563,12 +573,6 @@ export interface AppSettings {
   rackBackgroundPulseSensitivity: number;
   /** A retro filter over the background, under the dim. */
   rackBackgroundFilter: BackgroundFilter;
-  /** Hand-ordered patch tiles, per drawer section: section key → patch ids in
-      display order (a Shift-drag inside the drawer writes it). Patches a
-      section holds that are not listed follow the ordered ones in the default
-      name sort, so a new patch appears without touching the stored order, and
-      ids naming patches since deleted are simply skipped. */
-  drawerPatchOrder: Record<string, string[]>;
   /** Plugins left out of the module drawer, edited under Settings → Hidden
       plugins. Only the drawer reads it: they are still scanned, and a rig or a
       patch using one keeps working. See hiddenPlugins.ts. */

@@ -88,31 +88,36 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({}).activeRigId).toBe('');
   });
 
-  it('keeps the open drawer sections, dropping junk and repeats', () => {
-    const stored = { drawerOpenSections: ['plugins', 7, '', 'patches:Amps', 'plugins'] };
-    expect(normalizeAppSettings(stored).drawerOpenSections).toEqual(['plugins', 'patches:Amps']);
-    expect(normalizeAppSettings({ drawerOpenSections: [] }).drawerOpenSections).toEqual([]);
-    expect(normalizeAppSettings({}).drawerOpenSections).toBeNull();
+  it('keeps the open drawer bar, reading anything else as not chosen', () => {
+    expect(normalizeAppSettings({ drawerOpenBar: 'plugins' }).drawerOpenBar).toBe('plugins');
+    expect(normalizeAppSettings({ drawerOpenBar: 'none' }).drawerOpenBar).toBeNull();
+    expect(normalizeAppSettings({ drawerOpenBar: 'tags' }).drawerOpenBar).toBeNull();
+    expect(normalizeAppSettings({}).drawerOpenBar).toBeNull();
   });
 
-  it('reads the one-at-a-time accordion key into the open sections', () => {
-    const one = (drawerOpenSection: unknown) =>
-      normalizeAppSettings({ drawerOpenSection }).drawerOpenSections;
-    expect(one('patches:TONE3000')).toEqual(['patches:TONE3000']);
-    expect(one('none')).toEqual([]);
-    expect(one('')).toBeNull();
-    expect(one(7)).toBeNull();
-    // A list, once written, wins over the key an older build left beside it.
-    expect(
-      normalizeAppSettings({ drawerOpenSections: ['plugins'], drawerOpenSection: 'none' })
-        .drawerOpenSections,
-    ).toEqual(['plugins']);
+  it('reads the open sections of the category accordion into the open bar', () => {
+    const bar = (stored: Record<string, unknown>) => normalizeAppSettings(stored).drawerOpenBar;
+    expect(bar({ drawerOpenSections: ['plugins', 'patches:Amps'] })).toBe('patches');
+    expect(bar({ drawerOpenSections: ['plugins'] })).toBe('plugins');
+    expect(bar({ drawerOpenSections: [] })).toBeNull();
+    expect(bar({ drawerOpenSection: 'patches:TONE3000' })).toBe('patches');
+    expect(bar({ drawerOpenSection: 'none' })).toBeNull();
+    expect(bar({ drawerOpenSection: '' })).toBeNull();
+    // A bar, once written, wins over the sections an older build left beside it.
+    expect(bar({ drawerOpenBar: 'plugins', drawerOpenSections: ['patches:Amps'] })).toBe('plugins');
   });
 
-  it('keeps the closed maker groups, dropping junk and repeats', () => {
-    const stored = { drawerCollapsedMakers: ['LSP VST3', 7, '', 'Other', 'LSP VST3'] };
-    expect(normalizeAppSettings(stored).drawerCollapsedMakers).toEqual(['LSP VST3', 'Other']);
-    expect(normalizeAppSettings({}).drawerCollapsedMakers).toEqual([]);
+  it('keeps tags and favourites, dropping junk', () => {
+    const settings = normalizeAppSettings({
+      patchTags: { a: ['Live', 'Live', 3], b: [] },
+      pluginTags: 'nope',
+      favoritePatches: ['a', 7, 'a'],
+      favoritePlugins: ['vst3/Amp'],
+    });
+    expect(settings.patchTags).toEqual({ a: ['Live'], b: [] });
+    expect(settings.pluginTags).toEqual({});
+    expect(settings.favoritePatches).toEqual(['a']);
+    expect(settings.favoritePlugins).toEqual(['vst3/Amp']);
   });
 
   it('keeps a known drawer plugin size and reads anything else as small', () => {
@@ -130,18 +135,6 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({ rackPictures: 'hideAll' }).rackPictures).toBe('hideAll');
     expect(normalizeAppSettings({ rackPictures: 'hide' }).rackPictures).toBe('perModule');
     expect(normalizeAppSettings({ rackPictures: 'none' }).rackPictures).toBe('perModule');
-  });
-
-  it('keeps well-formed drawer patch orders and drops malformed entries', () => {
-    expect(
-      normalizeAppSettings({ drawerPatchOrder: { 'patches:Pedal': ['b', 'a'] } }).drawerPatchOrder,
-    ).toEqual({ 'patches:Pedal': ['b', 'a'] });
-    expect(
-      normalizeAppSettings({ drawerPatchOrder: { good: ['a'], bad: [1], worse: 'a' } })
-        .drawerPatchOrder,
-    ).toEqual({ good: ['a'] });
-    expect(normalizeAppSettings({ drawerPatchOrder: ['a'] }).drawerPatchOrder).toEqual({});
-    expect(normalizeAppSettings({}).drawerPatchOrder).toEqual({});
   });
 
   it('keeps a dismissed update version and drops non-string values', () => {

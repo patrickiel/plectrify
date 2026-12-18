@@ -81,7 +81,7 @@
 
   /** The sections' patches as one list, for everything that is about the set
       rather than the layout: which patch is active, and the next free name. */
-  const patches = $derived(sections.flatMap((s) => s.entries.map((e) => e.patch)));
+  const patches = $derived(sections.flatMap((s) => s.patches));
 
   /** Headings are worth their line only once there is more than one: a single
       one names the whole list, which the trigger already did. */
@@ -240,7 +240,7 @@
           {section.label}
         </li>
       {/if}
-      {#each section.entries as { patch: p } (p.id)}
+      {#each section.patches as p (p.id)}
         <li
           role="option"
           aria-selected={p.id === activeId}

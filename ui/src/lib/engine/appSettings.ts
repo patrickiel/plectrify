@@ -15,6 +15,7 @@ import { isMidiTrigger } from './midi';
 import { normalizePositions } from './knobLayout';
 import { isLegacyNamDefault, namDefaultKnobs } from './tone3000';
 import { normalizeHiddenPlugins } from './hiddenPlugins';
+import { normalizeTagMap } from './drawerTags';
 import {
   DEFAULT_BACKGROUND_BLUR,
   DEFAULT_BACKGROUND_HUE,
@@ -88,8 +89,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   editMode: false,
   drawerHeight: 248,
   drawerCollapsed: false,
-  drawerOpenSections: null,
-  drawerCollapsedMakers: [],
+  drawerOpenBar: null,
+  patchTags: {},
+  pluginTags: {},
+  favoritePatches: [],
+  favoritePlugins: [],
   drawerPluginSize: 'medium',
   rackPictures: 'perModule',
   rackBackground: 'none',
@@ -102,7 +106,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   rackBackgroundPulseDecay: PULSE_DECAY_MS.fallback,
   rackBackgroundPulseSensitivity: PULSE_SENSITIVITY.fallback,
   rackBackgroundFilter: 'none',
-  drawerPatchOrder: {},
   hiddenPlugins: [],
   catalogueHintDismissed: false,
   starterInstallAttempted: false,
@@ -217,34 +220,29 @@ function sceneMap(value: unknown): Record<string, string> {
   ) as Record<string, string>;
 }
 
-/** Keep only well-formed section-key → patch-id-list entries from a persisted
-    drawer order map. Ids naming deleted patches are kept — they cost nothing
-    and pruning them here would need the patch list, which settings validation
-    deliberately does not have. */
-/** Distinct non-empty strings; anything else is dropped. */
-/** The drawer's open sections. A list stored by this build is kept; failing
-    that, the one key the one-at-a-time accordion stored before it
-    (`drawerOpenSection`) becomes a list of one — `'none'` its all-closed
-    state, empty its never-chosen one. */
-function openSections(candidate: Record<string, unknown> | null): string[] | null {
-  if (Array.isArray(candidate?.drawerOpenSections)) return stringList(candidate.drawerOpenSections);
-  const legacy = candidate?.drawerOpenSection;
-  if (typeof legacy !== 'string' || legacy === '') return null;
-  return legacy === 'none' ? [] : [legacy];
+/** The drawer's open bar. A value stored by this build is kept; failing that,
+    the open sections the category accordion stored before it say which bar
+    the user was last in: Plugins when that was all that was open, Patches when
+    any patch heading was. Older still, the single `drawerOpenSection` key
+    reads the same way. A bar is always open, so a stored `none` (an earlier
+    build of this one allowed both shut) and nothing open read as not
+    chosen. */
+function openBar(candidate: Record<string, unknown> | null): AppSettings['drawerOpenBar'] {
+  const stored = candidate?.drawerOpenBar;
+  if (stored === 'patches' || stored === 'plugins') return stored;
+  const legacy = Array.isArray(candidate?.drawerOpenSections)
+    ? stringList(candidate.drawerOpenSections)
+    : typeof candidate?.drawerOpenSection === 'string' && candidate.drawerOpenSection !== ''
+      ? [candidate.drawerOpenSection]
+      : [];
+  if (legacy.some((key) => key.startsWith('patches:'))) return 'patches';
+  return legacy.includes('plugins') ? 'plugins' : null;
 }
 
+/** Distinct non-empty strings; anything else is dropped. */
 function stringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((v): v is string => typeof v === 'string' && v !== ''))];
-}
-
-function patchOrderMap(value: unknown): Record<string, string[]> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([, ids]) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
-      .map(([key, ids]) => [key, [...(ids as string[])]]),
-  );
 }
 
 /** Action keys a MIDI binding may be stored under: index-based rig/scene
@@ -380,8 +378,11 @@ export function normalizeAppSettings(value: unknown): AppSettings {
         )
       : DEFAULT_APP_SETTINGS.drawerHeight,
     drawerCollapsed: bool(candidate?.drawerCollapsed, DEFAULT_APP_SETTINGS.drawerCollapsed),
-    drawerOpenSections: openSections(candidate as Record<string, unknown> | null),
-    drawerCollapsedMakers: stringList(candidate?.drawerCollapsedMakers),
+    drawerOpenBar: openBar(candidate as Record<string, unknown> | null),
+    patchTags: normalizeTagMap(candidate?.patchTags),
+    pluginTags: normalizeTagMap(candidate?.pluginTags),
+    favoritePatches: stringList(candidate?.favoritePatches),
+    favoritePlugins: stringList(candidate?.favoritePlugins),
     drawerPluginSize:
       (['small', 'medium', 'large', 'xlarge'] as const).find(
         (size) => size === candidate?.drawerPluginSize,
@@ -406,7 +407,6 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       candidate?.rackBackgroundPulseSensitivity,
     ),
     rackBackgroundFilter: normalizeBackgroundFilter(candidate?.rackBackgroundFilter),
-    drawerPatchOrder: patchOrderMap(candidate?.drawerPatchOrder),
     hiddenPlugins: normalizeHiddenPlugins(candidate?.hiddenPlugins),
     catalogueHintDismissed: bool(
       candidate?.catalogueHintDismissed,

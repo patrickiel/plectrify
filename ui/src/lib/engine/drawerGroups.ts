@@ -1,85 +1,30 @@
-import { TONE3000_HEADING, tone3000Category } from './tone3000';
-import type { CataloguePackage, CategoryNode } from './catalogue';
-import { groupByCategory } from './catalogue';
+import { tone3000Category } from './tone3000';
+import type { CataloguePackage } from './catalogue';
+import { byName } from './patches';
 import type { Patch, PluginInfo } from './types';
 
 /**
- * Grouping for the edit-mode module drawer: which heading a patch files under,
+ * Grouping for the edit-mode module drawer: which heading a patch sits under,
  * and how the plugin list buckets by manufacturer. Pure functions over the
  * lists the UI already holds — patches, plugins, catalogue — so the drawer
  * component stays presentation and this stays testable.
+ *
+ * **Every heading is automatic.** Nobody files anything: a patch is either
+ * the user's own, a TONE3000 download (by its gear), or part of a pack (by the
+ * package that installed it), and a plugin sits under its maker. What the user
+ * adds on top is tags, which filter rather than file (drawerTags.ts). Headings
+ * used to be typed categories with hand-ordered tiles under each; that was a
+ * second filing system to keep tidy, and it is the whole of what this
+ * replaced.
  */
-
-/** The heading for patches no category can be derived for. Deliberately not
-    `catalogue.UNCATEGORISED` ("More downloads") — that copy is about things
-    still to be fetched, and everything in the drawer is already here. */
-export const DRAWER_UNCATEGORISED = 'Uncategorised';
 
 /** Manufacturer heading for plugins that report no vendor. Also absorbs
     single-plugin vendors, so a big plugin folder stays a short list of real
     groups instead of a column of one-item headings. Sorts last. */
 export const UNKNOWN_MAKER = 'Other';
 
-/** How a heading path reads (and is written) as one string: the same " / "
-    the drawer prints between segments. A stored `Patch.category` containing
-    it is a path — which is what lets a reorder drag dropped on a nested
-    section ("TONE3000 / Pedal") re-file the patch to exactly that section,
-    and lets the tag editor reach nested headings by typing what the drawer
-    shows. */
-export const CATEGORY_PATH_SEPARATOR = ' / ';
-
-/** How a heading path is named in stored state — the drawer's open section and
-    its per-section hand order, both of which live in `settings.json`.
-
-    Joined with the same `/` a category is written with, and that is what makes
-    it unambiguous: a segment cannot contain one, because `splitCategoryPath`
-    is what splits on it. It replaced a NUL, which was unambiguous in the same
-    way but is a control character in every store the key passes through — a
-    JSON document, a settings file, a DOM attribute — and needed nothing to go
-    wrong to be worth removing. */
-export const SECTION_KEY_SEPARATOR = '/';
-
-/** The key naming one patch heading. `patches:` distinguishes it from the
-    plugins section, which is the one key that names no path. */
-export function patchSectionKey(path: readonly string[]): string {
-  return `patches:${path.join(SECTION_KEY_SEPARATOR)}`;
-}
-
-/** The key of the heading one level up, or undefined for a root — what
-    closing a nested section hands the open state back to. */
-export function parentSectionKey(path: readonly string[]): string | undefined {
-  return path.length > 1 ? patchSectionKey(path.slice(0, -1)) : undefined;
-}
-
-/** Whether `openKey` names this section or something under it — the test for
-    "draw this row open", since the stored key names the deepest open heading
-    and every ancestor of it is open with it. The separator is what keeps this
-    a prefix check rather than a path walk, and what stops "Amps" from
-    claiming "Amps Extra". */
-export function isSectionOnBranch(sectionKey: string, openKey: string): boolean {
-  return openKey === sectionKey || openKey.startsWith(`${sectionKey}${SECTION_KEY_SEPARATOR}`);
-}
-
-/** A stored category string back into a heading path. Reading is deliberately
-    looser than writing: any slash splits, with or without spaces around it —
-    "Test/Sub" typed into the tag editor names the same path as the
-    "Test / Sub" the drawer prints — and the " · " older patches were stored
-    under still splits too. Empty segments are dropped so a stray separator
-    cannot produce a heading with no name; an all-separator string counts as
-    no category at all. */
-export function splitCategoryPath(category: string): string[] {
-  return category
-    .split(/[/·]/)
-    .map((segment) => segment.trim())
-    .filter(Boolean);
-}
-
-/** A patch paired with the heading path it files under, resolved once so the
-    grouping and the tiles read the same answer. */
-export interface DrawerPatch {
-  patch: Patch;
-  category: string[];
-}
+/** The heading for the patches the user saved. */
+export const MY_PATCHES_HEADING = 'My patches';
 
 /** What a catalogue package put in the drawer: the pack patches it installed
     and the plugins it registered. Empty for a package the drawer has nothing
@@ -136,142 +81,69 @@ function packageForPatch(
   );
 }
 
-/** The heading path a patch files under. First answer wins:
+/** Which automatic heading a patch sits under. */
+export type PatchHeadingKind = 'mine' | 'tone3000' | 'pack';
 
-    1. The category written on the patch itself.
-    2. A TONE3000 patch's gear, under a TONE3000 heading — a downloaded tone
-       arrives with no category and no package of its own, and filing twenty of
-       them under "Uncategorised" would bury them. The two-level path costs no
-       UI: the drawer already renders category paths as a tree.
-    3. `DRAWER_UNCATEGORISED`.
-
-    Nothing is inherited — not from the package a pack patch was installed by,
-    and not from the one its plugin came from. A patch says where it files or
-    it lands in the uncategorised row at the top of the drawer, in sight and
-    ready to be filed by hand. That is the whole rule, and it reads the same
-    for a patch the user saved and one a pack shipped: a pack that wants a
-    heading writes `category` into its `patch.json` like anyone else, which is
-    one visible field in the document instead of an answer assembled from the
-    catalogue at read time.
-
-    Never returns an empty path: a category of nothing but separators falls
-    through rather than producing a heading with no name. */
-export function patchCategory(patch: Patch): string[] {
-  const own = patch.category?.trim();
-  if (own) {
-    const path = splitCategoryPath(own);
-    if (path.length > 0) return path;
-  }
-
-  // After the patch's own choice, so refiling a downloaded tone still wins.
-  if (patch.tone3000) return tone3000Category(patch.tone3000);
-
-  return [DRAWER_UNCATEGORISED];
-}
-
-/** The heading the catalogue files effect plugins under, pinned by name right
-    behind TONE3000 — the rule is the user's ("effects third"), not derived. */
-const EFFECTS_HEADING = 'Effects';
-
-/** The drawer's patch tree: `groupByCategory` over patches with their resolved
-    headings, then the root headings put in the drawer's fixed reading order —
-    TONE3000 first, Effects second, the catalogue's other headings next, the
-    headings the user made up after those, `DRAWER_UNCATEGORISED` last (the
-    drawer hoists it out to the resolved row *above* every section, so last
-    here is first on screen). The sort is stable, so catalogue order survives
-    within the catalogue run and first-appearance order within the user's. */
-export function groupPatches(
-  patches: readonly Patch[],
-  packages: readonly CataloguePackage[],
-): CategoryNode<DrawerPatch>[] {
-  const entries = patches.map((patch) => ({
-    patch,
-    category: patchCategory(patch),
-  }));
-  // Case-folded like the grouping itself: a hand-typed "effects" heading is
-  // the Effects section, pinned where Effects is pinned.
-  const catalogueRoots = new Set(
-    packages.map((pkg) => pkg.category[0]?.toLowerCase()).filter(Boolean),
-  );
-  const rank = (node: CategoryNode<DrawerPatch>) => {
-    const root = node.category.toLowerCase();
-    return root === TONE3000_HEADING.toLowerCase()
-      ? 0
-      : root === EFFECTS_HEADING.toLowerCase()
-        ? 1
-        : catalogueRoots.has(root)
-          ? 2
-          : root !== DRAWER_UNCATEGORISED.toLowerCase()
-            ? 3
-            : 4;
-  };
-  return [...groupByCategory(entries)].sort((a, b) => rank(a) - rank(b));
-}
-
-/** One heading's patches, the tree flattened depth-first with each node's own
-    entries kept at its own level — the shape both the drawer's accordion and a
-    module's patch menu list. `key` is stable for a heading path (the drawer
-    persists the open section under it, and it keys the hand order); `label` is
-    the path as the UI prints it. */
+/** One heading's patches — the shape both the drawer and a module's patch
+    menu list. `key` is stable for a heading; `label` is how a menu prints it.
+    A TONE3000 heading also carries its gear alone (`detail`), since the
+    drawer draws TONE3000's wordmark in place of the word. */
 export interface PatchGroup {
   key: string;
+  kind: PatchHeadingKind;
   label: string;
-  path: string[];
-  entries: DrawerPatch[];
+  detail?: string;
+  patches: Patch[];
 }
 
-/** The patch tree as a flat list of headings, deepest last within a branch.
-    Empty nodes are dropped — a parent that only exists to hold subsections is
-    a heading with nothing under it. Shared so the drawer's sections and a
-    module's patch menu can never disagree about what a heading contains. */
-export function flattenPatchGroups(
-  nodes: readonly CategoryNode<DrawerPatch>[],
-  out: PatchGroup[] = [],
-): PatchGroup[] {
-  for (const node of nodes) {
-    if (node.entries.length > 0)
-      out.push({
-        key: patchSectionKey(node.path),
-        label: node.path.join(CATEGORY_PATH_SEPARATOR),
-        path: [...node.path],
-        entries: node.entries,
-      });
-    flattenPatchGroups(node.children, out);
+/** The heading a patch sits under. First answer wins:
+
+    1. A TONE3000 download, by its gear — "TONE3000 · Amp + Cab". Before the
+       pack test, though no pack ships one: a tone's credit is what the
+       heading is for.
+    2. A pack's patch (`readOnly`), by the package that installed it —
+       "Pack · JTM45". A pack this build's catalogue does not list (withdrawn
+       since it was installed) still sits with the packs, under "Packs".
+    3. Everything else is the user's own: "My patches". */
+export function patchHeading(
+  patch: Patch,
+  packages: readonly CataloguePackage[],
+): Omit<PatchGroup, 'patches'> {
+  if (patch.tone3000) {
+    const [root, gear] = tone3000Category(patch.tone3000);
+    return { key: `tone3000:${gear}`, kind: 'tone3000', label: `${root} · ${gear}`, detail: gear };
   }
-  return out;
+  if (patch.readOnly) {
+    const pkg = packageForPatch(patch, packages);
+    return pkg
+      ? { key: `pack:${pkg.id}`, kind: 'pack', label: `Pack · ${pkg.name}` }
+      : { key: 'pack:', kind: 'pack', label: 'Packs' };
+  }
+  return { key: 'mine', kind: 'mine', label: MY_PATCHES_HEADING };
 }
 
-/** The headings a list of patches falls under, each already in the user's hand
-    order — `groupPatches` and `flattenPatchGroups` and `orderPatchEntries` in
-    one call, which is the whole of what a patch menu needs. The drawer keeps
-    its own composition because it interleaves plugin sections and has a
-    reorder drag mid-flight to splice in. */
+const headingCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+/** The patches under their headings, in the drawer's reading order: the
+    user's own first (what they made is what they reach for), then TONE3000
+    by gear, then the packs, each run A–Z by heading. Within a heading the
+    patches sort by name — a pack's authored `order` first, as everywhere
+    (`byName`). */
 export function patchGroups(
   patches: readonly Patch[],
   packages: readonly CataloguePackage[],
-  order: Readonly<Record<string, string[]>> = {},
 ): PatchGroup[] {
-  return flattenPatchGroups(groupPatches(patches, packages)).map((group) => ({
-    ...group,
-    entries: orderPatchEntries(group.entries, order[group.key]),
-  }));
-}
-
-/** A section's entries under the user's hand order: ids the order names come
-    first, in that order; everything the order does not know keeps its incoming
-    (name-sorted) order behind them, so a freshly saved patch appears without
-    the stored order having to be touched. Ids naming patches no longer in the
-    section are skipped. */
-export function orderPatchEntries(
-  entries: readonly DrawerPatch[],
-  order: readonly string[] | undefined,
-): DrawerPatch[] {
-  if (!order || order.length === 0) return [...entries];
-  const rank = new Map(order.map((id, i) => [id, i]));
-  const known = entries.filter((e) => rank.has(e.patch.id));
-  const unknown = entries.filter((e) => !rank.has(e.patch.id));
-  known.sort((a, b) => rank.get(a.patch.id)! - rank.get(b.patch.id)!);
-  return [...known, ...unknown];
+  const groups = new Map<string, PatchGroup>();
+  for (const patch of patches) {
+    const heading = patchHeading(patch, packages);
+    const group = groups.get(heading.key);
+    if (group) group.patches.push(patch);
+    else groups.set(heading.key, { ...heading, patches: [patch] });
+  }
+  const rank = { mine: 0, tone3000: 1, pack: 2 } as const;
+  return [...groups.values()]
+    .map((group) => ({ ...group, patches: [...group.patches].sort(byName) }))
+    .sort((a, b) => rank[a.kind] - rank[b.kind] || headingCollator.compare(a.label, b.label));
 }
 
 const pluginNameCollator = new Intl.Collator(undefined, {

@@ -84,8 +84,7 @@ export interface StoredPatch {
   texture?: ModuleTexture | typeof STORED_NONE;
   picture?: ModulePicture;
   knobs: Patch['knobs'];
-  /** The drawer heading the user filed this patch under. See `Patch.category`;
-      absent means the heading is derived from the catalogue instead. */
+  /** A heading from before tags, read as a tag. See `Patch.category`. */
   category?: string;
   /** Where this patch sorts within its drawer heading. See `Patch.order` —
       a pack authoring field, absent from anything the app writes. */
