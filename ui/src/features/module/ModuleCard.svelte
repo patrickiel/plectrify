@@ -692,7 +692,30 @@
         style:height={hasCover ? `${COVER_HEIGHT_PX}px` : undefined}
         bind:clientWidth={coverWidth}
       >
-        {#if hasCover}
+        {#if hasCover && !editing}
+          <!-- Perform mode (#112): the cover is the module's footswitch. It is
+             the biggest target on the card and the one a player hits without
+             looking, so it does the one thing a card does on stage — turn the
+             module on or off, exactly as the power switch in the header does.
+             Nothing that opens a window: an editor or a browser tab over the
+             rack mid-song is a stage accident. Hovering it lights the power
+             switch the way hovering the switch itself does, so what a click
+             will do is on screen before it happens. -->
+          <button
+            type="button"
+            class="cover-art cover-power"
+            onclick={() => onBypass(!module.bypassed)}
+            disabled={bypassPending}
+            aria-pressed={!module.bypassed}
+            aria-label={module.bypassed ? 'Turn on' : 'Turn off'}
+          >
+            {#if artwork}
+              {@render artworkImage()}
+            {:else}
+              {@render pluginImage()}
+            {/if}
+          </button>
+        {:else if hasCover}
           {#if artwork}
             <!-- The tone's own photograph, on the card rather than in the hover
                dock: it is what the module *is*, and a picture of the amp is
@@ -707,10 +730,8 @@
                at, so clicking the amp opens TONE3000's catalogue to swap it.
                The tone's own page stays one click away on the T3K mark in the
                header. No tooltip: a caption over the picture covered the card
-               next to it. In perform mode it is an inert picture: the cover is
-               the biggest target on the card, right above the knobs, and a
-               window opening mid-song is the last thing a player wants. -->
-            {#if onBrowseTone3000 && editing}
+               next to it. -->
+            {#if onBrowseTone3000}
               <button
                 type="button"
                 class="cover-art"
@@ -729,12 +750,10 @@
                sits; the cover is widened to its proportions (`coverFloor`),
                since an editor cropped to its middle is a few unreadable knobs.
                It is the plugin's, shared by every module hosting it and
-               managed from the drawer. Clicking it opens the plugin's editor,
-               the way the tone's photo opens the tone's page; a missing
-               plugin has no editor, and its picture stays inert — as it does
-               in perform mode (#112), where an editor window opening over the
-               rack because a knob was missed is a stage accident. -->
-            {#if module.missing || !editing}
+               managed from the drawer. In edit mode clicking it opens the
+               plugin's editor; a missing plugin has no editor, and its
+               picture stays inert. -->
+            {#if module.missing}
               <span class="cover-art">
                 {@render pluginImage()}
               </span>
@@ -1776,6 +1795,23 @@
   button.cover-art {
     cursor: pointer;
   }
+  button.cover-art:disabled {
+    cursor: progress;
+  }
+  /* The perform-mode cover is the power switch's twin (#112): under the
+     pointer it gets the switch's accent ring, and the switch itself lights
+     exactly as when it is hovered directly (see the bypass rules below). */
+  button.cover-power {
+    transition:
+      opacity 0.3s ease,
+      filter 0.3s ease,
+      box-shadow 150ms ease;
+  }
+  button.cover-power:enabled:hover,
+  button.cover-power:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+    outline: none;
+  }
   button.cover-art:hover img {
     opacity: 0.9;
   }
@@ -2568,12 +2604,16 @@
      focus. Prefixed with the module hover/focus so it out-specifies the
      revealed backing rule above. */
   .module-panel:hover .bypass-wrap:hover input[type='checkbox'],
+  .module-panel:has(.cover-power:enabled:hover) .bypass-wrap input[type='checkbox'],
+  .module-panel:has(.cover-power:focus-visible) .bypass-wrap input[type='checkbox'],
   .module-panel:has(:focus-visible) .bypass-wrap input[type='checkbox']:focus-visible {
     background-color: color-mix(in srgb, var(--color-accent) 18%, var(--color-panel-solid));
     border-color: var(--color-accent);
     box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 30%, transparent);
   }
   .module-panel:hover .bypass-wrap:hover .bypass-icon,
+  .module-panel:has(.cover-power:enabled:hover) .bypass-icon,
+  .module-panel:has(.cover-power:focus-visible) .bypass-icon,
   .module-panel:has(:focus-visible)
     .bypass-wrap
     input[type='checkbox']:focus-visible
