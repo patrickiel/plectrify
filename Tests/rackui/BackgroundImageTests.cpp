@@ -53,6 +53,64 @@ namespace
         check (tall.getWidth() == 900 && tall.getHeight() == 506 && tall.getY() == 547, "a tall picture is cropped top and bottom");
     }
 
+    /** A JPEG's first bytes with an EXIF APP1 carrying one Orientation entry. */
+    juce::MemoryBlock exifJpeg (int orientation, bool littleEndian)
+    {
+        juce::MemoryOutputStream out;
+        const auto u16 = [&] (int v, bool little)
+        {
+            out.writeByte ((char) (little ? v & 0xff : (v >> 8) & 0xff));
+            out.writeByte ((char) (little ? (v >> 8) & 0xff : v & 0xff));
+        };
+        const auto u32 = [&] (int v, bool little)
+        {
+            for (int i = 0; i < 4; ++i)
+                out.writeByte ((char) ((v >> (8 * (little ? i : 3 - i))) & 0xff));
+        };
+        u16 (0xffd8, false);
+        u16 (0xffe1, false);
+        u16 (2 + 6 + 8 + 2 + 12 + 4, false);
+        out.write ("Exif\0\0", 6);
+        out.write (littleEndian ? "II" : "MM", 2);
+        u16 (42, littleEndian);
+        u32 (8, littleEndian);
+        u16 (1, littleEndian);
+        u16 (0x0112, littleEndian);
+        u16 (3, littleEndian);
+        u32 (1, littleEndian);
+        u16 (orientation, littleEndian);
+        u16 (0, littleEndian);
+        u32 (0, littleEndian);
+        u16 (0xffda, false);
+        return out.getMemoryBlock();
+    }
+
+    void testOrientation()
+    {
+        using S = BackgroundImageStore;
+        for (const bool little : { true, false })
+        {
+            const auto jpeg = exifJpeg (6, little);
+            check (S::exifOrientation (jpeg.getData(), jpeg.getSize()) == 6, "the EXIF orientation is read in either byte order");
+        }
+        const char plain[] = { (char) 0xff, (char) 0xd8, (char) 0xff, (char) 0xda, 0, 2 };
+        check (S::exifOrientation (plain, sizeof (plain)) == 1, "a JPEG without EXIF is upright");
+        check (S::exifOrientation ("not a jpeg", 10) == 1, "something else is upright");
+
+        // A 4×2 picture, red at its top-left corner.
+        juce::Image picture (juce::Image::RGB, 4, 2, true);
+        picture.setPixelAt (0, 0, juce::Colours::red);
+        const auto red = [] (const juce::Image& image, int x, int y) { return image.getPixelAt (x, y).getRed() > 200; };
+
+        const auto turned = S::applyOrientation (picture, 6);
+        check (turned.getWidth() == 2 && turned.getHeight() == 4, "a quarter turn swaps width and height");
+        check (red (turned, 1, 0), "a quarter turn clockwise moves the top-left to the top-right");
+        const auto back = S::applyOrientation (picture, 8);
+        check (red (back, 0, 3), "a quarter turn anticlockwise moves the top-left to the bottom-left");
+        check (red (S::applyOrientation (picture, 3), 3, 1), "a half turn moves the top-left to the bottom-right");
+        check (S::applyOrientation (picture, 1).getBounds() == picture.getBounds(), "upright is left alone");
+    }
+
     void testRoundTrip()
     {
         const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
@@ -144,6 +202,8 @@ namespace
             juce::ignoreUnused (lo, hi);
         }
 
+        check (tap.analyse().level == 0.0f, "nothing pushed since the last frame reads as silence, not the last sound");
+
         feed (tap, 440.0, 0.0f, rate);
         const auto silent = tap.analyse();
         check (silent.level == 0.0f && silent.levels[(size_t) loudestBand (silent)] == 0.0f, "silence reads as nothing");
@@ -158,6 +218,7 @@ int main()
 {
     testServedNames();
     testGeometry();
+    testOrientation();
     testRoundTrip();
     testSpectrum();
 

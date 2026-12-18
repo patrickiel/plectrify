@@ -112,13 +112,12 @@ std::optional<juce::WebBrowserComponent::Resource> provideUiResource (const juce
     }
 
     // The user's own rack backgrounds (issue #92), served the same way and
-    // under the same rule: only the names the store writes.
-    if (rel.startsWith (BackgroundImageStore::servedPrefix))
+    // under the same rule: only the names the store writes. The built-in
+    // pictures share the prefix (ui/public/backgrounds/), so any other name
+    // falls through to the bundled UI below.
+    if (const auto name = rel.fromFirstOccurrenceOf (BackgroundImageStore::servedPrefix, false, false);
+        rel.startsWith (BackgroundImageStore::servedPrefix) && BackgroundImageStore::isServedName (name))
     {
-        const auto name = rel.fromFirstOccurrenceOf (BackgroundImageStore::servedPrefix, false, false);
-        if (! BackgroundImageStore::isServedName (name))
-            return std::nullopt;
-
         juce::MemoryBlock picture;
         if (! appDataDir().getChildFile ("backgrounds").getChildFile (name).loadFileAsData (picture))
             return std::nullopt;

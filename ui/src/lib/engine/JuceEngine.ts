@@ -618,6 +618,10 @@ export class JuceEngine implements EngineBridge {
   // the next launch can restore the session. Capture requests stay serialized
   // behind the JUCE event bridge. Starts busy until the restore finishes.
   private busy = true;
+  // Writes to a saved rig's file run one after another, so a background
+  // change (read, edit one field, write) can never interleave with Update rig
+  // and put the old modules back.
+  private rigFileWrites: Promise<unknown> = Promise.resolve();
   private busyListeners = new Set<(state: EngineBusyState) => void>();
   private rackLoading: RackLoadingProgress | undefined;
   private sessionReady = false;
@@ -1882,6 +1886,10 @@ export class JuceEngine implements EngineBridge {
   async updateRig(rigId: string): Promise<boolean> {
     const entry = this.rigEntries.find((e) => e.id === rigId);
     if (!entry) return false;
+    return this.queueRigWrite(() => this.writeUpdatedRig(entry));
+  }
+
+  private async writeUpdatedRig(entry: RigEntry): Promise<boolean> {
     // Snapshot before the capture: drift raised during the disk round-trip
     // was not captured and must stay flagged.
     const toneEpoch = this.toneDirtyEpoch;
@@ -2730,7 +2738,13 @@ export class JuceEngine implements EngineBridge {
     this.emitRigBackground();
     this.markSessionDirty(0);
     const entry = rigId ? this.rigEntries.find((e) => e.id === rigId) : undefined;
-    if (entry) void this.writeRigBackground(entry, next);
+    if (entry) void this.queueRigWrite(() => this.writeRigBackground(entry, next));
+  }
+
+  private queueRigWrite<T>(write: () => Promise<T>): Promise<T> {
+    const run = this.rigFileWrites.then(write, write);
+    this.rigFileWrites = run.catch(() => {});
+    return run;
   }
 
   private emitRigBackground(): void {

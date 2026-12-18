@@ -130,6 +130,10 @@ export class BackgroundRenderer {
   destroy(): void {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    // A picture still decoding must not land on the lost context below and
+    // report itself as failed to a page that has moved on.
+    this.imageToken++;
+    this.onImageFailed = undefined;
     this.canvas.removeEventListener('webglcontextlost', this.onLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     // Hand the context back now rather than when the canvas is collected: a

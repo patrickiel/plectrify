@@ -3670,7 +3670,12 @@ void PlectrifyEngine::handleChooseBackgroundImage()
         if (file == juce::File() || ! file.existsAsFile())
             return;   // Cancel
 
-        const auto picture = juce::ImageFileFormat::loadFrom (file);
+        juce::MemoryBlock data;
+        if (! file.loadFileAsData (data))
+            return safe->emitBackgroundImages ({}, "unreadable");
+        const auto picture = BackgroundImageStore::applyOrientation (
+            juce::ImageFileFormat::loadFrom (data.getData(), data.getSize()),
+            BackgroundImageStore::exifOrientation (data.getData(), data.getSize()));
         if (! picture.isValid())
             return safe->emitBackgroundImages ({}, "unreadable");
 

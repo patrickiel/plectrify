@@ -56,7 +56,15 @@ public:
     }
 
     /** Message thread. The page arms this while a live background is showing. */
-    void setArmed (bool shouldArm) noexcept { armed.store (shouldArm, std::memory_order_relaxed); }
+    void setArmed (bool shouldArm) noexcept
+    {
+        // Arming starts from silence, not from whatever was playing when it
+        // was last disarmed.
+        if (shouldArm && ! armed.load (std::memory_order_relaxed))
+            for (auto& sample : ring)
+                sample.store (0.0f, std::memory_order_relaxed);
+        armed.store (shouldArm, std::memory_order_relaxed);
+    }
     bool isArmed() const noexcept { return armed.load (std::memory_order_relaxed); }
 
     /** Any thread; called from prepareToPlay. */
@@ -79,6 +87,7 @@ public:
             w = (w + 1) & (ringSize - 1);
         }
         writePos.store (w, std::memory_order_release);
+        blocksPushed.fetch_add (1, std::memory_order_release);
     }
 
     struct Bands
@@ -87,9 +96,17 @@ public:
         float level = 0.0f;
     };
 
-    /** Message thread. */
+    /** Message thread. Nothing pushed since the last call reads as silence:
+        when the host stops calling the audio callback (transport stopped,
+        device closed, graph suspended) the ring still holds the last sound,
+        and re-analysing it would keep the background moving. */
     Bands analyse()
     {
+        const auto pushed = blocksPushed.load (std::memory_order_acquire);
+        if (pushed == lastAnalysedBlocks)
+            return {};
+        lastAnalysedBlocks = pushed;
+
         work.resize ((size_t) fftSize);
         const int end = writePos.load (std::memory_order_acquire);
         double sumSquares = 0.0;
@@ -179,6 +196,8 @@ private:
     static constexpr int ringSize = fftSize * 2;
     std::array<std::atomic<float>, ringSize> ring;
     std::atomic<int> writePos { 0 };
+    std::atomic<juce::uint32> blocksPushed { 0 };
+    juce::uint32 lastAnalysedBlocks = 0;      // message thread only
     std::atomic<bool> armed { false };
     std::atomic<double> sampleRate { 48000.0 };
     std::vector<std::complex<float>> work;   // message thread only

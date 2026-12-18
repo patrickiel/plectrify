@@ -72,6 +72,14 @@ public:
         ratio — what the picker's 16:9 tile shows of it. */
     static juce::Rectangle<int> previewCrop (int width, int height);
 
+    /** The EXIF orientation (1–8) of a JPEG's bytes, or 1 when it carries none.
+        A phone stores a portrait photo's pixels sideways and says so here;
+        JUCE's decoder does not read it. */
+    static int exifOrientation (const void* data, size_t size);
+
+    /** `picture` turned upright for an EXIF orientation. */
+    static juce::Image applyOrientation (const juce::Image& picture, int orientation);
+
 private:
     static bool writeJpeg (const juce::Image& image, const juce::File& target, float quality);
     static bool writePreview (const juce::Image& image, const juce::File& target);

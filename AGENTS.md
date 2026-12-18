@@ -2179,7 +2179,7 @@ as are AU and CLAP hosting.
   `Plectrify.StaleScanEntries` (which known entries a rescan of their file did
   not find again — the ghost a plugin rebuilt under a new ID leaves, issue #94)
   and `Plectrify.BackgroundImages` (the rack background store's served names,
-  scaling and preview crop, and `SpectrumTap`'s bands against synthetic tones).
+  scaling, preview crop and EXIF orientation, and `SpectrumTap`'s bands against synthetic tones).
   Build the targets (`PlectrifyTests`, `PlectrifyRackTests`) then run
   `ctest --test-dir build -C Debug --output-on-failure` (ctest sits beside the
   VS-bundled cmake). `pnpm app --dist` and both release scripts run these
