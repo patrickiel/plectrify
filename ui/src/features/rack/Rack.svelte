@@ -8,7 +8,7 @@
     SwapIcon,
     TrashIcon,
   } from 'phosphor-svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { cubicOut } from 'svelte/easing';
@@ -573,6 +573,29 @@
   const groups = $derived([...routing.groups].sort((a, b) => a.position - b.position));
   const hasSplit = $derived(groups.length > 0);
   const rackIsEmpty = $derived(rack.length === 0 && !hasSplit);
+  /** Whether the empty rack is drawn. It follows `rackIsEmpty`, except that
+      it waits for the last card's exit to play out: drawn at once, the empty
+      drop zone stood beside the card still leaving, and the trunk — centred
+      on the taller card — ran past the plugs above them until it had gone.
+      The card's `outroend` shows it (`settleEmptyRack`); the timer is only
+      the fallback for a rack emptied with no card leaving. Starts as the rack
+      is, so one that opens empty shows so at once. */
+  let emptyRackShown = $state(untrack(() => rackIsEmpty));
+  // Effect: a timer — the fallback for an emptied rack whose last card played
+  // no exit transition, so the empty state cannot wait on one forever.
+  $effect(() => {
+    if (!rackIsEmpty) {
+      emptyRackShown = false;
+      return;
+    }
+    if (emptyRackShown) return;
+    const timer = setTimeout(() => (emptyRackShown = true), moduleRevealMs + 400);
+    return () => clearTimeout(timer);
+  });
+
+  function settleEmptyRack() {
+    if (rackIsEmpty) emptyRackShown = true;
+  }
   const serial = $derived(rack.filter((m) => !m.laneId));
   // Serial modules ahead of the first split — the whole chain when unsplit.
   const headSegment = $derived(serial.slice(0, groups[0]?.position ?? serial.length));
@@ -1208,10 +1231,13 @@
   // fade — width alone would leave a 1rem hole until unmount. `min-width: 0`
   // overrides the flex item's implicit min-content floor, without which the
   // width animation would be clamped and never actually shrink.
+  /** How long a module card takes to arrive or leave (moduleReveal). */
+  const moduleRevealMs = $derived(prefersReducedMotion.current ? 0 : 240);
+
   function moduleReveal(node: Element) {
     const width = (node as HTMLElement).offsetWidth;
     return {
-      duration: prefersReducedMotion.current ? 0 : 240,
+      duration: moduleRevealMs,
       easing: cubicOut,
       css: (t: number, u: number) =>
         `overflow: hidden; min-width: 0; width: ${t * width}px; margin-right: calc(${u} * (var(--rack-gap) * -1)); opacity: ${t};`,
@@ -1887,7 +1913,11 @@
        reproduces the row's own gap so the layout is unchanged at rest. -->
             {#snippet cardRow(segment: RackModule[], startPosition: number, nextGroupId?: string)}
               {#each segment as m, i (moduleRenderKey(segment, m, i))}
-                <div class="flex flex-none items-center gap-(--rack-gap)" transition:moduleReveal>
+                <div
+                  class="flex flex-none items-center gap-(--rack-gap)"
+                  transition:moduleReveal
+                  onoutroend={settleEmptyRack}
+                >
                   {@render card(m)}
                   {@render insertGap(
                     {
@@ -1909,7 +1939,11 @@
                 segment[0],
               ])}
               {#each segment as m, i (moduleRenderKey(segment, m, i))}
-                <div class="flex flex-none items-center gap-(--rack-gap)" transition:moduleReveal>
+                <div
+                  class="flex flex-none items-center gap-(--rack-gap)"
+                  transition:moduleReveal
+                  onoutroend={settleEmptyRack}
+                >
                   {@render card(m)}
                   {@render insertGap({ laneId, beforeModuleId: segment[i + 1]?.id }, undefined, [
                     m,
@@ -1922,15 +1956,16 @@
             <!-- Scrolling/padding live outside the route canvas so 50% means the same
        signal centre for the serial line, module cards, and split mask. -->
             <div
-              class={['rack-canvas m-auto pt-4 pb-12', rackIsEmpty && 'w-full']}
+              class={['rack-canvas m-auto pt-4 pb-12', emptyRackShown && 'w-full']}
               style:zoom={rackZoom}
             >
               <div
                 class={[
                   'rack-flow',
                   {
-                    'rack-flow-empty': rackIsEmpty,
-                    'rack-flow-unplugged': rackIsEmpty && !starterInstalling && plugins.length > 0,
+                    'rack-flow-empty': emptyRackShown,
+                    'rack-flow-unplugged':
+                      emptyRackShown && !starterInstalling && plugins.length > 0,
                   },
                 ]}
                 style:--route-thickness="{routeGrid.thickness}px"
@@ -1944,7 +1979,7 @@
                   IN
                 </div>
 
-                {#if rackIsEmpty}
+                {#if emptyRackShown}
                   {#if starterInstalling}
                     <!-- A first run, with the starter bundle downloading. It
                          takes minutes, nobody asked for it, and the drawer is
