@@ -171,8 +171,8 @@ font files themselves, not to Plectrify.
 
 ## Rack background pictures
 
-The photographed surfaces among the rack's background pictures (wood, metal,
-brick and concrete) are textures from **Poly Haven**
+The photographed surfaces among the rack's background pictures (wood, steel
+and brick) are textures from **Poly Haven**
 (<https://polyhaven.com>), released under CC0 1.0
 (<https://creativecommons.org/publicdomain/zero/1.0/>): dedicated to the public
 domain, free to redistribute and modify, no attribution required. They are

@@ -93,47 +93,7 @@ export const BUILTIN_BACKGROUNDS: readonly BuiltinBackground[] = [
   { id: 'builtin:wood-table-001', name: 'Red stain', file: 'wood-table-001', group: 'wood' },
   { id: 'builtin:coated-pine', name: 'Pine', file: 'coated-pine', group: 'wood' },
   { id: 'builtin:blue-metal-plate', name: 'Blue steel', file: 'blue-metal-plate', group: 'metal' },
-  { id: 'builtin:dark-brick-wall', name: 'Dark brick', file: 'dark-brick-wall', group: 'wall' },
   { id: 'builtin:red-brick', name: 'Red brick', file: 'red-brick', group: 'wall' },
-  { id: 'builtin:brick-wall-001', name: 'Brick wall', file: 'brick-wall-001', group: 'wall' },
-  { id: 'builtin:white-bricks', name: 'White brick', file: 'white-bricks', group: 'wall' },
-  { id: 'builtin:painted-brick', name: 'Painted brick', file: 'painted-brick', group: 'wall' },
-  { id: 'builtin:factory-brick', name: 'Factory brick', file: 'factory-brick', group: 'wall' },
-  { id: 'builtin:whitewashed-brick', name: 'Whitewash', file: 'whitewashed-brick', group: 'wall' },
-  {
-    id: 'builtin:herringbone-brick',
-    name: 'Brick herringbone',
-    file: 'herringbone-brick',
-    group: 'wall',
-  },
-  { id: 'builtin:concrete-wall-001', name: 'Concrete', file: 'concrete-wall-001', group: 'wall' },
-  {
-    id: 'builtin:brushed-concrete',
-    name: 'Brushed concrete',
-    file: 'brushed-concrete',
-    group: 'wall',
-  },
-  {
-    id: 'builtin:smooth-concrete-floor',
-    name: 'Studio floor',
-    file: 'smooth-concrete-floor',
-    group: 'wall',
-  },
-  {
-    id: 'builtin:concrete-floor-painted',
-    name: 'Painted floor',
-    file: 'concrete-floor-painted',
-    group: 'wall',
-  },
-  { id: 'builtin:grey-plaster', name: 'Plaster', file: 'grey-plaster', group: 'wall' },
-  { id: 'builtin:rough-concrete', name: 'Rough concrete', file: 'rough-concrete', group: 'wall' },
-  {
-    id: 'builtin:hangar-concrete-floor',
-    name: 'Hangar floor',
-    file: 'hangar-concrete-floor',
-    group: 'wall',
-  },
-  { id: 'builtin:terrazzo-tiles', name: 'Terrazzo', file: 'terrazzo-tiles', group: 'wall' },
 ];
 
 /** The live effects, each one fragment shader (backgroundRenderer.ts). */

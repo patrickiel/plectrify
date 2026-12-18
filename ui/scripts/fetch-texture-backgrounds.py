@@ -54,22 +54,7 @@ TEXTURES = [
     # Metal.
     ("blue_metal_plate", "metal"),
     # Brick, concrete and stone.
-    ("dark_brick_wall", "wall"),
     ("red_brick", "wall"),
-    ("brick_wall_001", "wall"),
-    ("white_bricks", "wall"),
-    ("painted_brick", "wall"),
-    ("factory_brick", "wall"),
-    ("whitewashed_brick", "wall"),
-    ("herringbone_brick", "wall"),
-    ("concrete_wall_001", "wall"),
-    ("brushed_concrete", "wall"),
-    ("smooth_concrete_floor", "wall"),
-    ("concrete_floor_painted", "wall"),
-    ("grey_plaster", "wall"),
-    ("rough_concrete", "wall"),
-    ("hangar_concrete_floor", "wall"),
-    ("terrazzo_tiles", "wall"),
 ]
 
 
