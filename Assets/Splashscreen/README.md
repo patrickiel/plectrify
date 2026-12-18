@@ -29,13 +29,18 @@ Keep the reference MP4 unchanged when trying variations. Compare the rebuilt vid
 
 ## In the app
 
-The standalone app shows the splash at every launch: `ui/index.html` puts it up before the page's code loads, and `ui/src/lib/splash.ts` takes it down once the animation has played and the stored settings have arrived, holding the final frame if startup is slower. It is not shown again when the page reloads, and never in the plugin inside a DAW. With reduced motion the final frame shows alone, briefly.
+The standalone app shows the splash at every launch: `ui/index.html` puts up its backdrop before the page's code loads, and `ui/src/lib/splash.ts` plays it and takes it down once the animation has played and the stored settings have arrived, holding the final frame if startup is slower. It is not shown again when the page reloads, and never in the plugin inside a DAW. With reduced motion the final frame shows alone, briefly.
 
-The app plays an animated WebP rather than the MP4, because the Linux web view plays H.264 only if the distribution ships the codec. After changing the MP4, export both files again:
+The app plays an animated WebP rather than the MP4, because the Linux web view plays H.264 only if the distribution ships the codec. It is rendered at 1200 × 1200, twice the design size, because the page draws it 600 CSS px wide and on a 2x display that is 1200 device pixels; a 600 px file shows stretched and soft there. Render it from 2x plates, straight from the frames rather than from the MP4, which would compress it twice:
 
 ```sh
-ffmpeg -i Splashscreen.mp4 -c:v libwebp_anim -quality 82 -compression_level 6 -loop 1 -an ../../ui/public/splash/splash.webp
-ffmpeg -sseof -0.04 -i Splashscreen.mp4 -frames:v 1 -c:v libwebp -quality 90 ../../ui/public/splash/splash-still.webp
+work2x=$(mktemp -d)
+blender -b Splashscreen.blend -noaudio --python-exit-code 1 -P plates.py -- "$work2x" 200
+/usr/bin/python3 render.py "$work2x" ../../ui/public/splash/splash.webp --size 1200
+/usr/bin/python3 render.py "$work2x" "$work2x/final.png" --size 1200
+ffmpeg -i "$work2x/final.png" -c:v libwebp -lossless 1 -quality 100 -compression_level 6 ../../ui/public/splash/splash-still.webp
 ```
 
-`-loop 1` plays the animation once and leaves it on its last frame. The splash's backdrop in `index.html` is `#020406`, the colour the encoded background decodes to; check it again after a new export, or the picture shows as a box.
+Both files are lossless. Lossy WebP turned the pick's flat mint into visible blocks and smeared the dark sparks at every quality tried, and lossless costs only size (about 5.6 MB, read from the app's own folder). The WebP plays once and stays on its last frame. Its background decodes to exactly `#020305`, the page colour, which is the splash's backdrop in `index.html`.
+
+The animation starts only once the page's code has loaded, and the app mounts only after it has played (`ui/src/lib/splash.ts`): loading and mounting each held the main thread long enough to drop the opening strike to 15–20 fps.

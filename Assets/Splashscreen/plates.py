@@ -7,7 +7,12 @@ from pathlib import Path
 import bpy
 
 scene = bpy.context.scene
-destination = Path(sys.argv[sys.argv.index("--") + 1])
+args = sys.argv[sys.argv.index("--") + 1 :]
+destination = Path(args[0])
+# An optional second argument scales the 600 px scene, e.g. 200 for the app's
+# 1200 px plates (it is drawn 600 CSS px wide on 2x displays).
+if len(args) > 1:
+    scene.render.resolution_percentage = int(args[1])
 bolt = next(
     obj
     for obj in bpy.data.collections["07 Strike"].objects
