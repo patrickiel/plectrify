@@ -75,6 +75,10 @@
 
   const pulsing = $derived(pulse !== null && background.kind === 'image' && !paused);
 
+  /** CSS blurs a plain picture, which is composited once; the canvas blurs
+      inside its own passes, since a CSS blur over it re-ran every frame. */
+  const cssBlur = $derived(viaCss ? blur : 0);
+
   /** A picture's pulse: a black layer whose opacity follows the output level,
       up at once on a hit and back down over the decay. Written straight to the
       element, so a frame is a compositor change — the picture under it is
@@ -159,9 +163,10 @@
       const source = sourceFor(sourceKey);
       if (source) renderer.setSource(source);
     });
-    // Effect: as above, for the filter, the colorize hue and standby.
+    // Effect: as above, for the filter, the blur, the colorize hue and standby.
     $effect(() => {
       renderer.setFilter(filter);
+      renderer.setBlur(blur);
       renderer.setHue(hue);
       renderer.setPaused(paused);
     });
@@ -192,8 +197,8 @@
          a pale frame around the workspace. -->
     <div
       class="absolute isolate"
-      style:inset={blur > 0 ? `${-2 * blur}px` : '0'}
-      style:filter={blur > 0 ? `blur(${blur}px)` : undefined}
+      style:inset={cssBlur > 0 ? `${-2 * cssBlur}px` : '0'}
+      style:filter={cssBlur > 0 ? `blur(${cssBlur}px)` : undefined}
     >
       {#if viaCss && imageSrc}
         <div

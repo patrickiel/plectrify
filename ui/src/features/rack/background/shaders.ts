@@ -410,3 +410,29 @@ export const FILTER_INDEX = {
   duotone: 8,
   film: 9,
 } as const;
+
+/**
+ * One direction of a Gaussian blur, run twice (across, then down) after the
+ * filter — the setting's blur done here rather than by a CSS filter on the
+ * canvas, which made the compositor blur the whole workspace on every frame.
+ * The taps sit half a sigma apart over three sigmas either side, so their
+ * weights are constants; the renderer keeps sigma at two texels or less by
+ * drawing at a lower resolution when the blur is wide, so the taps are never
+ * more than a texel apart and the effect's finest detail cannot alias.
+ */
+export const BLUR = `
+precision mediump float;
+uniform sampler2D uSrc;
+uniform vec2 uRes, uStep;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 c = vec3(0.);
+  float total = 0.;
+  for (int i = -6; i <= 6; i++) {
+    float w = exp(-.125 * float(i * i));
+    c += texture2D(uSrc, uv + uStep * float(i)).rgb * w;
+    total += w;
+  }
+  gl_FragColor = vec4(c / total, 1.);
+}
+`;

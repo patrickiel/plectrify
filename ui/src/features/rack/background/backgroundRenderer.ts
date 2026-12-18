@@ -4,7 +4,7 @@ import type {
   SpectrumFrame,
 } from '../../../lib/engine/rackBackground';
 import { SPECTRUM_BANDS } from '../../../lib/engine/rackBackground';
-import { FILTER, FILTER_INDEX, VERTEX, effectSource, effectUsesHistory } from './shaders';
+import { BLUR, FILTER, FILTER_INDEX, VERTEX, effectSource, effectUsesHistory } from './shaders';
 
 /**
  * Draws the rack's live backgrounds, and the built-in or own pictures when a
@@ -17,6 +17,9 @@ import { FILTER, FILTER_INDEX, VERTEX, effectSource, effectUsesHistory } from '.
  * - **Low resolution.** A live effect is drawn at about a quarter of the
  *   screen's pixels, capped at 640 wide, and the compositor scales the canvas
  *   up. Behind dimmed cards the softness reads as depth.
+ * - **Blur in the same context.** Two short passes at that resolution, and a
+ *   wide blur lowers it further. A CSS blur on the canvas instead made the
+ *   compositor blur the whole workspace, at full resolution, every frame.
  * - **30 frames a second at most, 12 in silence.** A rig nobody is playing
  *   needs no more than a slow drift, and the step down is the larger saving,
  *   since a rig is quiet for most of the time it is open.
@@ -39,6 +42,10 @@ const HISTORY_ROWS = 64;
 const LIVE_MAX_WIDTH = 640;
 const LIVE_SCALE = 0.25;
 const IMAGE_MAX_WIDTH = 2560;
+/** The widest blur, in canvas texels, drawn at full resolution. A wider one
+    lowers the resolution instead: the detail it would keep is blurred away,
+    and the blur's taps stay close enough to sample smoothly. */
+const BLUR_MAX_SIGMA = 2;
 const ACTIVE_FRAME_MS = 1000 / 30;
 const QUIET_FRAME_MS = 1000 / 12;
 /** How long the level must sit under the quiet floor before the frame rate
@@ -59,6 +66,9 @@ export class BackgroundRenderer {
   private readonly canvas: HTMLCanvasElement;
   private programs = new Map<string, Program>();
   private filterProgram!: Program;
+  private blurProgram!: Program;
+  /** The blur's standard deviation in CSS pixels, as CSS `blur()` takes it. */
+  private blur = 0;
   private buffer!: WebGLBuffer;
   private frames: { fbo: WebGLFramebuffer; tex: WebGLTexture }[] = [];
   private ping = 0;
@@ -180,6 +190,13 @@ export class BackgroundRenderer {
     this.restart();
   }
 
+  setBlur(blur: number): void {
+    if (blur === this.blur) return;
+    this.blur = blur;
+    this.resizeCanvas();
+    this.restart();
+  }
+
   setPaused(paused: boolean): void {
     if (paused === this.paused) return;
     this.paused = paused;
@@ -292,7 +309,7 @@ export class BackgroundRenderer {
       gl.uniform4f(program.uniform('uBB'), fold(16), fold(20), fold(24), fold(28));
       this.drawTriangle();
       this.ping ^= 1;
-      this.filterPass(this.frames[this.ping].tex, [0, 0], [1, 1], filter, time);
+      this.finish(this.frames[this.ping].tex, [0, 0], [1, 1], filter, time);
       return;
     }
 
@@ -304,7 +321,47 @@ export class BackgroundRenderer {
       imageAspect > canvasAspect
         ? [canvasAspect / imageAspect, 1]
         : [1, imageAspect / canvasAspect];
-    this.filterPass(this.imageTex, [(1 - scale[0]) / 2, (1 - scale[1]) / 2], scale, filter, 0);
+    this.finish(this.imageTex, [(1 - scale[0]) / 2, (1 - scale[1]) / 2], scale, filter, 0);
+  }
+
+  /** The filter, then the blur if there is one, onto the canvas. Blurred, the
+      filter draws into a frame and the blur's two passes trade it between the
+      pair — free by now, since nothing reads the effect's frame after the
+      filter has. */
+  private finish(
+    texture: WebGLTexture,
+    offset: [number, number],
+    scale: [number, number],
+    filter: number,
+    time: number,
+  ): void {
+    const sigma = (this.blur * this.canvas.width) / Math.max(1, this.css.width);
+    if (sigma < 0.25) {
+      this.filterPass(texture, offset, scale, filter, time, null);
+      return;
+    }
+    const [a, b] = texture === this.frames[0].tex ? this.frames : [this.frames[1], this.frames[0]];
+    this.filterPass(texture, offset, scale, filter, time, b.fbo);
+    this.blurPass(b.tex, [sigma / 2 / this.canvas.width, 0], a.fbo);
+    this.blurPass(a.tex, [0, sigma / 2 / this.canvas.height], null);
+  }
+
+  private blurPass(
+    texture: WebGLTexture,
+    step: [number, number],
+    target: WebGLFramebuffer | null,
+  ): void {
+    const gl = this.gl;
+    const program = this.blurProgram;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.useProgram(program.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.uniform1i(program.uniform('uSrc'), 0);
+    gl.uniform2f(program.uniform('uRes'), this.canvas.width, this.canvas.height);
+    gl.uniform2f(program.uniform('uStep'), step[0], step[1]);
+    this.drawTriangle();
   }
 
   private filterPass(
@@ -313,10 +370,11 @@ export class BackgroundRenderer {
     scale: [number, number],
     filter: number,
     time: number,
+    target: WebGLFramebuffer | null,
   ): void {
     const gl = this.gl;
     const program = this.filterProgram;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.useProgram(program.program);
     gl.activeTexture(gl.TEXTURE0);
@@ -389,6 +447,7 @@ export class BackgroundRenderer {
     const gl = this.gl;
     this.programs.clear();
     this.filterProgram = this.compile(FILTER);
+    this.blurProgram = this.compile(BLUR);
     const buffer = gl.createBuffer();
     if (!buffer) throw new Error('no buffer');
     this.buffer = buffer;
@@ -457,10 +516,12 @@ export class BackgroundRenderer {
     const { width, height, dpr } = this.css;
     if (width === 0 || height === 0) return;
     const pixels = width * dpr;
-    const target =
+    let target =
       this.source?.kind === 'image'
         ? Math.min(IMAGE_MAX_WIDTH, pixels)
         : Math.max(160, Math.min(LIVE_MAX_WIDTH, pixels * LIVE_SCALE));
+    const sigma = (this.blur * target) / width;
+    if (sigma > BLUR_MAX_SIGMA) target = Math.max(32, (target * BLUR_MAX_SIGMA) / sigma);
     const w = Math.max(1, Math.round(target));
     const h = Math.max(1, Math.round((target * height) / width));
     if (w === this.canvas.width && h === this.canvas.height && this.frames.length > 0) return;
