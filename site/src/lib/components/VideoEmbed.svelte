@@ -61,7 +61,7 @@
         />
       {/if}
       <span
-        class="text-accent relative flex size-16 items-center justify-center rounded-full border border-[color:color-mix(in_srgb,var(--color-accent)_50%,transparent)] bg-[color:color-mix(in_srgb,var(--color-accent)_14%,transparent)] backdrop-blur-sm transition-[box-shadow,transform] group-hover:scale-105 group-hover:shadow-[var(--shadow-glow-accent)]"
+        class="text-accent relative flex size-16 items-center justify-center rounded-full border border-[color:color-mix(in_srgb,var(--color-accent)_50%,transparent)] bg-[color:color-mix(in_srgb,var(--color-accent)_14%,transparent)] backdrop-blur-sm transition-transform group-hover:scale-105"
       >
         <svg class="ml-1 size-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path

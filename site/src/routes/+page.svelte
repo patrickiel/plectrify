@@ -96,7 +96,7 @@
   <div class="mx-auto max-w-3xl text-center">
     <h1 class="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
       Your pedalboard,<br class="hidden sm:inline" />
-      <span class="text-accent text-shadow-(--text-shadow-glow-accent)">without the DAW.</span>
+      <span class="text-accent">without the DAW.</span>
     </h1>
     <!-- The TONE3000 sentence lives here rather than in site.ts because it ends
          in their wordmark, which is markup. First appearance of the mark on the
@@ -211,9 +211,7 @@
      buffer a guitarist reads. -->
 {#snippet latency()}
   <div class="flex items-baseline gap-3">
-    <span
-      class="text-accent font-mono text-2xl font-semibold tabular-nums text-shadow-(--text-shadow-glow-accent-sm)"
-    >
+    <span class="text-accent font-mono text-2xl font-semibold tabular-nums">
       1.3<span class="ml-1 text-sm">ms</span>
     </span>
     <span class="text-control-quiet font-mono text-[0.62rem] tracking-[0.08em] uppercase">
@@ -228,7 +226,7 @@
     {@render chip('Drive')}
     {@render wire()}
     <span
-      class="rounded-control-xs border-accent text-accent -translate-y-1.5 rotate-[-3deg] border bg-[color-mix(in_srgb,var(--color-accent)_10%,transparent)] px-2.5 py-1 font-mono text-[0.62rem] font-semibold tracking-[0.08em] uppercase shadow-(--shadow-glow-accent-sm)"
+      class="rounded-control-xs border-accent text-accent -translate-y-1.5 rotate-[-3deg] border bg-[color-mix(in_srgb,var(--color-accent)_10%,transparent)] px-2.5 py-1 font-mono text-[0.62rem] font-semibold tracking-[0.08em] uppercase"
     >
       Amp
     </span>
@@ -284,7 +282,7 @@
     <li
       class="rounded-control-xs text-ink flex items-center gap-2 bg-[color-mix(in_srgb,var(--color-accent)_10%,transparent)] px-2 py-1"
     >
-      <span class="bg-accent size-1.5 rounded-full shadow-(--shadow-glow-accent-sm)"></span>
+      <span class="bg-accent size-1.5 rounded-full"></span>
       Clean Twin
     </li>
     <li class="text-control-quiet flex items-center gap-2 px-2 py-0.5">
@@ -348,7 +346,7 @@
      centred stack of small lines under one button. -->
 <section id="download" class="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
   <div class="mx-auto max-w-6xl">
-    <div class="surface relative overflow-hidden shadow-(--shadow-glow-accent-lg)">
+    <div class="surface relative overflow-hidden">
       <div
         class="absolute inset-x-0 top-0 h-px"
         style="background: linear-gradient(90deg, transparent, var(--color-accent), transparent)"

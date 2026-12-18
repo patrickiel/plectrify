@@ -11,8 +11,8 @@
    * and four darkened slices between them faking an extruded rim. With
    * `interactive`, hovering the lockup spins it about its own vertical axis;
    * `spins` lets the parent accumulate extra half turns on top (the header
-   * adds one each time the bar gains or loses its chrome). The glow filter
-   * sits on the faces, not the wrapper, because a filter on any ancestor flattens
+   * adds one each time the bar gains or loses its chrome). Never put a filter
+   * on the wrapper or any other ancestor of the faces: a filter flattens
    * preserve-3d and the coin would collapse flat.
    */
   interface Props {
@@ -20,7 +20,7 @@
     icon?: number;
     /** Accumulated half turns beyond hover, driven by the parent. */
     spins?: number;
-    /** Spin and glow on hover, for the lockup that is a link. */
+    /** Spin on hover, for the lockup that is a link. */
     interactive?: boolean;
   }
 
@@ -92,7 +92,6 @@
 
   .coin-face {
     backface-visibility: hidden;
-    transition: filter 200ms;
   }
 
   .coin-front {
@@ -107,10 +106,6 @@
      same art, so the mark still reads as itself. Leaving unwinds it. */
   .interactive:hover .coin-inner {
     transform: rotateY(calc((var(--coin-spins, 0) + 1) * 180deg));
-  }
-
-  .interactive:hover .coin-face {
-    filter: drop-shadow(var(--shadow-glow-accent-sm));
   }
 
   @media (prefers-reduced-motion: reduce) {

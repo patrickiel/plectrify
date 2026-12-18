@@ -116,9 +116,7 @@
     border: 1px solid color-mix(in srgb, var(--color-accent) 35%, transparent);
     border-radius: var(--ctl-r-md);
     background: color-mix(in srgb, var(--color-accent) 9%, transparent);
-    transition:
-      var(--ctl-transition),
-      box-shadow var(--ctl-dur) ease;
+    transition: var(--ctl-transition);
   }
 
   .dl.compact {
@@ -128,7 +126,6 @@
   .dl:hover {
     border-color: var(--color-accent);
     background: color-mix(in srgb, var(--color-accent) 15%, transparent);
-    box-shadow: var(--shadow-glow-accent-sm);
   }
 
   .glyph {
@@ -165,14 +162,12 @@
     justify-self: center;
     border-color: var(--color-accent);
     background: var(--color-accent);
-    box-shadow: var(--shadow-glow-accent-sm);
   }
 
   :global(:root[data-os='windows']) .dl[data-platform='windows']:hover,
   :global(:root[data-os='macos']) .dl[data-platform='macos']:hover,
   :global(:root[data-os='linux']) .dl[data-platform='linux']:hover {
     background: color-mix(in srgb, var(--color-accent) 88%, #fff);
-    box-shadow: var(--shadow-glow-accent);
   }
 
   /* Everything sitting *on* the accent fill switches to the ink meant for it:

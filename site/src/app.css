@@ -57,8 +57,8 @@
    --color-ink is "whatever text and raised veils are made of".
 
    Unlike the app this site is dark only. It is a document, not a window the
-   user lives in for hours, and the product's signature look *is* the dark rack
-   glowing against near-black. A light variant would be a second design to keep
+   user lives in for hours, and the product's signature look *is* flat mint on
+   near-black, the same two colours as the logo. A light variant would be a second design to keep
    honest for no reader who asked for one. */
 @theme {
   /* Surfaces, furthest back to nearest. */
@@ -80,20 +80,10 @@
   --color-accent-ink: #000000; /* text sitting *on* an accent fill */
   --color-danger: #ff2a55;
   --color-hot: #ffb000;
-  --color-purple: #7700ff; /* ambient background gradient */
 
-  /* Glows, derived so re-pointing --color-accent re-derives them for free. */
-  --shadow-glow-accent:
-    0 0 12px color-mix(in srgb, var(--color-accent) 50%, transparent),
-    0 0 24px color-mix(in srgb, var(--color-accent) 20%, transparent);
-  --shadow-glow-accent-sm: 0 4px 15px color-mix(in srgb, var(--color-accent) 20%, transparent);
-  --shadow-glow-accent-lg: 0 0 35px color-mix(in srgb, var(--color-accent) 12%, transparent);
+  /* Flat, like the logo: no glows and no ambient washes. Depth comes from
+     the surface steps above and from this one shadow, which only darkens. */
   --shadow-panel: 0 25px 50px color-mix(in srgb, var(--color-void) 60%, transparent);
-
-  --text-shadow-glow-accent:
-    0 0 12px color-mix(in srgb, var(--color-accent) 50%, transparent),
-    0 0 24px color-mix(in srgb, var(--color-accent) 20%, transparent);
-  --text-shadow-glow-accent-sm: 0 0 5px color-mix(in srgb, var(--color-accent) 40%, transparent);
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
@@ -157,18 +147,6 @@
      a document, so it scrolls, and text is selectable everywhere. */
   body {
     background-color: var(--color-space);
-    background-image:
-      radial-gradient(
-        at 0% 0%,
-        color-mix(in srgb, var(--color-accent) 5%, transparent) 0px,
-        transparent 50%
-      ),
-      radial-gradient(
-        at 100% 100%,
-        color-mix(in srgb, var(--color-purple) 5%, transparent) 0px,
-        transparent 50%
-      );
-    background-attachment: fixed;
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
