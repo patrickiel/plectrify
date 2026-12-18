@@ -26,7 +26,7 @@
 </script>
 
 <div
-  class="[--segmented-background:var(--color-menu)] [--segmented-shadow:0_0_10px_color-mix(in_srgb,var(--color-void)_70%,transparent)]"
+  class="[--segmented-background:var(--color-menu)] [--segmented-shadow:0_0_10px_color-mix(in_srgb,var(--color-void)_calc(70%*var(--glow-k)),transparent)]"
 >
   <SegmentedControl
     label="Split lane mode"

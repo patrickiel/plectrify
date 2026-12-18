@@ -94,6 +94,13 @@
 :root {
   --tool-rail-w: 3rem;
   --tool-panel-w: 15.5rem;
+
+  /* Coloured-halo strength multiplier, the --ink-k idiom for light instead of
+     lines. Every decorative glow — a blurred, zero-offset shadow in a hue —
+     scales its colour by this, so the modern style can set it to 0 and turn
+     every halo in the app off without restating a single shadow. Rings drawn
+     with spread and no blur are borders, not glows, and do not use it. */
+  --glow-k: 1;
 }
 
 /* ── Control design tokens ────────────────────────────────────────────────
@@ -131,6 +138,13 @@
   --ctl-r-sm: 0.35rem; /* inputs, list rows, dense actions */
   --ctl-r-md: 0.45rem; /* pill buttons, rail buttons */
   --ctl-r-lg: 0.6rem; /* cards, tiles */
+
+  /* A module card's control cell: the grid column every knob, switch and meter
+     sits in (and every empty "+" slot fills), and the face drawn inside it.
+     The two move together — the face is the cell less room for the label's
+     overhang and the knob's detent ring. */
+  --ctl-cell: 3.75rem;
+  --ctl-face: 2.5rem;
 
   --ctl-dur: 120ms;
   --ctl-transition:
@@ -187,6 +201,9 @@
     var(--color-accent) 24%,
     var(--chrome-control-bg)
   );
+  /* Text on an active (accent) segment. Classic keeps the well and rings it,
+     so the label is the accent; modern fills the segment solid instead. */
+  --chrome-control-active-text: var(--color-accent);
   --chrome-control-text: color-mix(in srgb, var(--color-muted) 82%, var(--color-ink));
   --chrome-control-tag-text: color-mix(in srgb, var(--color-muted) 72%, var(--chrome-control-bg));
   --chrome-control-shadow:
@@ -254,8 +271,12 @@
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 45%, transparent);
   }
 
+  /* The ring carries the pulse on its own once --glow-k has taken the halo
+     away, so learn mode still blinks in the modern style. */
   50% {
-    box-shadow: 0 0 8px 2px color-mix(in srgb, var(--color-accent) 30%, transparent);
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--color-accent) calc(70% * (1 - var(--glow-k))), transparent),
+      0 0 8px 2px color-mix(in srgb, var(--color-accent) calc(30% * var(--glow-k)), transparent);
   }
 }
 
@@ -271,7 +292,7 @@
   50% {
     box-shadow:
       0 0 0 2px color-mix(in srgb, var(--color-accent) 70%, transparent),
-      0 0 12px 3px color-mix(in srgb, var(--color-accent) 35%, transparent);
+      0 0 12px 3px color-mix(in srgb, var(--color-accent) calc(35% * var(--glow-k)), transparent);
   }
 }
 
@@ -287,7 +308,8 @@
   50% {
     box-shadow:
       inset 0 0 0 2px color-mix(in srgb, var(--color-accent) 70%, transparent),
-      inset 0 0 12px 3px color-mix(in srgb, var(--color-accent) 35%, transparent);
+      inset 0 0 12px 3px
+        color-mix(in srgb, var(--color-accent) calc(35% * var(--glow-k)), transparent);
   }
 }
 
@@ -379,6 +401,85 @@
   --text-shadow-glow-ink: none;
 }
 
+/* ── Modern ──────────────────────────────────────────────────────────────
+   The second design, after the flat pick logo: colour is flat. No accent
+   glows, no coloured halos or washes, no gradient in a hue — the mint and the
+   module colours are solid fills and solid edges. Neutral depth stays exactly
+   as classic has it (drop shadows, the knob's dish, recessed wells, grey
+   fades), because that is light and shade, not colour.
+
+   Layered on top of whichever of dark and light is active, so each block
+   below sets only what differs: this one the shared flatness, the two after
+   it the palettes. data-style is stamped beside data-theme by the boot script
+   and by applyTheme (src/lib/theme.ts). Components restate their own modern
+   rules under :root[data-style='modern'], exactly as they do for light. */
+:root[data-style='modern'] {
+  --glow-k: 0;
+
+  /* A zero shadow rather than `none`: several call sites put these tokens in
+     a shadow list, where `none` would invalidate the whole declaration. */
+  --shadow-glow-accent: 0 0 0 transparent;
+  --shadow-glow-accent-sm: 0 0 0 transparent;
+  --shadow-glow-accent-lg: 0 0 0 transparent;
+  --shadow-glow-accent-bar: 0 0 0 transparent;
+  --text-shadow-glow-accent: none;
+  --text-shadow-glow-accent-sm: none;
+  --text-shadow-glow-ink: none;
+
+  /* The active segment (Edit, and the rig and scene beside it in edit mode) is
+     the logo itself: solid mint, dark label. */
+  --chrome-control-active-bg: var(--color-accent);
+  --chrome-control-active-border: var(--color-accent);
+  --chrome-control-active-text: var(--color-accent-ink);
+}
+
+/* Modern dark: neutral near-black rather than classic's blue-black, every
+   surface opaque, and the logo's mint as the one hue. */
+:root[data-style='modern'][data-theme='dark'] {
+  --color-space: #08090b;
+  --color-chrome: #111317;
+  --color-chrome-solid: #111317;
+  --color-panel: #16191e;
+  --color-panel-solid: #16191e;
+  --color-menu: #1b1f25;
+  --color-knob: #252a32;
+  --color-well: #0b0d10;
+  --color-field: #0b0d10;
+  --color-scrim: rgb(4 5 6 / 0.78);
+
+  --color-muted: #9aa1ab; /* 6.8:1 on a card */
+
+  --color-accent: #00ffcc; /* the logo's mint, exactly */
+  --color-danger: #ff3b5c;
+}
+
+/* Modern light: white surfaces on a pale page, ink near-black, and the mint
+   taken down to a teal dark enough to be text (5.3:1 on a card) — the logo's
+   colour itself is 1.1:1 on white and can only ever be a fill there. */
+:root[data-style='modern'][data-theme='light'] {
+  --color-space: #eef0f3;
+  --color-chrome: #f8f9fa;
+  --color-chrome-solid: #f8f9fa;
+  --color-panel: #ffffff;
+  --color-panel-solid: #ffffff;
+  --color-menu: #ffffff;
+  --color-knob: #e4e7ec;
+  --color-well: #e9ecf0;
+  --color-field: #ffffff;
+
+  --color-ink: #0b0d10;
+  --color-muted: #59606b; /* 6.3:1 on a card */
+
+  --color-accent: #007a66;
+  --color-accent-ink: #ffffff;
+
+  /* A fill can still be the logo's own mint, with a dark label on it (15:1);
+     only accent-coloured text needs the darker teal above. */
+  --chrome-control-active-bg: #00ffcc;
+  --chrome-control-active-border: #00ffcc;
+  --chrome-control-active-text: var(--color-ink);
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -440,6 +541,11 @@
         color-mix(in srgb, var(--color-purple) 3%, transparent) 0px,
         transparent 50%
       );
+  }
+
+  /* Modern paints the page flat: no ambient wash in either theme. */
+  :root[data-style='modern'] body {
+    background-image: none;
   }
 
   ::-webkit-scrollbar {

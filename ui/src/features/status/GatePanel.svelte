@@ -126,7 +126,7 @@
         )}
       ></span>
       <span
-        class="pointer-events-none absolute top-0 bottom-0 left-(--mark) w-[.14rem] -translate-x-1/2 bg-ink shadow-[0_0_5px_color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
+        class="pointer-events-none absolute top-0 bottom-0 left-(--mark) w-[.14rem] -translate-x-1/2 bg-ink shadow-[0_0_5px_color-mix(in_srgb,var(--color-ink)_calc(45%*var(--glow-k)),transparent)]"
         aria-hidden="true"
       ></span>
       <input

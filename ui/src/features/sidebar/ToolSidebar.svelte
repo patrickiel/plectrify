@@ -611,7 +611,7 @@
         {#if dot}
           <span
             class={[
-              'absolute top-[.18rem] right-[.18rem] size-[.42rem] rounded-full bg-(--rail-dot-color) shadow-[0_0_5px_color-mix(in_srgb,var(--rail-dot-color)_60%,transparent)]',
+              'absolute top-[.18rem] right-[.18rem] size-[.42rem] rounded-full bg-(--rail-dot-color) shadow-[0_0_5px_color-mix(in_srgb,var(--rail-dot-color)_calc(60%*var(--glow-k)),transparent)]',
               dot.pulse === 'fast' && 'animate-[rail-rec-pulse_1s_ease-in-out_infinite]',
               dot.pulse === 'slow' && 'animate-[rail-rec-pulse_1.8s_ease-in-out_infinite]',
             ]}

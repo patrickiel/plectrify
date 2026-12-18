@@ -92,7 +92,9 @@
     aria-labelledby={labelledBy}
     aria-describedby={describedBy}
   >
-    <div class="h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-70"></div>
+    <div
+      class="h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-70 [html[data-style=modern]_&]:bg-accent [html[data-style=modern]_&]:bg-none [html[data-style=modern]_&]:opacity-100"
+    ></div>
     {#if showCloseX}
       <button
         type="button"

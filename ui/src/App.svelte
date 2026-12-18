@@ -96,7 +96,7 @@
   // subscribeAppSettings emits synchronously with the defaults before the
   // engine's stored copy has been read, and a dark default here would flash
   // over the page index.html already painted light.
-  let appSettings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS, theme: bootTheme() });
+  let appSettings = $state<AppSettings>({ ...DEFAULT_APP_SETTINGS, ...bootTheme() });
   let sceneState = $state.raw<SceneState>({ scenes: [], activeSceneId: null });
   // Plugin-internal drift: a plugin changed its own state (native editor edit,
   // program switch) — invisible to the rack signature but part of a rig save.
@@ -360,7 +360,7 @@
   // later change. <html> rather than the app's own root div because <body>
   // paints the page and the resize handles and tooltips render outside it.
   // Effect: writes the document root and localStorage, outside this tree.
-  $effect(() => applyTheme(appSettings.theme));
+  $effect(() => applyTheme(appSettings.theme, appSettings.themeStyle));
 
   // Auto Standby's activity ping. The engine can only see the guitar input, so
   // silent interaction — editing a rig, reading the manual with the window

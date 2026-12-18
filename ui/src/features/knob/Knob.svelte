@@ -123,11 +123,11 @@
   }
 </script>
 
-<div class="flex w-16 flex-col items-center gap-2 text-center select-none">
+<div class="flex w-(--ctl-cell) flex-col items-center gap-2 text-center select-none">
   <button
     type="button"
     class={[
-      'knob-container relative grid size-11 cursor-ns-resize place-items-center transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:scale-[1.08] focus:outline-none focus-visible:scale-[1.08] focus-visible:outline-none',
+      'knob-container relative grid size-(--ctl-face) cursor-ns-resize place-items-center transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:scale-[1.08] focus:outline-none focus-visible:scale-[1.08] focus-visible:outline-none',
       { dragging, fine },
     ]}
     onkeyup={syncModifier}
@@ -347,5 +347,19 @@
       inset 0 1px 0 var(--color-lit),
       inset 0 -3px 7px color-mix(in srgb, var(--color-void) 30%, transparent),
       0 2px 9px color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+
+  /* Modern: a flat face. The inward shading (dark's dish, light's lit cap)
+     goes; the shadow under the knob stays, and is the same hovered as at
+     rest, so the accent edge alone answers the pointer. */
+  :global(:root[data-style='modern'][data-theme='dark']) .knob,
+  :global(:root[data-style='modern'][data-theme='dark']) .knob-container:hover .knob,
+  :global(:root[data-style='modern'][data-theme='dark']) .knob-container:focus-visible .knob {
+    box-shadow: 0 5px 15px color-mix(in srgb, var(--color-void) 70%, transparent);
+  }
+  :global(:root[data-style='modern'][data-theme='light']) .knob,
+  :global(:root[data-style='modern'][data-theme='light']) .knob-container:hover .knob,
+  :global(:root[data-style='modern'][data-theme='light']) .knob-container:focus-visible .knob {
+    box-shadow: 0 2px 4px color-mix(in srgb, var(--color-void) 28%, transparent);
   }
 </style>

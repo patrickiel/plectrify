@@ -415,7 +415,8 @@
   .mix-live {
     border-color: var(--color-accent);
     background: color-mix(in srgb, var(--color-accent) 18%, var(--color-menu));
-    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 32%, transparent);
+    box-shadow: 0 0 12px
+      color-mix(in srgb, var(--color-accent) calc(32% * var(--glow-k)), transparent);
   }
   .mix-muted .lane-tag {
     opacity: 0.58;
@@ -526,7 +527,8 @@
   }
   @keyframes lane-learn-pulse {
     50% {
-      box-shadow: 0 0 10px color-mix(in srgb, var(--color-accent) 55%, transparent);
+      box-shadow: 0 0 10px
+        color-mix(in srgb, var(--color-accent) calc(55% * var(--glow-k)), transparent);
     }
   }
   @media (prefers-reduced-motion: reduce) {

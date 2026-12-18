@@ -65,7 +65,7 @@
     background: color-mix(in srgb, var(--color-void) 62%, transparent);
     box-shadow:
       inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 35%, transparent),
-      0 0 18px color-mix(in srgb, var(--color-accent) 28%, transparent);
+      0 0 18px color-mix(in srgb, var(--color-accent) calc(28% * var(--glow-k)), transparent);
   }
   .drop-overlay-blocked {
     opacity: 0;

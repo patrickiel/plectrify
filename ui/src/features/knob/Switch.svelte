@@ -35,8 +35,8 @@
   }
 </script>
 
-<div class="flex w-16 flex-col items-center gap-2 text-center select-none">
-  <div class="flex size-11 items-center justify-center">
+<div class="flex w-(--ctl-cell) flex-col items-center gap-2 text-center select-none">
+  <div class="flex size-(--ctl-face) items-center justify-center">
     <button
       type="button"
       role="switch"
@@ -48,7 +48,7 @@
         twoLines && 'h-[calc(2*1.15em+8px)]',
         on
           ? 'border-accent bg-accent text-accent-ink shadow-(--shadow-glow-accent) hover:text-accent-ink focus-visible:text-accent-ink [html[data-theme=light]_&]:shadow-(--shadow-glow-accent)'
-          : 'border-[color-mix(in_srgb,var(--color-ink)_30%,transparent)] bg-well text-muted shadow-[inset_0_2px_5px_color-mix(in_srgb,var(--color-void)_80%,transparent)] hover:border-accent hover:text-accent hover:shadow-[inset_0_2px_5px_color-mix(in_srgb,var(--color-void)_80%,transparent),0_0_12px_color-mix(in_srgb,var(--color-accent)_20%,transparent)] focus-visible:border-accent focus-visible:text-accent focus-visible:shadow-[inset_0_2px_5px_color-mix(in_srgb,var(--color-void)_80%,transparent),0_0_12px_color-mix(in_srgb,var(--color-accent)_20%,transparent)] [html[data-theme=light]_&]:shadow-[inset_0_1px_0_var(--color-lit),inset_0_-2px_4px_color-mix(in_srgb,var(--color-void)_22%,transparent),0_1px_3px_color-mix(in_srgb,var(--color-void)_22%,transparent)] [html[data-theme=light]_&]:hover:shadow-[inset_0_1px_0_var(--color-lit),inset_0_-2px_4px_color-mix(in_srgb,var(--color-void)_22%,transparent),0_1px_6px_color-mix(in_srgb,var(--color-accent)_28%,transparent)] [html[data-theme=light]_&]:focus-visible:shadow-[inset_0_1px_0_var(--color-lit),inset_0_-2px_4px_color-mix(in_srgb,var(--color-void)_22%,transparent),0_1px_6px_color-mix(in_srgb,var(--color-accent)_28%,transparent)]',
+          : 'border-[color-mix(in_srgb,var(--color-ink)_30%,transparent)] bg-well text-muted shadow-[inset_0_2px_5px_color-mix(in_srgb,var(--color-void)_80%,transparent)] hover:border-accent hover:text-accent hover:shadow-[inset_0_2px_5px_color-mix(in_srgb,var(--color-void)_80%,transparent),0_0_12px_color-mix(in_srgb,var(--color-accent)_calc(20%*var(--glow-k)),transparent)] focus-visible:border-accent focus-visible:text-accent focus-visible:shadow-[inset_0_2px_5px_color-mix(in_srgb,var(--color-void)_80%,transparent),0_0_12px_color-mix(in_srgb,var(--color-accent)_calc(20%*var(--glow-k)),transparent)] [html[data-theme=light]_&]:shadow-[inset_0_1px_0_var(--color-lit),inset_0_-2px_4px_color-mix(in_srgb,var(--color-void)_22%,transparent),0_1px_3px_color-mix(in_srgb,var(--color-void)_22%,transparent)] [html[data-theme=light]_&]:hover:shadow-[inset_0_1px_0_var(--color-lit),inset_0_-2px_4px_color-mix(in_srgb,var(--color-void)_22%,transparent),0_1px_6px_color-mix(in_srgb,var(--color-accent)_calc(28%*var(--glow-k)),transparent)] [html[data-theme=light]_&]:focus-visible:shadow-[inset_0_1px_0_var(--color-lit),inset_0_-2px_4px_color-mix(in_srgb,var(--color-void)_22%,transparent),0_1px_6px_color-mix(in_srgb,var(--color-accent)_calc(28%*var(--glow-k)),transparent)]',
       )}
     >
       <span

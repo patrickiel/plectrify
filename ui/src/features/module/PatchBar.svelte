@@ -194,7 +194,7 @@
   {#snippet trigger(props)}
     <button
       {...props}
-      class="patch-trigger flex cursor-pointer items-center gap-1.5 rounded-[var(--dock-radius,6px)] border border-ink/10 bg-ink/3 px-2 py-[.35rem] text-[.7rem] text-ink [transition:all_.25s_cubic-bezier(.25,.8,.25,1)] enabled:hover:border-accent enabled:hover:bg-[color:color-mix(in_srgb,var(--color-accent)_15%,var(--color-panel))] enabled:hover:text-accent enabled:hover:shadow-[0_0_12px_color-mix(in_srgb,var(--color-accent)_25%,transparent)]"
+      class="patch-trigger flex cursor-pointer items-center gap-1.5 rounded-[var(--dock-radius,6px)] border border-ink/10 bg-ink/3 px-2 py-[.35rem] text-[.7rem] text-ink [transition:all_.25s_cubic-bezier(.25,.8,.25,1)] enabled:hover:border-accent enabled:hover:bg-[color:color-mix(in_srgb,var(--color-accent)_15%,var(--color-panel))] enabled:hover:text-accent enabled:hover:shadow-[0_0_12px_color-mix(in_srgb,var(--color-accent)_calc(25%*var(--glow-k)),transparent)]"
       aria-label="Patches"
       {@attach tooltip('Save or load a knob layout and tone for this plugin')}
     >

@@ -226,7 +226,7 @@
   // edit mode — so "what mode am I in" reads the same across the toolbar.
   const selectedClass = $derived(
     editMode
-      ? 'aria-pressed:bg-[var(--chrome-control-active-bg)] aria-pressed:text-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--chrome-control-active-border)]'
+      ? 'aria-pressed:bg-[var(--chrome-control-active-bg)] aria-pressed:text-[color:var(--chrome-control-active-text)] aria-pressed:shadow-[inset_0_0_0_1px_var(--chrome-control-active-border)]'
       : 'aria-pressed:bg-[var(--chrome-control-selected-bg)] aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--chrome-control-selected-border)]',
   );
 </script>

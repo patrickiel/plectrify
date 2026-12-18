@@ -97,7 +97,7 @@
     {:else if onClose}
       <button
         type="button"
-        class="mt-7 min-w-28 cursor-pointer rounded-[6px] border border-[color:color-mix(in_srgb,var(--color-ink)_calc(25%_*_var(--ink-k)),transparent)] bg-ink/5 px-4 py-2 text-[.85rem] font-medium text-ink backdrop-blur-[10px] outline-none [transition:all_.25s_cubic-bezier(.25,.8,.25,1)] hover:border-accent hover:bg-accent/10 hover:text-accent hover:shadow-[var(--shadow-glow-accent-sm),inset_0_0_8px_color-mix(in_srgb,var(--color-accent)_10%,transparent)] focus-visible:[outline:var(--focus-ring)] focus-visible:[outline-offset:var(--focus-out)] active:scale-[.98] active:shadow-[0_0_5px_color-mix(in_srgb,var(--color-accent)_20%,transparent)]"
+        class="mt-7 min-w-28 cursor-pointer rounded-[6px] border border-[color:color-mix(in_srgb,var(--color-ink)_calc(25%_*_var(--ink-k)),transparent)] bg-ink/5 px-4 py-2 text-[.85rem] font-medium text-ink backdrop-blur-[10px] outline-none [transition:all_.25s_cubic-bezier(.25,.8,.25,1)] hover:border-accent hover:bg-accent/10 hover:text-accent hover:shadow-[var(--shadow-glow-accent-sm),inset_0_0_8px_color-mix(in_srgb,var(--color-accent)_calc(10%*var(--glow-k)),transparent)] focus-visible:[outline:var(--focus-ring)] focus-visible:[outline-offset:var(--focus-out)] active:scale-[.98] active:shadow-[0_0_5px_color-mix(in_srgb,var(--color-accent)_calc(20%*var(--glow-k)),transparent)]"
         onclick={close}>{actionLabel}</button
       >
     {/if}
