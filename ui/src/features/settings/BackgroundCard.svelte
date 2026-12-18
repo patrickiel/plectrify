@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { CaretRightIcon, PlusIcon, XIcon } from 'phosphor-svelte';
+  import { CaretLeftIcon, CaretRightIcon, PlusIcon, XIcon } from 'phosphor-svelte';
   import { onDestroy, onMount } from 'svelte';
   import Card from '../../lib/components/Card.svelte';
+  import IconButton from '../../lib/components/IconButton.svelte';
   import CardRow from '../../lib/components/CardRow.svelte';
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte';
   import Select from '../../lib/components/Select.svelte';
@@ -76,6 +77,13 @@
   onMount(() => engine.subscribeRigs((list) => (rigs = list)));
 
   const activeRig = $derived(rigs.find((r) => r.id === appSettings.activeRigId));
+  const filterIndex = $derived(BACKGROUND_FILTERS.indexOf(appSettings.rackBackgroundFilter));
+
+  function stepFilter(by: -1 | 1): void {
+    const next = BACKGROUND_FILTERS[filterIndex + by];
+    if (next) onSetAppSettings({ rackBackgroundFilter: next });
+  }
+
   /** What the rack shows now, named for the closed card's heading. */
   const inForceName = $derived.by(() => {
     const choice = rigBackground ?? appSettings.rackBackground;
@@ -347,17 +355,35 @@
         </span>
       </CardRow>
       <CardRow label="Filter" class="font-sans text-[.8rem] font-medium">
-        <Select
-          options={filterOptions}
-          value={appSettings.rackBackgroundFilter}
-          filterable={false}
-          size="sm"
-          variant="plain"
-          class="h-[1.65rem] min-w-[7.5rem]"
-          aria-label="Background filter"
-          onSelect={(value) =>
-            onSetAppSettings({ rackBackgroundFilter: normalizeBackgroundFilter(value) })}
-        />
+        <span class="flex items-center gap-1">
+          <Select
+            options={filterOptions}
+            value={appSettings.rackBackgroundFilter}
+            filterable={false}
+            size="sm"
+            variant="plain"
+            class="h-[1.65rem] min-w-[7.5rem]"
+            aria-label="Background filter"
+            onSelect={(value) =>
+              onSetAppSettings({ rackBackgroundFilter: normalizeBackgroundFilter(value) })}
+          />
+          <!-- Stepping through, as beside a module's capture: the quickest way
+               to compare filters is to flick from one to the next. -->
+          <IconButton
+            label="Previous filter"
+            disabled={filterIndex <= 0}
+            onclick={() => stepFilter(-1)}
+          >
+            <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
+          </IconButton>
+          <IconButton
+            label="Next filter"
+            disabled={filterIndex >= BACKGROUND_FILTERS.length - 1}
+            onclick={() => stepFilter(1)}
+          >
+            <CaretRightIcon size={13} weight="bold" aria-hidden="true" />
+          </IconButton>
+        </span>
       </CardRow>
     </div>
   {/if}
