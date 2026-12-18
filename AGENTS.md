@@ -1208,7 +1208,7 @@ Commons, surfaces from Poly Haven — fetched by
 `BUILTIN_BACKGROUNDS`, whose ids are stored and never change), one of the user's
 own images, or a **live** effect that reacts to the output. Then an optional
 filter (CRT, green/amber screen, VHS, pixel, dither,
-halftone, thermal, duotone, old film), an optional colorize (one hue laid
+halftone, duotone, old film), an optional colorize (one hue laid
 over it in the `color` blend mode) and a dim layer in
 `--color-space`, which is what keeps cards readable in both themes; no
 `backdrop-filter` on cards. The global choice is `AppSettings.rackBackground`;
@@ -1234,6 +1234,14 @@ the screen's pixels (capped at 640 wide), at 30 fps or 12 in silence, a still
 frame in standby or under reduced motion, and a picture with a filter once
 rather than per frame. A filter is a second short pass at that resolution;
 scanlines are a static CSS layer. A picture without a filter is plain CSS.
+A picture **pulses** by default (`AppSettings.rackBackgroundPulse`): a black
+layer over it whose opacity follows the output level, written straight to the
+element so a frame is a compositor change, on the same armed spectrum stream.
+Depth, decay and sensitivity are settings; the envelope is the pure
+`pulseTarget` and `pulseEnvelope` in `rackBackground.ts`.
+In the light theme the filter pass turns a live effect's lightness over onto
+`--color-space`, keeping its hue (`uLight`), so it reads as ink on the page;
+pictures keep their own light.
 
 ### Persistence (all under the per-user data root)
 

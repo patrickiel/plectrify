@@ -23,6 +23,10 @@ import {
   normalizeBackgroundBlur,
   normalizeBackgroundHue,
   normalizeBackgroundDim,
+  normalizePulseValue,
+  PULSE_DECAY_MS,
+  PULSE_DEPTH,
+  PULSE_SENSITIVITY,
   normalizeBackgroundFilter,
 } from './rackBackground';
 import {
@@ -93,6 +97,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   rackBackgroundBlur: DEFAULT_BACKGROUND_BLUR,
   rackBackgroundColorize: false,
   rackBackgroundHue: DEFAULT_BACKGROUND_HUE,
+  rackBackgroundPulse: true,
+  rackBackgroundPulseDepth: PULSE_DEPTH.fallback,
+  rackBackgroundPulseDecay: PULSE_DECAY_MS.fallback,
+  rackBackgroundPulseSensitivity: PULSE_SENSITIVITY.fallback,
   rackBackgroundFilter: 'none',
   drawerPatchOrder: {},
   hiddenPlugins: [],
@@ -387,6 +395,16 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     rackBackgroundBlur: normalizeBackgroundBlur(candidate?.rackBackgroundBlur),
     rackBackgroundColorize: candidate?.rackBackgroundColorize === true,
     rackBackgroundHue: normalizeBackgroundHue(candidate?.rackBackgroundHue),
+    rackBackgroundPulse: candidate?.rackBackgroundPulse !== false,
+    rackBackgroundPulseDepth: normalizePulseValue(PULSE_DEPTH, candidate?.rackBackgroundPulseDepth),
+    rackBackgroundPulseDecay: normalizePulseValue(
+      PULSE_DECAY_MS,
+      candidate?.rackBackgroundPulseDecay,
+    ),
+    rackBackgroundPulseSensitivity: normalizePulseValue(
+      PULSE_SENSITIVITY,
+      candidate?.rackBackgroundPulseSensitivity,
+    ),
     rackBackgroundFilter: normalizeBackgroundFilter(candidate?.rackBackgroundFilter),
     drawerPatchOrder: patchOrderMap(candidate?.drawerPatchOrder),
     hiddenPlugins: normalizeHiddenPlugins(candidate?.hiddenPlugins),

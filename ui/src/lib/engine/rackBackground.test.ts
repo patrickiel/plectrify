@@ -16,6 +16,12 @@ import {
   normalizeCustomBackgrounds,
   normalizeRigBackground,
   normalizeSpectrumFrame,
+  normalizePulseValue,
+  pulseEnvelope,
+  pulseTarget,
+  PULSE_DECAY_MS,
+  PULSE_DEPTH,
+  PULSE_SENSITIVITY,
   resolveRackBackground,
   withoutCustom,
 } from './rackBackground';
@@ -114,6 +120,8 @@ describe('removed choices', () => {
       'builtin:aurora',
       'builtin:scope',
       'builtin:bokeh',
+      'builtin:smoke',
+      'builtin:crowd-sold-out',
       'builtin:tolex',
       'live:vu',
       'live:tunnel',
@@ -154,5 +162,31 @@ describe('helpers', () => {
     expect(normalizeCustomBackgrounds([{ id: ID, image: 'a' }])).toEqual([
       { id: ID, image: 'a', preview: 'a' },
     ]);
+  });
+});
+
+describe('pulse', () => {
+  it('normalizes stored values into range and onto the step', () => {
+    expect(normalizePulseValue(PULSE_DEPTH, undefined)).toBe(PULSE_DEPTH.fallback);
+    expect(normalizePulseValue(PULSE_DEPTH, 'x')).toBe(PULSE_DEPTH.fallback);
+    expect(normalizePulseValue(PULSE_DEPTH, 2)).toBe(PULSE_DEPTH.max);
+    expect(normalizePulseValue(PULSE_DEPTH, 0.33)).toBe(0.35);
+    expect(normalizePulseValue(PULSE_DECAY_MS, 5)).toBe(PULSE_DECAY_MS.min);
+    expect(normalizePulseValue(PULSE_DECAY_MS, 234)).toBe(230);
+    expect(normalizePulseValue(PULSE_SENSITIVITY, -1)).toBe(0);
+  });
+
+  it('starts higher up the level the less sensitive it is', () => {
+    expect(pulseTarget(0.2, 0.5)).toBe(0);
+    expect(pulseTarget(0.2, 1)).toBeGreaterThan(0);
+    expect(pulseTarget(0.45, 0)).toBe(0);
+    expect(pulseTarget(1, 0)).toBe(1);
+    expect(pulseTarget(0.55, 0.5)).toBeCloseTo(0.5);
+  });
+
+  it('rises at once and falls most of the way in the decay time', () => {
+    expect(pulseEnvelope(0.2, 0.9, 33, 100)).toBe(0.9);
+    expect(pulseEnvelope(1, 0, 100, 100)).toBeCloseTo(Math.exp(-3));
+    expect(pulseEnvelope(1, 0, 33, 1000)).toBeGreaterThan(0.9);
   });
 });

@@ -39,8 +39,6 @@ export const BUILTIN_BACKGROUNDS: readonly BuiltinBackground[] = [
   { id: 'builtin:stage-cross', name: 'Crossfire', file: 'stage-cross' },
   { id: 'builtin:stage-uplight', name: 'Uplight', file: 'stage-uplight' },
   { id: 'builtin:stage-single', name: 'Spotlight', file: 'stage-single' },
-  { id: 'builtin:smoke', name: 'Smoke', file: 'smoke' },
-  { id: 'builtin:crowd-sold-out', name: 'Sold out', file: 'crowd-sold-out' },
   { id: 'builtin:crowd-red', name: 'Red room', file: 'crowd-red' },
   { id: 'builtin:crowd-wings', name: 'From the wings', file: 'crowd-wings' },
   { id: 'builtin:crowd-hands', name: 'Hands up', file: 'crowd-hands' },
@@ -108,7 +106,6 @@ export const BACKGROUND_FILTERS = [
   'pixel',
   'dither',
   'halftone',
-  'thermal',
   'duotone',
   'film',
 ] as const;
@@ -123,7 +120,6 @@ export const BACKGROUND_FILTER_NAMES: Record<BackgroundFilter, string> = {
   pixel: 'Pixel',
   dither: 'Dither',
   halftone: 'Halftone',
-  thermal: 'Thermal',
   duotone: 'Duotone',
   film: 'Old film',
 };
@@ -199,6 +195,55 @@ export function normalizeBackgroundBlur(value: unknown): number {
     return DEFAULT_BACKGROUND_BLUR;
   }
   return Math.min(MAX_BACKGROUND_BLUR, Math.max(0, Math.round(n)));
+}
+
+/** A picture's pulse, with the music. Depth: how dark it sits while nothing
+    plays (0..1 of black over it). Decay: milliseconds to fall back after a
+    hit. Sensitivity: 0..1, how quiet a note can be and still pulse. */
+export interface PulseRange {
+  min: number;
+  max: number;
+  step: number;
+  fallback: number;
+}
+export const PULSE_DEPTH: PulseRange = { min: 0.05, max: 0.8, step: 0.05, fallback: 0.3 };
+export const PULSE_DECAY_MS: PulseRange = { min: 30, max: 1000, step: 10, fallback: 100 };
+export const PULSE_SENSITIVITY: PulseRange = { min: 0, max: 1, step: 0.05, fallback: 0.5 };
+
+export interface PulseSettings {
+  depth: number;
+  decayMs: number;
+  sensitivity: number;
+}
+
+/** A stored pulse value, clamped to its range and snapped to its step. */
+export function normalizePulseValue(range: PulseRange, value: unknown): number {
+  const n = Number(value);
+  if (value === null || value === undefined || value === '' || !Number.isFinite(n)) {
+    return range.fallback;
+  }
+  const snapped = Math.round(n / range.step) * range.step;
+  return Math.min(range.max, Math.max(range.min, Math.round(snapped * 1000) / 1000));
+}
+
+/** How far a frame's level (0..1 over -60..0 dB) brings a picture up, 0..1.
+    Sensitivity moves where that starts: at the default, about -42 dB, past
+    an amp sim's idle hiss; full brightness is 30 dB above it. */
+export function pulseTarget(level: number, sensitivity: number): number {
+  const floor = 0.5 - 0.4 * sensitivity;
+  return Math.min(1, Math.max(0, (level - floor) / 0.5));
+}
+
+/** The next envelope value: up at once to a louder frame, otherwise falling
+    towards it so that most of the way (95%) is covered in decayMs. */
+export function pulseEnvelope(
+  previous: number,
+  target: number,
+  elapsedMs: number,
+  decayMs: number,
+): number {
+  if (target >= previous) return target;
+  return target + (previous - target) * Math.exp((-3 * elapsedMs) / Math.max(1, decayMs));
 }
 
 export function normalizeBackgroundFilter(value: unknown): BackgroundFilter {

@@ -17,6 +17,9 @@
     LIVE_BACKGROUNDS,
     MAX_BACKGROUND_BLUR,
     MAX_BACKGROUND_DIM,
+    PULSE_DECAY_MS,
+    PULSE_DEPTH,
+    PULSE_SENSITIVITY,
     builtinPreviewUrl,
     describeBackgroundError,
     livePreviewUrl,
@@ -119,8 +122,17 @@
       inForce !== 'none' && appSettings.rackBackgroundColorize && 'Colorized',
     ]
       .filter(Boolean)
-      .join(' · ') || 'Nothing behind the rack',
+      .join(' · ') || kindName(inForce),
   );
+
+  /** The heading's second line when nothing is adjusted: what kind of thing
+      is behind the rack. */
+  function kindName(choice: string): string {
+    if (choice.startsWith('live:')) return 'Live effect';
+    if (choice.startsWith('custom:')) return 'Your own image';
+    if (choice.startsWith('builtin:')) return 'Picture';
+    return 'Nothing behind the rack';
+  }
 
   type Tab = 'pictures' | 'live' | 'own';
   /** The tab holding a choice; Live, the first, when nothing is chosen. */
@@ -130,7 +142,11 @@
     return 'live';
   }
 
-  /** Whether the look differs from the defaults, so Reset has something to do. */
+  /** Pulse brightens pictures only: a live effect moves by itself. */
+  const pictureInForce = $derived(inForce.startsWith('builtin:') || inForce.startsWith('custom:'));
+
+  /** Whether the look differs from the defaults, so Reset has something to
+      do. Pulse has a Reset of its own. */
   const adjusted = $derived(
     appSettings.rackBackgroundDim !== DEFAULT_BACKGROUND_DIM ||
       appSettings.rackBackgroundBlur !== DEFAULT_BACKGROUND_BLUR ||
@@ -143,6 +159,20 @@
       rackBackgroundBlur: DEFAULT_BACKGROUND_BLUR,
       rackBackgroundColorize: false,
       rackBackgroundFilter: 'none',
+    });
+  }
+  const pulseAdjusted = $derived(
+    !appSettings.rackBackgroundPulse ||
+      appSettings.rackBackgroundPulseDepth !== PULSE_DEPTH.fallback ||
+      appSettings.rackBackgroundPulseDecay !== PULSE_DECAY_MS.fallback ||
+      appSettings.rackBackgroundPulseSensitivity !== PULSE_SENSITIVITY.fallback,
+  );
+  function resetPulse(): void {
+    onSetAppSettings({
+      rackBackgroundPulse: true,
+      rackBackgroundPulseDepth: PULSE_DEPTH.fallback,
+      rackBackgroundPulseDecay: PULSE_DECAY_MS.fallback,
+      rackBackgroundPulseSensitivity: PULSE_SENSITIVITY.fallback,
     });
   }
 
@@ -177,13 +207,28 @@
     engine.removeBackgroundImage(id);
   }
 
-  // Dim and blur are sliders, and every settings write rewrites settings.json,
+  // The look is mostly sliders, and every settings write rewrites settings.json,
   // so a drag is written at most five times a second and once more on release.
-  type SliderKey = 'rackBackgroundDim' | 'rackBackgroundBlur' | 'rackBackgroundHue';
+  type SliderKey =
+    | 'rackBackgroundDim'
+    | 'rackBackgroundBlur'
+    | 'rackBackgroundHue'
+    | 'rackBackgroundPulseDepth'
+    | 'rackBackgroundPulseDecay'
+    | 'rackBackgroundPulseSensitivity';
   let drafts = $state<Partial<Record<SliderKey, number>>>({});
   const dim = $derived(drafts.rackBackgroundDim ?? appSettings.rackBackgroundDim);
   const blur = $derived(drafts.rackBackgroundBlur ?? appSettings.rackBackgroundBlur);
   const hue = $derived(drafts.rackBackgroundHue ?? appSettings.rackBackgroundHue);
+  const pulseDepth = $derived(
+    drafts.rackBackgroundPulseDepth ?? appSettings.rackBackgroundPulseDepth,
+  );
+  const pulseDecay = $derived(
+    drafts.rackBackgroundPulseDecay ?? appSettings.rackBackgroundPulseDecay,
+  );
+  const pulseSensitivity = $derived(
+    drafts.rackBackgroundPulseSensitivity ?? appSettings.rackBackgroundPulseSensitivity,
+  );
   const timers: Partial<Record<SliderKey, ReturnType<typeof setTimeout>>> = {};
   function setSlider(key: SliderKey, value: number, final: boolean): void {
     drafts[key] = value;
@@ -216,6 +261,11 @@
   ];
   const captionClass =
     'block truncate px-[.35rem] pt-[.25rem] pb-[.3rem] text-[.65rem] leading-[1.3] text-[color-mix(in_srgb,var(--color-ink)_70%,transparent)]';
+  const resetClass =
+    'rounded-[.2rem] px-[.3rem] text-[.68rem] text-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:text-muted';
+  /** One group of the look's controls, under a hairline. */
+  const groupClass =
+    'border-t border-[color-mix(in_srgb,var(--color-ink)_8%,transparent)] pt-[.5rem] pb-[.35rem]';
   const headingClass = 'text-[.62rem] font-medium tracking-[.08em] text-muted uppercase';
   const gridClass = 'grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]';
   /** An adjust row: label, control, value — every control the same width. */
@@ -237,13 +287,19 @@
         alt=""
         loading="lazy"
         decoding="async"
-        class="block aspect-video w-full object-cover"
+        class={[
+          'block aspect-video w-full object-cover',
+          choice?.startsWith('live:') && 'live-preview',
+        ]}
       />
     {:else}
-      <span
-        class="flex aspect-video w-full items-center justify-center bg-space text-[.65rem] text-muted"
-        >{choice === undefined ? 'All rigs' : 'None'}</span
-      >
+      <!-- Nothing to show: an empty outline, as in the heading. The caption
+           under it says what it is. -->
+      <span class="block aspect-video w-full p-[.3rem]">
+        <span
+          class="block size-full rounded-[.2rem] border border-dashed border-[color-mix(in_srgb,var(--color-ink)_22%,transparent)]"
+        ></span>
+      </span>
     {/if}
     <span class={captionClass}>{label}</span>
   </button>
@@ -267,7 +323,11 @@
       ]}
     >
       {#if shown.preview}
-        <img src={shown.preview} alt="" class="size-full object-cover" />
+        <img
+          src={shown.preview}
+          alt=""
+          class={['size-full object-cover', inForce.startsWith('live:') && 'live-preview']}
+        />
       {/if}
       {#if appSettings.rackBackgroundColorize && shown.preview}
         <span class="absolute inset-0 mix-blend-color" style:background-color="hsl({hue} 80% 50%)"
@@ -415,17 +475,14 @@
         <p class="px-[.6rem] pt-[.3rem] text-[.7rem] leading-[1.35] text-danger">{error}</p>
       {/if}
 
-      <!-- The look over whatever is chosen, for every rig. -->
-      <div
-        class="mt-[.8rem] border-t border-[color-mix(in_srgb,var(--color-ink)_8%,transparent)] pt-[.5rem] pb-[.35rem]"
-      >
+      <!-- The look over whatever is chosen, for every rig, in three groups:
+           how much of it shows, its colour, and how it moves with the music.
+           Reset puts the first two back; Pulse has its own. -->
+      <div class={['mt-[.8rem]', groupClass]}>
         <div class="flex items-center justify-between px-[.6rem] pb-[.2rem]">
           <span class={headingClass}>Adjust</span>
-          <button
-            type="button"
-            class="rounded-[.2rem] px-[.3rem] text-[.68rem] text-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:text-muted"
-            disabled={!adjusted}
-            onclick={resetLook}>Reset</button
+          <button type="button" class={resetClass} disabled={!adjusted} onclick={resetLook}
+            >Reset</button
           >
         </div>
         <label class={rowClass}>
@@ -458,6 +515,11 @@
           />
           <span class={valueClass}>{blur === 0 ? 'Off' : `${blur}px`}</span>
         </label>
+      </div>
+      <div class={groupClass}>
+        <div class="px-[.6rem] pb-[.2rem]">
+          <span class={headingClass}>Colour</span>
+        </div>
         <!-- Colorize is its hue and a switch on one row: the hue only means
              something while it is on, so it dims rather than disappearing. -->
         <div class={rowClass}>
@@ -521,11 +583,102 @@
           </span>
         </div>
       </div>
+      <div class={groupClass}>
+        <div class="flex items-center justify-between px-[.6rem] pb-[.2rem]">
+          <span class={headingClass}>Pulse</span>
+          <span class="flex items-center gap-[.4rem]">
+            <button type="button" class={resetClass} disabled={!pulseAdjusted} onclick={resetPulse}
+              >Reset</button
+            >
+            <button
+              type="button"
+              role="switch"
+              class="flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-checked={appSettings.rackBackgroundPulse}
+              aria-label="Pulse with the music"
+              onclick={() =>
+                onSetAppSettings({ rackBackgroundPulse: !appSettings.rackBackgroundPulse })}
+              ><span class={menu.switch} aria-hidden="true"></span></button
+            >
+          </span>
+        </div>
+        <!-- Always here, so it can be found: over a live effect, which
+             already moves with the music, it is greyed with a line saying so. -->
+        {#if !pictureInForce}
+          <p class="px-[.6rem] pb-[.2rem] text-[.7rem] leading-[1.35] text-muted">
+            Brightens a picture as you play. Live effects move by themselves.
+          </p>
+        {/if}
+        {#if appSettings.rackBackgroundPulse}
+          <fieldset
+            class={['m-0 min-w-0 border-0 p-0', !pictureInForce && 'opacity-40']}
+            disabled={!pictureInForce}
+          >
+            <label class={rowClass}>
+              <span>Depth</span>
+              <input
+                type="range"
+                class="w-full accent-accent"
+                min={PULSE_DEPTH.min}
+                max={PULSE_DEPTH.max}
+                step={PULSE_DEPTH.step}
+                aria-valuetext={`${Math.round(pulseDepth * 100)}%`}
+                value={pulseDepth}
+                oninput={(e) =>
+                  setSlider('rackBackgroundPulseDepth', Number(e.currentTarget.value), false)}
+                onchange={(e) =>
+                  setSlider('rackBackgroundPulseDepth', Number(e.currentTarget.value), true)}
+              />
+              <span class={valueClass}>{Math.round(pulseDepth * 100)}%</span>
+            </label>
+            <label class={rowClass}>
+              <span>Decay</span>
+              <input
+                type="range"
+                class="w-full accent-accent"
+                min={PULSE_DECAY_MS.min}
+                max={PULSE_DECAY_MS.max}
+                step={PULSE_DECAY_MS.step}
+                aria-valuetext={`${pulseDecay} milliseconds`}
+                value={pulseDecay}
+                oninput={(e) =>
+                  setSlider('rackBackgroundPulseDecay', Number(e.currentTarget.value), false)}
+                onchange={(e) =>
+                  setSlider('rackBackgroundPulseDecay', Number(e.currentTarget.value), true)}
+              />
+              <span class={valueClass}>{pulseDecay}ms</span>
+            </label>
+            <label class={rowClass}>
+              <span>Sensitivity</span>
+              <input
+                type="range"
+                class="w-full accent-accent"
+                min={PULSE_SENSITIVITY.min}
+                max={PULSE_SENSITIVITY.max}
+                step={PULSE_SENSITIVITY.step}
+                aria-valuetext={`${Math.round(pulseSensitivity * 100)}%`}
+                value={pulseSensitivity}
+                oninput={(e) =>
+                  setSlider('rackBackgroundPulseSensitivity', Number(e.currentTarget.value), false)}
+                onchange={(e) =>
+                  setSlider('rackBackgroundPulseSensitivity', Number(e.currentTarget.value), true)}
+              />
+              <span class={valueClass}>{Math.round(pulseSensitivity * 100)}%</span>
+            </label>
+          </fieldset>
+        {/if}
+      </div>
     </div>
   {/if}
 </Card>
 
 <style>
+  /* The light theme draws live effects light (the renderer turns their
+     lightness over); their previews are dark stills, turned over the same way:
+     inverted, and the hue turned back. */
+  :global(:root[data-theme='light']) .live-preview {
+    filter: invert(1) hue-rotate(180deg);
+  }
   /* The hue slider's track is the colour wheel laid flat, so the thumb's
      position says which colour it picks. */
   .hue-slider {

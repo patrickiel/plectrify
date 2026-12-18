@@ -252,36 +252,7 @@ def stage(name="stage"):
     finish(tonemap(img, 1.25), name=name)
 
 
-# ---------------------------------------------------------------- 3 smoke
-def smoke():
-    rng = np.random.default_rng(33)
-    h2, w2 = H // 2, W // 2
-    q1, q2 = fbm(rng, 260, 4, h=h2, w=w2), fbm(rng, 260, 4, h=h2, w=w2)
-    yh, xh = np.mgrid[0:h2, 0:w2].astype(np.float32)
-    r1, r2 = fbm(rng, 180, 4, h=h2, w=w2), fbm(rng, 180, 4, h=h2, w=w2)
-    wx = xh + (q1 - 0.5) * 520 + (r1 - 0.5) * 160
-    wy = yh + (q2 - 0.5) * 520 + (r2 - 0.5) * 160 - xh * 0.25
-    base = fbm(rng, 220, 6, 0.55, h=h2, w=w2)
-    n = map_coordinates(base, [np.clip(wy, 0, h2 - 1), np.clip(wx, 0, w2 - 1)], order=1)
-    ridged = (1 - np.abs(norm(n) * 2 - 1)) ** 5
-    soft = norm(n) ** 2
-    dens = zoom(ridged * 0.9 + soft * 0.35, 2, order=1)[:H, :W]
-    # Smoke rises from the lower right and thins out towards the top left.
-    plume = smooth(-0.2, 0.9, (U * 0.7 + V * 0.9) - 0.15)
-    dens = dens * plume
-    # One shaft of cold light from the upper left; a warm kicker from below.
-    ang = np.deg2rad(32)
-    perp = (xx - 0.1 * W) * np.cos(ang) - (yy + 0.1 * H) * np.sin(ang)
-    shaft = np.exp(-(perp / 520) ** 2)
-    kick = np.exp(-(((U - 0.85) / 0.35) ** 2 + ((V - 1.05) / 0.35) ** 2))
-    img = ramp(V, [(0, (3, 4, 6)), (1, (2, 3, 5))])
-    img += (dens * (0.12 + shaft * 1.1))[..., None] * C(150, 190, 230)
-    img += (dens * kick * 0.9)[..., None] * C(255, 120, 70)
-    img += (shaft * 0.04)[..., None] * C(120, 160, 220)
-    finish(tonemap(img, 1.2), grain=0.03, name="smoke")
-
-
-PICTURES = {"smoke": smoke, **{n: (lambda n=n: stage(n)) for n in STAGES}}
+PICTURES = {n: (lambda n=n: stage(n)) for n in STAGES}
 
 for name in sys.argv[2:] or list(PICTURES):
     PICTURES[name]()

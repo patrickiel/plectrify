@@ -553,6 +553,14 @@ export interface AppSettings {
   rackBackgroundColorize: boolean;
   /** 0..359 degrees: the colorize hue, kept while colorize is off. */
   rackBackgroundHue: number;
+  /** A picture brightens with the output, darker while nothing plays. */
+  rackBackgroundPulse: boolean;
+  /** 0.05..0.8: how dark a pulsing picture sits while nothing plays. */
+  rackBackgroundPulseDepth: number;
+  /** 30..1000 ms: how quickly it falls back after a hit. */
+  rackBackgroundPulseDecay: number;
+  /** 0..1: how quiet a note can be and still pulse. */
+  rackBackgroundPulseSensitivity: number;
   /** A retro filter over the background, under the dim. */
   rackBackgroundFilter: BackgroundFilter;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in

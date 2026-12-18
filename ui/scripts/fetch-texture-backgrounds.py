@@ -38,7 +38,6 @@ def fetch(url):
 # name lives in rackBackground.ts.
 # (file name, Wikimedia Commons file title).
 CROWDS = [
-    ("crowd-sold-out", "Sold-out concert in Montreal (Unsplash).jpg"),
     ("crowd-red", "Suspended stage in red light (Unsplash).jpg"),
     ("crowd-wings", "Two-man band (Unsplash).jpg"),
     ("crowd-hands", "Concert crowd (Unsplash).jpg"),

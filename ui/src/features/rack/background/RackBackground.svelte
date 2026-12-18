@@ -3,8 +3,10 @@
   import type {
     BackgroundFilter,
     ResolvedBackground,
+    PulseSettings,
     SpectrumFrame,
   } from '../../../lib/engine/rackBackground';
+  import { pulseEnvelope, pulseTarget } from '../../../lib/engine/rackBackground';
   import { BackgroundRenderer, type RendererSource } from './backgroundRenderer';
 
   /**
@@ -27,14 +29,25 @@
     /** A hue in degrees to colorize in, or null for the picture's own colours. */
     hue: number | null;
     filter: BackgroundFilter;
+    /** A picture brightens with the output (see pulseLayer), or null. */
+    pulse: PulseSettings | null;
     /** Standby: a still frame, and the spectrum disarmed. */
     paused: boolean;
     watchSpectrum: (watching: boolean) => void;
     subscribeSpectrum: (listener: (frame: SpectrumFrame) => void) => () => void;
   }
 
-  let { background, dim, blur, hue, filter, paused, watchSpectrum, subscribeSpectrum }: Props =
-    $props();
+  let {
+    background,
+    dim,
+    blur,
+    hue,
+    filter,
+    pulse,
+    paused,
+    watchSpectrum,
+    subscribeSpectrum,
+  }: Props = $props();
 
   /** The filters that are a monitor, and so get its scanlines. */
   const SCANLINED: ReadonlySet<BackgroundFilter> = new Set(['crt', 'green', 'amber', 'vhs']);
@@ -60,6 +73,32 @@
   );
   const live = $derived(background.kind === 'live' && viaCanvas && !paused);
 
+  const pulsing = $derived(pulse !== null && background.kind === 'image' && !paused);
+
+  /** A picture's pulse: a black layer whose opacity follows the output level,
+      up at once on a hit and back down over the decay. Written straight to the
+      element, so a frame is a compositor change — the picture under it is
+      never repainted, and no Svelte state changes thirty times a second. */
+  const pulseLayer: Attachment<HTMLDivElement> = (layer) => {
+    let envelope = 0;
+    let last = performance.now();
+    const unsubscribe = subscribeSpectrum((frame) => {
+      // Read per frame rather than tracked, so moving a slider does not
+      // re-arm the stream.
+      if (!pulse) return;
+      const now = performance.now();
+      const target = pulseTarget(frame.level / 255, pulse.sensitivity);
+      envelope = pulseEnvelope(envelope, target, Math.min(200, now - last), pulse.decayMs);
+      last = now;
+      layer.style.opacity = String(pulse.depth * (1 - envelope));
+    });
+    watchSpectrum(true);
+    return () => {
+      unsubscribe();
+      watchSpectrum(false);
+    };
+  };
+
   function sourceFor(key: string): RendererSource | null {
     if (key.startsWith('live:') && background.kind === 'live') {
       return { kind: 'live', effect: background.effect };
@@ -83,24 +122,31 @@
     });
     observer.observe(canvas);
 
-    // The scope draws in the app's accent, which the theme changes. Any CSS
-    // colour is read back through a 2D context's fillStyle, which normalises
-    // it to #rrggbb.
+    // The scope draws in the app's accent, and in the light theme a live
+    // effect is drawn light onto the page colour; the theme changes both. Any
+    // CSS colour is read back through a 2D context's fillStyle, which
+    // normalises it to #rrggbb.
     const probe = document.createElement('canvas').getContext('2d');
-    const readAccent = () => {
-      const value = getComputedStyle(canvas).getPropertyValue('--color-accent').trim();
-      if (!probe || !value) return;
+    const readColour = (name: string): [number, number, number] | null => {
+      const value = getComputedStyle(canvas).getPropertyValue(name).trim();
+      if (!probe || !value) return null;
       probe.fillStyle = '#000';
       probe.fillStyle = value;
-      const hex = String(probe.fillStyle);
-      const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-      if (match)
-        renderer.setAccent(
-          [1, 2, 3].map((i) => parseInt(match[i], 16) / 255) as [number, number, number],
-        );
+      const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(probe.fillStyle));
+      return match
+        ? ([1, 2, 3].map((i) => parseInt(match[i], 16) / 255) as [number, number, number])
+        : null;
     };
-    readAccent();
-    const themeWatch = new MutationObserver(readAccent);
+    const readTheme = () => {
+      const accent = readColour('--color-accent');
+      if (accent) renderer.setAccent(accent);
+      renderer.setLight(
+        document.documentElement.dataset.theme === 'light',
+        readColour('--color-space') ?? [1, 1, 1],
+      );
+    };
+    readTheme();
+    const themeWatch = new MutationObserver(readTheme);
     themeWatch.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme', 'class', 'style'],
@@ -169,6 +215,13 @@
         ></div>
       {/if}
     </div>
+    {#if pulsing}
+      <div
+        class="absolute inset-0 bg-black"
+        style:opacity={pulse?.depth}
+        {@attach pulseLayer}
+      ></div>
+    {/if}
     {#if SCANLINED.has(filter)}
       <div class={['absolute inset-0', `scanlines-${filter}`]}></div>
     {/if}

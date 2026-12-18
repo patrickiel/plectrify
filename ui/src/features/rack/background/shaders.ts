@@ -272,7 +272,7 @@ export function effectSource(name: EffectName): string {
  * screen's resolution, are a static CSS layer over the canvas instead.
  *
  *   0 none   1 CRT   2 green screen   3 amber screen   4 VHS   5 pixel
- *   6 dither   7 halftone   8 thermal   9 duotone   10 old film
+ *   6 dither   7 halftone   8 duotone   9 old film
  */
 export const FILTER = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -286,6 +286,9 @@ uniform float uFilter, uTime;
 uniform vec3 uAccent;
 // Colorize: a hue in 0..1, or negative for off.
 uniform float uColorize;
+// Light theme, for a live effect: its lightness turned over onto uPaper.
+uniform float uLight;
+uniform vec3 uPaper;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float luma(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
@@ -298,14 +301,6 @@ vec3 colorize(vec3 c, float hue) {
   float l = luma(c);
   vec3 k = clamp(abs(mod(hue * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.);
   return clamp(l + .8 * (k - .5) * (1. - abs(2. * l - 1.)), 0., 1.);
-}
-// A heat camera's palette, cold to hot.
-vec3 thermal(float t) {
-  vec3 c = mix(vec3(0., 0., .08), vec3(.12, 0., .55), smoothstep(0., .22, t));
-  c = mix(c, vec3(.78, 0., .55), smoothstep(.18, .42, t));
-  c = mix(c, vec3(1., .42, 0.), smoothstep(.38, .66, t));
-  c = mix(c, vec3(1., .92, .25), smoothstep(.62, .86, t));
-  return mix(c, vec3(1.), smoothstep(.86, 1., t));
 }
 vec3 src(vec2 uv) { return texture2D(uSrc, uSrcOffset + clamp(uv, 0., 1.) * uSrcScale).rgb; }
 vec2 barrel(vec2 uv, float k) { vec2 c = uv - .5; return .5 + c * (1. + k * dot(c, c)); }
@@ -369,13 +364,6 @@ void main() {
     float aa = 90. * 1.5 / uRes.y;
     c = mix(vec3(.02), s * 1.35 + .04, smoothstep(rad + aa, rad - aa, d));
   } else if (uFilter < 8.5) {
-    // Heat camera: brightness as temperature, slightly soft like the sensor.
-    vec2 px = 1.5 / uRes;
-    float l = luma(src(uv)) * .4 + .15 * (luma(src(uv + vec2(px.x, 0.))) + luma(src(uv - vec2(px.x, 0.)))
-      + luma(src(uv + vec2(0., px.y))) + luma(src(uv - vec2(0., px.y))));
-    // Auto-ranged like the camera: a dark stage still spans the palette.
-    c = thermal(clamp(pow(l * 2.6, .85), 0., 1.));
-  } else if (uFilter < 9.5) {
     // Two inks: a deep shadow and the app's accent, white only at the top.
     float l = smoothstep(.02, .55, luma(src(uv)));
     c = mix(vec3(.03, .02, .07), uAccent, l);
@@ -393,6 +381,14 @@ void main() {
     c *= 1. - 1.4 * dot(uv - .5, uv - .5);
   }
   if (uColorize >= 0.) c = colorize(c, uColorize);
+  if (uLight > .5) {
+    // Lightness inverted, hue and saturation kept: the dark ground becomes the
+    // page and a bright line a coloured one, like ink on paper.
+    float hi = max(c.r, max(c.g, c.b));
+    float lo = min(c.r, min(c.g, c.b));
+    // The curve deepens what was faint glow, so a thin line still reads.
+    c = pow(clamp(c + 1. - hi - lo, 0., 1.), vec3(1.7)) * uPaper;
+  }
   gl_FragColor = vec4(c, 1.);
 }`;
 
@@ -405,7 +401,6 @@ export const FILTER_INDEX = {
   pixel: 5,
   dither: 6,
   halftone: 7,
-  thermal: 8,
-  duotone: 9,
-  film: 10,
+  duotone: 8,
+  film: 9,
 } as const;

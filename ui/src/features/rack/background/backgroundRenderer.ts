@@ -74,6 +74,9 @@ export class BackgroundRenderer {
   private paused = false;
   /** Colorize hue in degrees, or null. */
   private hue: number | null = null;
+  /** Light theme: a live effect is drawn light, onto the page colour. */
+  private light = false;
+  private paper: [number, number, number] = [1, 1, 1];
   private lost = false;
   private readonly reducedMotion: boolean;
   private css = { width: 0, height: 0, dpr: 1 };
@@ -157,6 +160,13 @@ export class BackgroundRenderer {
     const next = rgb.map((c) => c / peak) as [number, number, number];
     if (next.every((c, i) => Math.abs(c - this.accent[i]) < 1e-3)) return;
     this.accent = next;
+    this.restart();
+  }
+
+  setLight(light: boolean, paper: [number, number, number]): void {
+    if (light === this.light && paper.every((c, i) => Math.abs(c - this.paper[i]) < 1e-3)) return;
+    this.light = light;
+    this.paper = paper;
     this.restart();
   }
 
@@ -315,6 +325,9 @@ export class BackgroundRenderer {
     gl.uniform1f(program.uniform('uTime'), time);
     gl.uniform3f(program.uniform('uAccent'), ...this.accent);
     gl.uniform1f(program.uniform('uColorize'), this.hue === null ? -1 : this.hue / 360);
+    // Pictures are photographs and keep their own light.
+    gl.uniform1f(program.uniform('uLight'), this.light && this.source?.kind === 'live' ? 1 : 0);
+    gl.uniform3f(program.uniform('uPaper'), ...this.paper);
     this.drawTriangle();
   }
 

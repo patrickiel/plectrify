@@ -1588,6 +1588,13 @@
           blur={appSettings.rackBackgroundBlur}
           hue={appSettings.rackBackgroundColorize ? appSettings.rackBackgroundHue : null}
           filter={appSettings.rackBackgroundFilter}
+          pulse={appSettings.rackBackgroundPulse
+            ? {
+                depth: appSettings.rackBackgroundPulseDepth,
+                decayMs: appSettings.rackBackgroundPulseDecay,
+                sensitivity: appSettings.rackBackgroundPulseSensitivity,
+              }
+            : null}
           paused={status.standbyStage !== 'active'}
           watchSpectrum={(watching) => engine.watchSpectrum(watching)}
           subscribeSpectrum={(listener) => engine.subscribeSpectrum(listener)}
