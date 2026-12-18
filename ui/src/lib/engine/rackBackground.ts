@@ -129,11 +129,11 @@ export const BACKGROUND_FILTER_NAMES: Record<BackgroundFilter, string> = {
 };
 
 /** How far the dim layer covers the background, 0 to 0.95: above that the
-    picture is not worth drawing. Half by default, so cards, routes and labels
-    stay readable on stage. */
+    picture is not worth drawing. Off by default: the pictures are dark
+    already, and a bright one is the user's to dim. */
 export const MIN_BACKGROUND_DIM = 0;
 export const MAX_BACKGROUND_DIM = 0.95;
-export const DEFAULT_BACKGROUND_DIM = 0.5;
+export const DEFAULT_BACKGROUND_DIM = 0;
 
 /** Blur, in CSS pixels: a busy picture pushed out of focus, so it reads as a
     backdrop rather than as something to look at. Off by default. */

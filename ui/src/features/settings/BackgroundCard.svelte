@@ -107,7 +107,9 @@
   const summary = $derived(
     [
       rigBackground !== undefined && 'This rig',
-      inForce !== 'none' && `Dim ${Math.round(appSettings.rackBackgroundDim * 100)}%`,
+      inForce !== 'none' &&
+        appSettings.rackBackgroundDim > 0 &&
+        `Dim ${Math.round(appSettings.rackBackgroundDim * 100)}%`,
       inForce !== 'none' &&
         appSettings.rackBackgroundBlur > 0 &&
         `Blur ${appSettings.rackBackgroundBlur}px`,
