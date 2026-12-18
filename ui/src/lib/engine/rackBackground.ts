@@ -18,13 +18,12 @@
  * Pure: the rules here are pinned by rackBackground.test.ts.
  */
 
-export type BackgroundGroup = 'stage' | 'wood' | 'cloth' | 'metal' | 'wall';
+export type BackgroundGroup = 'stage' | 'wood' | 'metal' | 'wall';
 
 /** The picker's sections, in order. */
 export const BACKGROUND_GROUPS: readonly { id: BackgroundGroup; name: string }[] = [
   { id: 'stage', name: 'Stage' },
   { id: 'wood', name: 'Wood' },
-  { id: 'cloth', name: 'Leather & cloth' },
   { id: 'metal', name: 'Metal' },
   { id: 'wall', name: 'Brick & concrete' },
 ];
@@ -93,35 +92,6 @@ export const BUILTIN_BACKGROUNDS: readonly BuiltinBackground[] = [
   { id: 'builtin:wood-plank-wall', name: 'Plank wall', file: 'wood-plank-wall', group: 'wood' },
   { id: 'builtin:wood-table-001', name: 'Red stain', file: 'wood-table-001', group: 'wood' },
   { id: 'builtin:coated-pine', name: 'Pine', file: 'coated-pine', group: 'wood' },
-  { id: 'builtin:brown-leather', name: 'Brown leather', file: 'brown-leather', group: 'cloth' },
-  {
-    id: 'builtin:fabric-leather-01',
-    name: 'Stitched leather',
-    file: 'fabric-leather-01',
-    group: 'cloth',
-  },
-  {
-    id: 'builtin:fabric-leather-02',
-    name: 'Tan leather',
-    file: 'fabric-leather-02',
-    group: 'cloth',
-  },
-  { id: 'builtin:leather-red-02', name: 'Dark leather', file: 'leather-red-02', group: 'cloth' },
-  { id: 'builtin:leather-red-03', name: 'Oxblood', file: 'leather-red-03', group: 'cloth' },
-  { id: 'builtin:velour-velvet', name: 'Velvet', file: 'velour-velvet', group: 'cloth' },
-  { id: 'builtin:hessian-230', name: 'Hessian', file: 'hessian-230', group: 'cloth' },
-  { id: 'builtin:hessian-380', name: 'Grill cloth', file: 'hessian-380', group: 'cloth' },
-  {
-    id: 'builtin:poly-wool-herringbone',
-    name: 'Herringbone',
-    file: 'poly-wool-herringbone',
-    group: 'cloth',
-  },
-  { id: 'builtin:ribbed-corduroy', name: 'Corduroy', file: 'ribbed-corduroy', group: 'cloth' },
-  { id: 'builtin:denim-fabric', name: 'Denim', file: 'denim-fabric', group: 'cloth' },
-  { id: 'builtin:denim-fabric-04', name: 'Dark denim', file: 'denim-fabric-04', group: 'cloth' },
-  { id: 'builtin:wool-boucle', name: 'Tweed', file: 'wool-boucle', group: 'cloth' },
-  { id: 'builtin:dirty-carpet', name: 'Stage carpet', file: 'dirty-carpet', group: 'cloth' },
   { id: 'builtin:metal-plate', name: 'Tread plate', file: 'metal-plate', group: 'metal' },
   { id: 'builtin:metal-plate-02', name: 'Metal panels', file: 'metal-plate-02', group: 'metal' },
   { id: 'builtin:blue-metal-plate', name: 'Blue steel', file: 'blue-metal-plate', group: 'metal' },

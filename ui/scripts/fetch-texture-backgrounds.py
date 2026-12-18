@@ -51,21 +51,6 @@ TEXTURES = [
     ("wood_plank_wall", "wood"),
     ("wood_table_001", "wood"),
     ("coated_pine", "wood"),
-    # Leather and cloth.
-    ("brown_leather", "fabric"),
-    ("fabric_leather_01", "fabric"),
-    ("fabric_leather_02", "fabric"),
-    ("leather_red_02", "fabric"),
-    ("leather_red_03", "fabric"),
-    ("velour_velvet", "fabric"),
-    ("hessian_230", "fabric"),
-    ("hessian_380", "fabric"),
-    ("poly_wool_herringbone", "fabric"),
-    ("ribbed_corduroy", "fabric"),
-    ("denim_fabric", "fabric"),
-    ("denim_fabric_04", "fabric"),
-    ("wool_boucle", "fabric"),
-    ("dirty_carpet", "fabric"),
     # Metal.
     ("metal_plate", "metal"),
     ("metal_plate_02", "metal"),
@@ -98,8 +83,8 @@ TEXTURES = [
 def diffuse_url(asset):
     with fetch(f"https://api.polyhaven.com/files/{asset}") as r:
         files = json.load(r)
-    # Most name the colour map Diffuse; some cloth and leather call their
-    # colourways coll1, coll2…, of which the first is the default.
+    # Most name the colour map Diffuse; a few call their colourways coll1,
+    # coll2…, of which the first is the default.
     for key in ("Diffuse", "diffuse", "Color", "albedo", "coll1"):
         if key in files:
             for res in ("4k", "2k"):
