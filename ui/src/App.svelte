@@ -10,6 +10,7 @@
   import { DEFAULT_APP_SETTINGS } from './lib/engine/appSettings';
   import { legacyPluginExtension } from './lib/engine/legacyPlugins';
   import { applyTheme, bootTheme } from './lib/theme';
+  import { dismissSplash } from './lib/splash';
   import type { EngineBridge, PluginScanState } from './lib/engine/EngineBridge';
   import {
     DEFAULT_APP_INFO,
@@ -304,13 +305,24 @@
     // The first-run wizard's gate: the defaults say "never set up", which is
     // true of a fresh machine and a lie everywhere else, so nothing may act on
     // them until the stored file has answered.
-    void engine.settingsReady().then(() => (settingsLoaded = true));
+    void engine.settingsReady().then(() => {
+      settingsLoaded = true;
+      // The splash (index.html) can go once the stored settings are in: the
+      // theme, the layout and whether the setup wizard is owed are all known.
+      dismissSplash();
+    });
+    // And whatever the bridge does: a start that never hears back must not
+    // leave the splash standing over a working app.
+    const splashCap = setTimeout(() => dismissSplash(), 10_000);
     // Resolve the catalogue once at boot: nothing else requests it until the
     // Packages panel opens, and without it every patch in the drawer files
     // under "Uncategorised". Offline this falls back to the verified cache,
     // and failing that degrades to cosmetic grouping only.
     void engine.refreshCatalogue();
-    return () => unsubscribes.forEach((off) => off());
+    return () => {
+      clearTimeout(splashCap);
+      unsubscribes.forEach((off) => off());
+    };
   });
   /** The Info panel's diagnostics report, built from the live state above.
       Plugin and audio-device identities are in (they are what breaks); nothing

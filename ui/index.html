@@ -53,6 +53,59 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // The splash screen (Assets/Splashscreen): the pick strikes and the
+      // wordmark arrives, once, over three seconds, while the app starts
+      // behind it. Built here rather than in Svelte so it is on screen before
+      // the bundle has loaded; src/lib/splash.ts takes it down once the
+      // animation has played and the stored settings have arrived, whichever
+      // is later — a slow start holds the final frame. The animation is an
+      // animated WebP that plays once, not a video: WebKitGTK plays H.264
+      // only with codecs a distribution may not ship.
+      //
+      // Once per launch: not again when the page reloads (a restore does that
+      // itself), and never inside a DAW, where the editor opens and closes
+      // many times in a session.
+      (() => {
+        const host = window.__JUCE__?.initialisationData?.host?.[0];
+        if (host === 'plugin') return;
+        try {
+          if (sessionStorage.getItem('plectrify.splashShown') === '1') return;
+          sessionStorage.setItem('plectrify.splashShown', '1');
+        } catch {
+          // Storage unavailable — show it; a second showing costs three seconds.
+        }
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const splash = document.createElement('div');
+        splash.id = 'splash';
+        // #020406, not the page's #020305: the colour the encoded picture's
+        // background decodes to, so it sits on its backdrop without a seam.
+        splash.setAttribute('aria-hidden', 'true');
+        splash.style.cssText =
+          'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;' +
+          'background:#020406;transition:opacity 280ms ease';
+        const img = document.createElement('img');
+        img.alt = '';
+        img.decoding = 'sync';
+        // Its edges are feathered into the page: the encoded near-black is
+        // never exactly the page's, and an unfeathered frame shows as a box.
+        const feather =
+          'linear-gradient(to right,transparent,#000 10%,#000 90%,transparent),' +
+          'linear-gradient(to bottom,transparent,#000 10%,#000 90%,transparent)';
+        img.style.cssText =
+          'width:min(600px,70vmin);height:auto;user-select:none;' +
+          `mask-image:${feather};mask-composite:intersect;` +
+          `-webkit-mask-image:${feather};-webkit-mask-composite:source-in`;
+        img.draggable = false;
+        // The animation's clock starts when its first frame can be drawn.
+        img.onload = () => (splash.dataset.shownAt = String(performance.now()));
+        img.onerror = () => (splash.dataset.failed = '1');
+        img.src = still ? '/splash/splash-still.webp' : '/splash/splash.webp';
+        splash.dataset.duration = still ? '600' : '3000';
+        splash.append(img);
+        document.body.append(splash);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
