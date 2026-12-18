@@ -692,7 +692,30 @@
         style:height={hasCover ? `${COVER_HEIGHT_PX}px` : undefined}
         bind:clientWidth={coverWidth}
       >
-        {#if hasCover}
+        {#if hasCover && !editing}
+          <!-- Perform mode (#112): the cover is the module's footswitch. It is
+             the biggest target on the card and the one a player hits without
+             looking, so it does the one thing a card does on stage — turn the
+             module on or off, exactly as the power switch in the header does.
+             Nothing that opens a window: an editor or a browser tab over the
+             rack mid-song is a stage accident. Hovering it lights the power
+             switch the way hovering the switch itself does, so what a click
+             will do is on screen before it happens. -->
+          <button
+            type="button"
+            class="cover-art cover-power"
+            onclick={() => onBypass(!module.bypassed)}
+            disabled={bypassPending}
+            aria-pressed={!module.bypassed}
+            aria-label={module.bypassed ? 'Turn on' : 'Turn off'}
+          >
+            {#if artwork}
+              {@render artworkImage()}
+            {:else}
+              {@render pluginImage()}
+            {/if}
+          </button>
+        {:else if hasCover}
           {#if artwork}
             <!-- The tone's own photograph, on the card rather than in the hover
                dock: it is what the module *is*, and a picture of the amp is
@@ -702,19 +725,18 @@
                header over it, so it reads as the module's identity rather
                than as decoration attached to one control.
 
-               It is the second way to the tone's own page — the same link the
-               header's mark carries, on the thing someone is actually looking
-               at. No tooltip: a caption over the picture covered the card next
-               to it, and the attribution is on the module's drawer tile and in
-               its patch menu, with the T3K mark in the header linking to the
-               tone. A button only when there is somewhere to go; a tone with no
-               url stays an inert picture. -->
-            {#if onOpenTone}
+               In edit mode it is a second Browse button (#112): the same action
+               as the dock's Browse, on the thing someone is actually looking
+               at, so clicking the amp opens TONE3000's catalogue to swap it.
+               The tone's own page stays one click away on the T3K mark in the
+               header. No tooltip: a caption over the picture covered the card
+               next to it. -->
+            {#if onBrowseTone3000}
               <button
                 type="button"
                 class="cover-art"
-                onclick={onOpenTone}
-                aria-label="View “{module.tone3000?.title}” on TONE3000"
+                onclick={() => onBrowseTone3000?.()}
+                aria-label="Swap this tone for one from TONE3000"
               >
                 {@render artworkImage()}
               </button>
@@ -728,9 +750,9 @@
                sits; the cover is widened to its proportions (`coverFloor`),
                since an editor cropped to its middle is a few unreadable knobs.
                It is the plugin's, shared by every module hosting it and
-               managed from the drawer. Clicking it opens the plugin's editor,
-               the way the tone's photo opens the tone's page; a missing
-               plugin has no editor, and its picture stays inert. -->
+               managed from the drawer. In edit mode clicking it opens the
+               plugin's editor; a missing plugin has no editor, and its
+               picture stays inert. -->
             {#if module.missing}
               <span class="cover-art">
                 {@render pluginImage()}
@@ -800,16 +822,24 @@
                picture, not the service it came from — which is also why the
                attribution tooltip hangs off the picture and not off this mark.
                The mark stays a link so the way out is still there on a card
-               whose artwork never arrived. -->
-            <button
-              type="button"
-              class="tone-mark shrink-0"
-              onclick={onOpenTone}
-              disabled={!onOpenTone}
-              aria-label="View “{module.tone3000.title}” on TONE3000"
-            >
-              <Tone3000Logo variant="mark" height={11} />
-            </button>
+               whose artwork never arrived — in edit mode. In perform mode it is
+               the mark alone, like the cover (#112): the credit stays on the
+               card, and the link on the drawer tile and in the patch menu. -->
+            {#if editing}
+              <button
+                type="button"
+                class="tone-mark shrink-0"
+                onclick={onOpenTone}
+                disabled={!onOpenTone}
+                aria-label="View “{module.tone3000.title}” on TONE3000"
+              >
+                <Tone3000Logo variant="mark" height={11} />
+              </button>
+            {:else}
+              <span class="tone-mark shrink-0">
+                <Tone3000Logo variant="mark" height={11} />
+              </span>
+            {/if}
           {/if}
           {#if shownIcon}
             <!-- Decorative glyph beside the title; coloured by the accent in
@@ -1710,8 +1740,11 @@
     opacity: 0.85;
     transition: opacity 0.15s ease;
   }
-  .tone-mark:hover {
+  button.tone-mark:enabled:hover {
     opacity: 1;
+  }
+  span.tone-mark {
+    cursor: default;
   }
   .tone-mark:disabled {
     cursor: default;
@@ -1761,6 +1794,23 @@
      plain picture's cursor. */
   button.cover-art {
     cursor: pointer;
+  }
+  button.cover-art:disabled {
+    cursor: progress;
+  }
+  /* The perform-mode cover is the power switch's twin (#112): under the
+     pointer it gets the switch's accent ring, and the switch itself lights
+     exactly as when it is hovered directly (see the bypass rules below). */
+  button.cover-power {
+    transition:
+      opacity 0.3s ease,
+      filter 0.3s ease,
+      box-shadow 150ms ease;
+  }
+  button.cover-power:enabled:hover,
+  button.cover-power:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+    outline: none;
   }
   button.cover-art:hover img {
     opacity: 0.9;
@@ -2554,12 +2604,16 @@
      focus. Prefixed with the module hover/focus so it out-specifies the
      revealed backing rule above. */
   .module-panel:hover .bypass-wrap:hover input[type='checkbox'],
+  .module-panel:has(.cover-power:enabled:hover) .bypass-wrap input[type='checkbox'],
+  .module-panel:has(.cover-power:focus-visible) .bypass-wrap input[type='checkbox'],
   .module-panel:has(:focus-visible) .bypass-wrap input[type='checkbox']:focus-visible {
     background-color: color-mix(in srgb, var(--color-accent) 18%, var(--color-panel-solid));
     border-color: var(--color-accent);
     box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 30%, transparent);
   }
   .module-panel:hover .bypass-wrap:hover .bypass-icon,
+  .module-panel:has(.cover-power:enabled:hover) .bypass-icon,
+  .module-panel:has(.cover-power:focus-visible) .bypass-icon,
   .module-panel:has(:focus-visible)
     .bypass-wrap
     input[type='checkbox']:focus-visible
