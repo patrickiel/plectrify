@@ -347,17 +347,17 @@
 <section id="download" class="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
   <div class="mx-auto max-w-6xl">
     <div class="surface relative overflow-hidden">
-      <!-- The title band, as the app's modern dialogs carry it: a solid strip of
-           the logo's mint with the pick and a dark label. -->
-      <p
-        class="title-band flex h-9 items-center gap-2 bg-[#00ffcc] px-6 font-mono text-[0.68rem] font-bold tracking-[0.16em] text-[#08090b] uppercase sm:px-10"
+      <!-- The title band, as the app's modern dialogs carry it: the panel's
+           heading on a solid strip of the logo's mint, dark, with the pick
+           before it. -->
+      <h2
+        class="title-band flex h-14 items-center gap-3 bg-[#00ffcc] px-6 text-xl font-bold text-[#08090b] sm:px-10"
       >
-        Free · every release
-      </p>
+        Download
+      </h2>
       <div class="grid gap-8 p-6 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-center lg:gap-12">
         <div class="max-w-xl">
-          <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Download</h2>
-          <p class="text-muted mt-4 leading-relaxed text-pretty">
+          <p class="text-muted leading-relaxed text-pretty">
             {PRODUCT} is free, now and for every future release. Bring your own plugins, or play
             amp captures from TONE3000.
           </p>

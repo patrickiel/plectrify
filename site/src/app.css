@@ -226,12 +226,12 @@
 
   /* A .surface that answers the pointer: the edge picks up and the fill lifts
      one step. */
-  /* The pick before a title band's label (the download panel), dark on the
+  /* The pick before a title band's heading (the download panel), dark on the
      mint: the favicon as a mask, so its bolt stays cut out. */
   .title-band::before {
     content: '';
-    width: 0.75rem;
-    height: 0.86rem;
+    width: 1.1rem;
+    height: 1.26rem;
     flex: none;
     background: currentColor;
     -webkit-mask: url('/favicon.svg') center / contain no-repeat;
