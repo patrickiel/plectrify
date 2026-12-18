@@ -42,7 +42,6 @@ CROWDS = [
     ("crowd-red", "Suspended stage in red light (Unsplash).jpg"),
     ("crowd-wings", "Two-man band (Unsplash).jpg"),
     ("crowd-hands", "Concert crowd (Unsplash).jpg"),
-    ("crowd-beams", "Smoke and light beams (Unsplash).jpg"),
     ("crowd-waiting", "Waiting for the concert to start (Unsplash).jpg"),
 ]
 

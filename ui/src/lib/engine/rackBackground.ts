@@ -44,7 +44,6 @@ export const BUILTIN_BACKGROUNDS: readonly BuiltinBackground[] = [
   { id: 'builtin:crowd-red', name: 'Red room', file: 'crowd-red' },
   { id: 'builtin:crowd-wings', name: 'From the wings', file: 'crowd-wings' },
   { id: 'builtin:crowd-hands', name: 'Hands up', file: 'crowd-hands' },
-  { id: 'builtin:crowd-beams', name: 'Light beams', file: 'crowd-beams' },
   { id: 'builtin:crowd-waiting', name: 'Before the show', file: 'crowd-waiting' },
   { id: 'builtin:teak-veneer', name: 'Teak', file: 'teak-veneer' },
   { id: 'builtin:wood-plank-wall', name: 'Plank wall', file: 'wood-plank-wall' },
