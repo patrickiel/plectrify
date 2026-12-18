@@ -62,18 +62,18 @@
    honest for no reader who asked for one. */
 @theme {
   /* Surfaces, furthest back to nearest. */
-  --color-space: #08090b; /* page */
-  --color-chrome: #111317; /* sticky header, footer */
-  --color-chrome-solid: #111317;
-  --color-panel: #16191e; /* cards */
-  --color-panel-solid: #16191e;
-  --color-menu: #1b1f25; /* popovers, code blocks */
-  --color-well: #0b0d10; /* recessed faces */
+  --color-space: #090a0d; /* page */
+  --color-chrome: #111418; /* sticky header, footer */
+  --color-chrome-solid: #111418;
+  --color-panel: #1a1d22; /* cards */
+  --color-panel-solid: #1a1d22;
+  --color-menu: #23272c; /* popovers, code blocks */
+  --color-well: #050709; /* recessed faces */
 
   /* Neutrals. */
   --color-ink: #ffffff;
   --color-void: #000000;
-  --color-muted: #9aa1ab;
+  --color-muted: #a5abb5;
 
   /* Hues. */
   --color-accent: #00ffcc;

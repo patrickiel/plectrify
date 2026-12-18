@@ -16,9 +16,9 @@
    * management menu (the `menu` snippet) in edit mode — where the caret is
    * always present, because the menu is the only home of rename/delete/new.
    * That difference is visible on the button itself: edit mode swaps the
-   * caret for the "more actions" ellipsis in the accent colour, so a caret
-   * that was already on screen for overflow still announces that it now
-   * holds the management actions too.
+   * caret for the "more actions" ellipsis (accent-coloured in classic, see
+   * --switcher-edit-caret), so a caret that was already on screen for
+   * overflow still announces that it now holds the management actions too.
    *
    * The group sizes itself to its fitted content so neighbouring toolbar
    * controls pack tightly against it. It cannot measure the space it may
@@ -221,12 +221,13 @@
     'inline-flex h-9 items-center rounded-control-md border border-[color:var(--chrome-control-border)] bg-[var(--chrome-control-bg)] p-0.5 shadow-[var(--chrome-control-shadow)]';
   const segmentClass =
     'inline-flex h-full cursor-pointer items-center justify-center rounded-control-sm border-0 bg-transparent px-[.85rem] text-[.8rem] font-semibold text-[color:var(--chrome-control-text)] [transition:background-color_140ms_ease,color_140ms_ease,box-shadow_140ms_ease] hover:bg-[var(--chrome-control-hover-bg)] hover:text-ink focus-visible:[outline:var(--focus-ring)] focus-visible:[outline-offset:var(--focus-out)]';
-  // The selected segment wears the same skin as the selected side of the
-  // Perform/Edit toggle it sits beside: neutral in perform mode, accent in
-  // edit mode — so "what mode am I in" reads the same across the toolbar.
+  // The selected segment is neutral in perform mode. In edit mode it wears
+  // the --switcher-edit-* skin (app.css): accent in classic, so "what mode am
+  // I in" reads the same across the toolbar, and still neutral in modern,
+  // where the Edit segment is the one mint fill on the bar.
   const selectedClass = $derived(
     editMode
-      ? 'aria-pressed:bg-[var(--chrome-control-active-bg)] aria-pressed:text-[color:var(--chrome-control-active-text)] aria-pressed:shadow-[inset_0_0_0_1px_var(--chrome-control-active-border)]'
+      ? 'aria-pressed:bg-[var(--switcher-edit-bg)] aria-pressed:text-[color:var(--switcher-edit-text)] aria-pressed:shadow-[inset_0_0_0_1px_var(--switcher-edit-border)]'
       : 'aria-pressed:bg-[var(--chrome-control-selected-bg)] aria-pressed:text-ink aria-pressed:shadow-[inset_0_0_0_1px_var(--chrome-control-selected-border)]',
   );
 </script>
@@ -300,7 +301,8 @@
               class={cn(
                 segmentClass,
                 'relative w-8 flex-none p-0',
-                editMode && 'text-accent hover:bg-accent/14 hover:text-accent',
+                editMode &&
+                  'text-[color:var(--switcher-edit-caret)] hover:bg-[var(--switcher-edit-caret-hover-bg)] hover:text-[color:var(--switcher-edit-mark)]',
               )}
               aria-label={editMode ? menuLabel : moreLabel}
               {@attach tooltip(editMode ? menuLabel : moreLabel)}
@@ -339,7 +341,7 @@
                       'block w-full truncate px-3 py-1.5 text-left text-[0.8rem] hover:bg-ink/10',
                       item.id === activeId
                         ? editMode
-                          ? 'text-accent'
+                          ? 'text-[color:var(--switcher-edit-mark)]'
                           : 'text-ink'
                         : 'text-ink/80',
                     )}
