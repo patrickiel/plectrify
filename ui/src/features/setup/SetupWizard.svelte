@@ -218,7 +218,7 @@
     >
       Step {stepIndex + 1} of {STEPS.length}
     </p>
-    <h2 id="setup-wizard-title" class="mt-1 text-lg font-semibold text-ink">
+    <h2 id="setup-wizard-title" class="dialog-title mt-1 text-lg font-semibold text-ink">
       {STEP_TITLES[step]}
     </h2>
 

@@ -32,7 +32,7 @@
   {overlayClass}
 >
   <div class="px-7 pt-8 pb-7 text-center">
-    <h2 id="confirm-dialog-title" class="text-lg font-semibold text-ink">{title}</h2>
+    <h2 id="confirm-dialog-title" class="dialog-title text-lg font-semibold text-ink">{title}</h2>
     <p id="confirm-dialog-description" class="mt-2 text-sm leading-6 text-muted">{description}</p>
 
     <div class="mt-7 flex justify-center gap-2">

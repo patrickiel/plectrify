@@ -431,6 +431,11 @@
   --chrome-control-active-bg: var(--color-accent);
   --chrome-control-active-border: var(--color-accent);
   --chrome-control-active-text: var(--color-accent-ink);
+
+  /* The title band on dialogs (DialogShell): the logo's own two colours in
+     both themes, mint and near-black. */
+  --band-bg: #00ffcc;
+  --band-ink: #08090b;
 }
 
 /* Modern dark: neutral near-black rather than classic's blue-black, every

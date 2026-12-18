@@ -51,7 +51,7 @@
   src: url('./lib/fonts/chakra-petch-latin-600-normal.woff2') format('woff2');
 }
 
-/* The palette is the app's dark theme, token for token, and the names are kept
+/* The palette is the app's Modern dark theme, token for token, and the names are kept
    identical on purpose: a component lifted from ui/ in either direction should
    need no renaming. Semantic, never named for the colour it happens to be:
    --color-ink is "whatever text and raised veils are made of".
@@ -62,23 +62,23 @@
    honest for no reader who asked for one. */
 @theme {
   /* Surfaces, furthest back to nearest. */
-  --color-space: #020305; /* page */
-  --color-chrome: rgb(23 28 40 / 0.92); /* sticky header, footer */
-  --color-chrome-solid: #171c28;
-  --color-panel: rgba(15, 18, 25, 0.85); /* cards */
-  --color-panel-solid: rgb(15 18 25);
-  --color-menu: #0a0d14; /* popovers, code blocks */
-  --color-well: #000000; /* recessed faces */
+  --color-space: #08090b; /* page */
+  --color-chrome: #111317; /* sticky header, footer */
+  --color-chrome-solid: #111317;
+  --color-panel: #16191e; /* cards */
+  --color-panel-solid: #16191e;
+  --color-menu: #1b1f25; /* popovers, code blocks */
+  --color-well: #0b0d10; /* recessed faces */
 
   /* Neutrals. */
   --color-ink: #ffffff;
   --color-void: #000000;
-  --color-muted: #9ba6b5;
+  --color-muted: #9aa1ab;
 
   /* Hues. */
   --color-accent: #00ffcc;
   --color-accent-ink: #000000; /* text sitting *on* an accent fill */
-  --color-danger: #ff2a55;
+  --color-danger: #ff3b5c;
   --color-hot: #ffb000;
 
   /* Flat, like the logo: no glows and no ambient washes. Depth comes from
@@ -224,36 +224,28 @@
     backdrop-filter: blur(12px);
   }
 
-  /* A .surface that answers the pointer: the edge picks up, the fill lifts one
-     step, and the module card's accent hairline fades in along the top: the
-     same signal the app gives the card under the cursor, so a feature card and
-     a rack module respond alike. */
+  /* A .surface that answers the pointer: the edge picks up and the fill lifts
+     one step. */
+  /* The pick before a title band's label (the download panel), dark on the
+     mint: the favicon as a mask, so its bolt stays cut out. */
+  .title-band::before {
+    content: '';
+    width: 0.75rem;
+    height: 0.86rem;
+    flex: none;
+    background: currentColor;
+    -webkit-mask: url('/favicon.svg') center / contain no-repeat;
+    mask: url('/favicon.svg') center / contain no-repeat;
+  }
+
   .surface-hover {
     position: relative;
     transition: var(--ctl-transition);
-  }
-
-  /* Inset from the corners rather than bled to the edge, so the hairline never
-     overhangs the radius. */
-  .surface-hover::after {
-    content: '';
-    position: absolute;
-    top: -1px;
-    right: 0.9rem;
-    left: 0.9rem;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
-    opacity: 0;
-    transition: opacity var(--ctl-dur) ease;
   }
 
   .surface-hover:hover {
     border-color: var(--edge);
     border-top-color: color-mix(in srgb, var(--color-ink) 24%, transparent);
     background: color-mix(in srgb, var(--color-ink) 3%, var(--color-panel));
-  }
-
-  .surface-hover:hover::after {
-    opacity: 0.7;
   }
 }

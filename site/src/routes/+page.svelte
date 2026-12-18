@@ -92,7 +92,7 @@
 </svelte:head>
 
 <!-- ── Hero ─────────────────────────────────────────────────────────────── -->
-<section class="relative overflow-hidden px-5 pt-20 pb-14 sm:px-8 sm:pt-28">
+<section class="relative overflow-hidden px-5 pt-20 sm:px-8 sm:pt-28">
   <div class="mx-auto max-w-3xl text-center">
     <h1 class="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
       Your pedalboard,<br class="hidden sm:inline" />
@@ -165,7 +165,7 @@
      and open-source claim where it matters, at the point of clicking. -->
 
 <!-- ── Features ─────────────────────────────────────────────────────────── -->
-<section id="features" class="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
+<section id="features" class="scroll-mt-24 px-5 pt-20 sm:px-8 sm:pt-24">
   <div class="mx-auto max-w-6xl">
     <div class="max-w-2xl">
       <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Features</h2>
@@ -305,7 +305,7 @@
 {/snippet}
 
 <!-- ── Practice and stage ───────────────────────────────────────────────── -->
-<section id="practice" class="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
+<section id="practice" class="scroll-mt-24 px-5 pt-20 sm:px-8 sm:pt-24">
   <div class="mx-auto max-w-6xl">
     <div class="max-w-2xl">
       <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
@@ -315,12 +315,12 @@
 
     <div class="mt-8 grid gap-4 lg:grid-cols-2">
       {#each occasions as occasion (occasion.title)}
-        <article class="surface surface-hover flex flex-col p-7">
+        <article class="surface surface-hover flex flex-col p-6">
           <h3 class="text-ink text-xl font-semibold tracking-tight text-balance">
             {occasion.title}
           </h3>
-          <p class="text-muted mt-3 leading-relaxed text-pretty">{occasion.body}</p>
-          <ul class="mt-6 flex flex-wrap gap-2">
+          <p class="text-muted mt-2.5 leading-relaxed text-pretty">{occasion.body}</p>
+          <ul class="mt-5 flex flex-wrap gap-2">
             {#each occasion.items as item (item)}
               <li
                 class="rounded-control-xs border-control-edge-soft text-control-quiet border px-2.5 py-1 font-mono text-[0.62rem] tracking-[0.08em] uppercase"
@@ -347,13 +347,14 @@
 <section id="download" class="scroll-mt-24 px-5 py-20 sm:px-8 sm:py-24">
   <div class="mx-auto max-w-6xl">
     <div class="surface relative overflow-hidden">
-      <div
-        class="absolute inset-x-0 top-0 h-px"
-        style="background: linear-gradient(90deg, transparent, var(--color-accent), transparent)"
-        aria-hidden="true"
-      ></div>
-
-      <div class="grid gap-10 p-7 sm:p-12 lg:grid-cols-[1fr_auto] lg:items-center lg:gap-16">
+      <!-- The title band, as the app's modern dialogs carry it: a solid strip of
+           the logo's mint with the pick and a dark label. -->
+      <p
+        class="title-band flex h-9 items-center gap-2 bg-[#00ffcc] px-6 font-mono text-[0.68rem] font-bold tracking-[0.16em] text-[#08090b] uppercase sm:px-10"
+      >
+        Free · every release
+      </p>
+      <div class="grid gap-8 p-6 sm:p-10 lg:grid-cols-[1fr_auto] lg:items-center lg:gap-12">
         <div class="max-w-xl">
           <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Download</h2>
           <p class="text-muted mt-4 leading-relaxed text-pretty">
@@ -363,7 +364,7 @@
           <!-- The old "what it isn't" strip's promises, kept at the point of
                clicking (where a promise is checked), in the same mono chips
                the practice/stage cards use. -->
-          <ul class="mt-7 flex flex-wrap gap-2">
+          <ul class="mt-6 flex flex-wrap gap-2">
             {#each ['No account', 'No telemetry', 'No paid tier'] as promise (promise)}
               <li
                 class="rounded-control-xs border-control-edge-soft text-control-quiet border px-2.5 py-1 font-mono text-[0.62rem] tracking-[0.08em] uppercase"
@@ -374,14 +375,13 @@
           </ul>
         </div>
 
-        <div class="lg:px-4">
+        <div>
           <DownloadButtons />
         </div>
       </div>
 
-      <div class="border-control-edge-hair border-t px-7 py-4 sm:px-12">
+      <div class="border-control-edge-hair border-t px-6 py-4 sm:px-10">
         <p class="text-muted flex items-center gap-2.5 text-sm">
-          <span class="bg-accent size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
           <span>
             New to it? The <a href="/docs/getting-started" class="text-accent hover:underline">
               getting-started guide

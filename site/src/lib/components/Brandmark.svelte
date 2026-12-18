@@ -16,7 +16,7 @@
    * preserve-3d and the coin would collapse flat.
    */
   interface Props {
-    /** Icon edge in rem. The wordmark is 0.6× it, the gap 0.28×. */
+    /** Icon edge in rem. The wordmark is 0.6× it, the gap 0.22×. */
     icon?: number;
     /** Accumulated half turns beyond hover, driven by the parent. */
     spins?: number;
@@ -57,7 +57,7 @@
 
 <style>
   .brand {
-    gap: calc(var(--brand-icon) * 0.28);
+    gap: calc(var(--brand-icon) * 0.22);
   }
 
   .wordmark {

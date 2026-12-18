@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CheckCircleIcon } from 'phosphor-svelte';
+  import { CheckCircleIcon, CheckIcon } from 'phosphor-svelte';
   import DialogShell from './DialogShell.svelte';
 
   interface Props {
@@ -50,10 +50,21 @@
          is running, and two things animating for one fact is one too many. The
          finished state keeps its mark, which the bar cannot express. -->
     {#if state === 'complete'}
+      <!-- Classic: a lit ring around a filled check. Modern: the title band's
+           idiom, a solid mint disc with a plain dark check and no ring. -->
       <div
-        class="mx-auto grid size-16 place-items-center rounded-full border border-accent/25 bg-accent/8 shadow-(--shadow-glow-accent-lg)"
+        class="mx-auto grid size-16 place-items-center rounded-full border border-accent/25 bg-accent/8 shadow-(--shadow-glow-accent-lg) [html[data-style=modern]_&]:size-14 [html[data-style=modern]_&]:border-0 [html[data-style=modern]_&]:bg-(--band-bg)"
       >
-        <CheckCircleIcon class="text-accent" size={34} weight="fill" />
+        <CheckCircleIcon
+          class="text-accent [html[data-style=modern]_&]:hidden"
+          size={34}
+          weight="fill"
+        />
+        <CheckIcon
+          class="hidden text-(--band-ink) [html[data-style=modern]_&]:block"
+          size={28}
+          weight="bold"
+        />
       </div>
     {/if}
 
@@ -64,7 +75,7 @@
     <h2
       id="task-dialog-title"
       class={[
-        'flex min-h-14 items-center justify-center text-lg font-semibold text-balance text-ink',
+        'dialog-title flex min-h-14 items-center justify-center text-lg font-semibold text-balance text-ink',
         { 'mt-5': state === 'complete' },
       ]}
     >

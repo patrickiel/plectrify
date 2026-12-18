@@ -38,7 +38,10 @@
   overlayClass="py-8"
 >
   <div class="flex min-h-0 flex-col overflow-y-auto px-7 pt-7 pb-6">
-    <h2 id="blacklist-dialog-title" class="flex items-center gap-2 text-lg font-semibold text-ink">
+    <h2
+      id="blacklist-dialog-title"
+      class="dialog-title flex items-center gap-2 text-lg font-semibold text-ink"
+    >
       <WarningIcon size={18} weight="fill" class="text-warn" aria-hidden="true" />
       Skipped plugins
     </h2>
