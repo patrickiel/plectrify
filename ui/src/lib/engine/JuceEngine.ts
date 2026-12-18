@@ -127,6 +127,7 @@ import {
   remapSceneIds,
 } from './scenes';
 import { uid } from './ids';
+import { knobsFromTemplate } from './toneTemplate';
 import {
   normalizeCustomBackgrounds,
   normalizeRigBackground,
@@ -1619,6 +1620,29 @@ export class JuceEngine implements EngineBridge {
   cancelPatchPreview(moduleId: string): void {
     if (this.patchPreview?.moduleId !== moduleId) return;
     this.restorePreview();
+  }
+
+  resetKnobsToToneTemplate(moduleId: string): void {
+    if (!this.nodes.some((n) => n.id === moduleId)) return;
+    // The reset is applied to the module's own mapping, never to a try-on a
+    // later cancel would then put back over it.
+    this.settlePreview(moduleId);
+    const m = this.metaFor(moduleId);
+    const { tone3000TemplateKnobs, tone3000TemplateValues } = this.appSettings;
+    // A template knob for a parameter this plugin does not expose would be a
+    // dead slot, and a value for one has nowhere to go.
+    const exposed = (paramIndex: number) => !!this.paramRef(moduleId, paramIndex);
+    m.knobs = knobsFromTemplate(
+      tone3000TemplateKnobs.filter((k) => exposed(k.paramIndex)),
+      m.knobs,
+      () => uid('knob'),
+    );
+    // Mapping first, values second, as loadPatch orders mapping and tone: the
+    // watch the mapping sends covers the parameters about to be written.
+    this.afterMetaChange(moduleId, true);
+    for (const v of tone3000TemplateValues) {
+      if (exposed(v.paramIndex)) this.setParam(moduleId, v.paramIndex, v.value);
+    }
   }
 
   /** End any preview running on `moduleId` by putting the module back as it

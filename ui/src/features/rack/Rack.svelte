@@ -81,6 +81,7 @@
   import SplitModeToggle, { type SplitMode } from './SplitModeToggle.svelte';
   import TopToolbar from './TopToolbar.svelte';
   import { isNamPlugin } from '../../lib/engine/tone3000';
+  import { matchesToneTemplate } from '../../lib/engine/toneTemplate';
   import { pluginPictureFor, type PluginThumbnailState } from '../../lib/engine/pluginThumbnails';
 
   interface Props {
@@ -1056,7 +1057,7 @@
 
   /** Keep a module's current knob layout, and where those knobs stand, as
       the template every newly downloaded TONE3000 tone starts from — the
-      patch menu's "Set as tone template" row, offered on NAM modules only.
+      patch menu's "Save as my starting knobs" row, offered on NAM modules only.
       Meters are dropped: the template maps knobs, not displays. Anything the
       settings normalizer would refuse (an over-long layout, a parked
       far-right cell) is resolved by it on the write. */
@@ -1072,6 +1073,19 @@
       })),
       tone3000TemplateValues: knobs.map((k) => ({ paramIndex: k.paramIndex, value: k.value })),
     });
+  }
+
+  /** Whether a module's knobs have moved off the tone template — layout or
+      settings — which is when the patch menu offers to put them back. Template
+      knobs the plugin does not expose are left out, as the reset leaves them
+      out: a slot that can never be filled must not keep the row on offer. */
+  function differsFromToneTemplate(module: RackModule): boolean {
+    const exposed = new Set(module.availableParams.map((p) => p.index));
+    return !matchesToneTemplate(
+      module.params,
+      appSettings.tone3000TemplateKnobs.filter((k) => exposed.has(k.paramIndex)),
+      appSettings.tone3000TemplateValues,
+    );
   }
 
   /** The same auto-margin collapse bites on viewport resizes: once the chain
@@ -1725,6 +1739,11 @@
                 onBrowseTone3000={isNamPlugin(m.name) ? () => onBrowseTone3000(m.id) : undefined}
                 onSetTone3000Template={isNamPlugin(m.name) && !m.missing
                   ? () => setTone3000Template(m)
+                  : undefined}
+                onResetToTone3000Template={isNamPlugin(m.name) &&
+                !m.missing &&
+                differsFromToneTemplate(m)
+                  ? () => engine.resetKnobsToToneTemplate(m.id)
                   : undefined}
                 onOpen={() => engine.openEditor(m.id)}
                 pluginPicture={pluginPictureFor(pluginThumbnails, m)}
