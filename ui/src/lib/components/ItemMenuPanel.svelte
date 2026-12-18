@@ -118,14 +118,18 @@
     <li
       role="option"
       aria-selected={item.id === activeId}
-      class={['flex items-center hover:[--row-reveal:1]', reorder.itemClass(i)]}
+      class={[
+        'flex items-center hover:[--row-reveal:1]',
+        editingId === item.id && 'gap-1 pr-1',
+        reorder.itemClass(i),
+      ]}
       {...reorder.itemAttrs(i)}
     >
       {#if editingId === item.id}
         <InlineRenameInput
           value={item.name}
           ariaLabel="Rename {item.name}"
-          class="mx-2 my-0.5 w-full text-[0.8rem]"
+          class="my-0.5 ml-2 w-full text-[0.8rem]"
           onCommit={commitRename}
           onCancel={() => (editingId = '')}
         />
