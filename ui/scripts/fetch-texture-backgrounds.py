@@ -52,14 +52,7 @@ TEXTURES = [
     ("wood_table_001", "wood"),
     ("coated_pine", "wood"),
     # Metal.
-    ("metal_plate", "metal"),
-    ("metal_plate_02", "metal"),
     ("blue_metal_plate", "metal"),
-    ("painted_metal_shutter", "metal"),
-    ("corrugated_iron", "metal"),
-    ("rusty_metal", "metal"),
-    ("rusty_metal_02", "metal"),
-    ("rusty_metal_grid", "metal"),
     # Brick, concrete and stone.
     ("dark_brick_wall", "wall"),
     ("red_brick", "wall"),
