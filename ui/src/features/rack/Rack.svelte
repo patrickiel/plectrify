@@ -2229,13 +2229,15 @@
         {#if editMode}
           <!-- mx keeps the sheet's rounded corners off the hard viewport
                edges, so the frame reads as a border rather than a clip. -->
-          <!-- Over a background the drawer is frosted glass: thinner, so the
-               background shows through, and blurred, so tiles stay readable. -->
+          <!-- Over a background the drawer is solid, with no blur: the
+               background reaches behind it, but a picture or effect showing
+               through would make the tiles harder to read. -->
           <div
             class="relative mx-1.5 min-h-0 flex-none"
             style:--drawer-surface={rackBackground.kind === 'none'
               ? undefined
-              : 'color-mix(in srgb, var(--color-chrome-solid) 65%, transparent)'}
+              : 'var(--color-chrome-solid)'}
+            style:--drawer-backdrop={rackBackground.kind === 'none' ? undefined : 'none'}
             transition:slide={{
               duration: prefersReducedMotion.current ? 0 : 200,
               easing: cubicOut,
