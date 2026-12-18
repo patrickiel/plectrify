@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PlusIcon, XIcon } from 'phosphor-svelte';
+  import { CaretRightIcon, PlusIcon, XIcon } from 'phosphor-svelte';
   import { onDestroy, onMount } from 'svelte';
   import Card from '../../lib/components/Card.svelte';
   import CardRow from '../../lib/components/CardRow.svelte';
@@ -44,6 +44,9 @@
   let rigBackground = $state<string | undefined>(undefined);
   let rigs = $state<Rig[]>([]);
   let error = $state('');
+  /** Closed until asked for: the pictures, effects and sliders are a long
+      card, and Settings is mostly visited for something else. */
+  let open = $state(false);
   /** Which own image is asking "remove?". */
   let confirmingRemove = $state<string | null>(null);
   /** All rigs, or the rack playing now. Opens on whichever is in force. */
@@ -73,6 +76,17 @@
   onMount(() => engine.subscribeRigs((list) => (rigs = list)));
 
   const activeRig = $derived(rigs.find((r) => r.id === appSettings.activeRigId));
+  /** What the rack shows now, named for the closed card's heading. */
+  const inForceName = $derived.by(() => {
+    const choice = rigBackground ?? appSettings.rackBackground;
+    if (choice.startsWith('custom:')) return 'Your image';
+    return (
+      BUILTIN_BACKGROUNDS.find((b) => b.id === choice)?.name ??
+      LIVE_BACKGROUNDS.find((b) => b.id === choice)?.name ??
+      'None'
+    );
+  });
+
   const selected = $derived(scope === 'all' ? appSettings.rackBackground : rigBackground);
 
   function choose(choice: string | undefined, target: 'all' | 'rig' = scope): void {
@@ -169,164 +183,182 @@
 {/snippet}
 
 <Card>
-  <p
-    class="px-[.6rem] py-[.35rem] text-[.625rem] font-semibold tracking-[.14em] text-muted uppercase"
+  <button
+    type="button"
+    class="flex w-full items-center gap-[.4rem] px-[.6rem] py-[.35rem] text-left outline-none hover:bg-[color-mix(in_srgb,var(--color-ink)_4%,transparent)] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+    aria-expanded={open}
+    onclick={() => (open = !open)}
   >
-    Background
-  </p>
-  <div class="px-[.6rem] pb-[.2rem]">
-    <SegmentedControl
-      label="Background for"
-      fill
-      value={scope}
-      options={[
-        { value: 'all', label: 'All rigs', class: 'whitespace-nowrap' },
-        { value: 'rig', label: activeRig ? 'This rig' : 'This rack', class: 'whitespace-nowrap' },
-      ]}
-      onSelect={(value) => {
-        scopeTouched = true;
-        scope = value;
-      }}
+    <CaretRightIcon
+      size={9}
+      weight="bold"
+      class={['text-muted transition-transform duration-150', open && 'rotate-90']}
     />
-  </div>
-  <p
-    class="px-[.6rem] pb-[.2rem] text-[.7rem] leading-[1.35] text-[color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
-  >
-    {#if scope === 'all'}
-      Behind every rig that has no background of its own.
-    {:else if activeRig}
-      Saved with “{activeRig.name}”.
-    {:else}
-      Saved with the rack, and with it when you save it as a rig.
+    <span class="text-[.625rem] font-semibold tracking-[.14em] text-muted uppercase"
+      >Background</span
+    >
+    {#if !open}
+      <span
+        class="ml-auto truncate text-[.7rem] text-[color-mix(in_srgb,var(--color-ink)_55%,transparent)]"
+        >{inForceName}</span
+      >
     {/if}
-  </p>
+  </button>
+  {#if open}
+    <div class="px-[.6rem] pb-[.2rem]">
+      <SegmentedControl
+        label="Background for"
+        fill
+        value={scope}
+        options={[
+          { value: 'all', label: 'All rigs', class: 'whitespace-nowrap' },
+          { value: 'rig', label: activeRig ? 'This rig' : 'This rack', class: 'whitespace-nowrap' },
+        ]}
+        onSelect={(value) => {
+          scopeTouched = true;
+          scope = value;
+        }}
+      />
+    </div>
+    <p
+      class="px-[.6rem] pb-[.2rem] text-[.7rem] leading-[1.35] text-[color-mix(in_srgb,var(--color-ink)_45%,transparent)]"
+    >
+      {#if scope === 'all'}
+        Behind every rig that has no background of its own.
+      {:else if activeRig}
+        Saved with “{activeRig.name}”.
+      {:else}
+        Saved with the rack, and with it when you save it as a rig.
+      {/if}
+    </p>
 
-  <p class={headingClass}>Pictures</p>
-  <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
-    {#if scope === 'rig'}
-      {@render tile(undefined, 'Same as all rigs', null)}
-    {/if}
-    {@render tile('none', 'None', null)}
-    {#each BUILTIN_BACKGROUNDS as background (background.id)}
-      {@render tile(background.id, background.name, builtinPreviewUrl(background, base))}
-    {/each}
-  </div>
+    <p class={headingClass}>Pictures</p>
+    <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
+      {#if scope === 'rig'}
+        {@render tile(undefined, 'Same as all rigs', null)}
+      {/if}
+      {@render tile('none', 'None', null)}
+      {#each BUILTIN_BACKGROUNDS as background (background.id)}
+        {@render tile(background.id, background.name, builtinPreviewUrl(background, base))}
+      {/each}
+    </div>
 
-  <p class={headingClass}>Live · reacts to what you play</p>
-  <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
-    {#each LIVE_BACKGROUNDS as background (background.id)}
-      {@render tile(background.id, background.name, livePreviewUrl(background, base))}
-    {/each}
-  </div>
+    <p class={headingClass}>Live · reacts to what you play</p>
+    <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
+      {#each LIVE_BACKGROUNDS as background (background.id)}
+        {@render tile(background.id, background.name, livePreviewUrl(background, base))}
+      {/each}
+    </div>
 
-  <p class={headingClass}>Your images</p>
-  <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
-    {#each customs as image (image.id)}
-      <div class="group relative">
-        {@render tile(`custom:${image.id}`, 'Your image', image.preview)}
-        {#if confirmingRemove === image.id}
-          <div
-            class="absolute inset-0 flex flex-col justify-center gap-[.3rem] rounded-[.3rem] bg-[color-mix(in_srgb,var(--color-space)_90%,transparent)] px-[.4rem] text-[.65rem]"
-          >
-            <!-- Stacked and full width: a third of the card is too narrow for
+    <p class={headingClass}>Your images</p>
+    <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
+      {#each customs as image (image.id)}
+        <div class="group relative">
+          {@render tile(`custom:${image.id}`, 'Your image', image.preview)}
+          {#if confirmingRemove === image.id}
+            <div
+              class="absolute inset-0 flex flex-col justify-center gap-[.3rem] rounded-[.3rem] bg-[color-mix(in_srgb,var(--color-space)_90%,transparent)] px-[.4rem] text-[.65rem]"
+            >
+              <!-- Stacked and full width: a third of the card is too narrow for
                  a question and two buttons side by side. -->
+              <button
+                type="button"
+                class="w-full rounded-[.2rem] bg-danger py-[.15rem] font-medium text-white hover:brightness-110"
+                onclick={() => removeImage(image.id)}>Remove</button
+              >
+              <button
+                type="button"
+                class="w-full rounded-[.2rem] py-[.15rem] text-muted ring-1 ring-[color-mix(in_srgb,var(--color-ink)_18%,transparent)] hover:text-ink"
+                onclick={() => (confirmingRemove = null)}>Keep</button
+              >
+            </div>
+          {:else}
             <button
               type="button"
-              class="w-full rounded-[.2rem] bg-danger py-[.15rem] font-medium text-white hover:brightness-110"
-              onclick={() => removeImage(image.id)}>Remove</button
+              class="absolute top-[.2rem] right-[.2rem] flex size-[1.1rem] items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-space)_75%,transparent)] text-muted opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
+              aria-label="Remove this image"
+              onclick={() => (confirmingRemove = image.id)}
             >
-            <button
-              type="button"
-              class="w-full rounded-[.2rem] py-[.15rem] text-muted ring-1 ring-[color-mix(in_srgb,var(--color-ink)_18%,transparent)] hover:text-ink"
-              onclick={() => (confirmingRemove = null)}>Keep</button
-            >
-          </div>
-        {:else}
-          <button
-            type="button"
-            class="absolute top-[.2rem] right-[.2rem] flex size-[1.1rem] items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-space)_75%,transparent)] text-muted opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
-            aria-label="Remove this image"
-            onclick={() => (confirmingRemove = image.id)}
-          >
-            <XIcon size={10} weight="bold" />
-          </button>
-        {/if}
-      </div>
-    {/each}
-    <!-- Built like a picture tile — a preview-sized area and a caption under
+              <XIcon size={10} weight="bold" />
+            </button>
+          {/if}
+        </div>
+      {/each}
+      <!-- Built like a picture tile — a preview-sized area and a caption under
          it — so it lines up with the tiles beside it instead of wrapping its
          label into a shorter box. -->
-    <button
-      type="button"
-      class="group block w-full rounded-[.3rem] border border-dashed border-[color-mix(in_srgb,var(--color-ink)_22%,transparent)] text-left text-muted outline-none hover:border-[color-mix(in_srgb,var(--color-ink)_45%,transparent)] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent"
-      title="Choose an image of your own"
-      onclick={chooseImage}
-    >
-      <span class="flex aspect-video w-full items-center justify-center">
-        <span
-          class="flex size-[1.6rem] items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-ink)_7%,transparent)] group-hover:bg-[color-mix(in_srgb,var(--color-ink)_12%,transparent)]"
-        >
-          <PlusIcon size={13} weight="bold" />
+      <button
+        type="button"
+        class="group block w-full rounded-[.3rem] border border-dashed border-[color-mix(in_srgb,var(--color-ink)_22%,transparent)] text-left text-muted outline-none hover:border-[color-mix(in_srgb,var(--color-ink)_45%,transparent)] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent"
+        title="Choose an image of your own"
+        onclick={chooseImage}
+      >
+        <span class="flex aspect-video w-full items-center justify-center">
+          <span
+            class="flex size-[1.6rem] items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-ink)_7%,transparent)] group-hover:bg-[color-mix(in_srgb,var(--color-ink)_12%,transparent)]"
+          >
+            <PlusIcon size={13} weight="bold" />
+          </span>
         </span>
-      </span>
-      <span class={captionClass}>Add image…</span>
-    </button>
-  </div>
-  {#if error}
-    <p class="px-[.6rem] pt-[.3rem] text-[.7rem] leading-[1.35] text-danger">{error}</p>
-  {/if}
+        <span class={captionClass}>Add image…</span>
+      </button>
+    </div>
+    {#if error}
+      <p class="px-[.6rem] pt-[.3rem] text-[.7rem] leading-[1.35] text-danger">{error}</p>
+    {/if}
 
-  <div class="pt-[.7rem] pb-[.2rem]">
-    <CardRow label="Dim" class="font-sans text-[.8rem] font-medium">
-      <span class="flex items-center gap-[.5rem]">
-        <input
-          type="range"
-          class="w-[7.5rem] accent-accent"
-          min="0"
-          max={MAX_BACKGROUND_DIM}
-          step="0.05"
-          aria-label="Dim the background"
-          aria-valuetext={`${Math.round(dim * 100)}%`}
-          value={dim}
-          oninput={(e) => setSlider('rackBackgroundDim', Number(e.currentTarget.value), false)}
-          onchange={(e) => setSlider('rackBackgroundDim', Number(e.currentTarget.value), true)}
+    <div class="pt-[.7rem] pb-[.2rem]">
+      <CardRow label="Dim" class="font-sans text-[.8rem] font-medium">
+        <span class="flex items-center gap-[.5rem]">
+          <input
+            type="range"
+            class="w-[7.5rem] accent-accent"
+            min="0"
+            max={MAX_BACKGROUND_DIM}
+            step="0.05"
+            aria-label="Dim the background"
+            aria-valuetext={`${Math.round(dim * 100)}%`}
+            value={dim}
+            oninput={(e) => setSlider('rackBackgroundDim', Number(e.currentTarget.value), false)}
+            onchange={(e) => setSlider('rackBackgroundDim', Number(e.currentTarget.value), true)}
+          />
+          <span class="w-[2.4rem] text-right font-mono text-[.7rem] text-muted"
+            >{Math.round(dim * 100)}%</span
+          >
+        </span>
+      </CardRow>
+      <CardRow label="Blur" class="font-sans text-[.8rem] font-medium">
+        <span class="flex items-center gap-[.5rem]">
+          <input
+            type="range"
+            class="w-[7.5rem] accent-accent"
+            min="0"
+            max={MAX_BACKGROUND_BLUR}
+            step="1"
+            aria-label="Blur the background"
+            aria-valuetext={blur === 0 ? 'Off' : `${blur} pixels`}
+            value={blur}
+            oninput={(e) => setSlider('rackBackgroundBlur', Number(e.currentTarget.value), false)}
+            onchange={(e) => setSlider('rackBackgroundBlur', Number(e.currentTarget.value), true)}
+          />
+          <span class="w-[2.4rem] text-right font-mono text-[.7rem] text-muted"
+            >{blur === 0 ? 'Off' : `${blur}px`}</span
+          >
+        </span>
+      </CardRow>
+      <CardRow label="Filter" class="font-sans text-[.8rem] font-medium">
+        <Select
+          options={filterOptions}
+          value={appSettings.rackBackgroundFilter}
+          filterable={false}
+          size="sm"
+          variant="plain"
+          class="h-[1.65rem] min-w-[7.5rem]"
+          aria-label="Background filter"
+          onSelect={(value) =>
+            onSetAppSettings({ rackBackgroundFilter: normalizeBackgroundFilter(value) })}
         />
-        <span class="w-[2.4rem] text-right font-mono text-[.7rem] text-muted"
-          >{Math.round(dim * 100)}%</span
-        >
-      </span>
-    </CardRow>
-    <CardRow label="Blur" class="font-sans text-[.8rem] font-medium">
-      <span class="flex items-center gap-[.5rem]">
-        <input
-          type="range"
-          class="w-[7.5rem] accent-accent"
-          min="0"
-          max={MAX_BACKGROUND_BLUR}
-          step="1"
-          aria-label="Blur the background"
-          aria-valuetext={blur === 0 ? 'Off' : `${blur} pixels`}
-          value={blur}
-          oninput={(e) => setSlider('rackBackgroundBlur', Number(e.currentTarget.value), false)}
-          onchange={(e) => setSlider('rackBackgroundBlur', Number(e.currentTarget.value), true)}
-        />
-        <span class="w-[2.4rem] text-right font-mono text-[.7rem] text-muted"
-          >{blur === 0 ? 'Off' : `${blur}px`}</span
-        >
-      </span>
-    </CardRow>
-    <CardRow label="Filter" class="font-sans text-[.8rem] font-medium">
-      <Select
-        options={filterOptions}
-        value={appSettings.rackBackgroundFilter}
-        filterable={false}
-        size="sm"
-        variant="plain"
-        class="h-[1.65rem] min-w-[7.5rem]"
-        aria-label="Background filter"
-        onSelect={(value) =>
-          onSetAppSettings({ rackBackgroundFilter: normalizeBackgroundFilter(value) })}
-      />
-    </CardRow>
-  </div>
+      </CardRow>
+    </div>
+  {/if}
 </Card>

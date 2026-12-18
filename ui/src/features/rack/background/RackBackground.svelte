@@ -33,6 +33,9 @@
 
   let { background, dim, blur, filter, paused, watchSpectrum, subscribeSpectrum }: Props = $props();
 
+  /** The filters that are a monitor, and so get its scanlines. */
+  const SCANLINED: ReadonlySet<BackgroundFilter> = new Set(['crt', 'green', 'amber', 'vhs']);
+
   /** The picture WebGL could not draw, so CSS draws it instead. */
   let failedImage = $state<string | null>(null);
   /** No WebGL at all in this web view: live effects draw nothing. */
@@ -150,7 +153,7 @@
         <canvas class="absolute inset-0 size-full" {@attach draw}></canvas>
       {/if}
     </div>
-    {#if filter !== 'none' && filter !== 'pixel'}
+    {#if SCANLINED.has(filter)}
       <div class={['absolute inset-0', `scanlines-${filter}`]}></div>
     {/if}
     <div class="absolute inset-0 bg-space" style:opacity={dim}></div>

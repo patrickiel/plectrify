@@ -272,6 +272,7 @@ export function effectSource(name: EffectName): string {
  * screen's resolution, are a static CSS layer over the canvas instead.
  *
  *   0 none   1 CRT   2 green screen   3 amber screen   4 VHS   5 pixel
+ *   6 dither   7 halftone   8 thermal   9 duotone   10 old film
  */
 export const FILTER = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -282,7 +283,21 @@ precision mediump float;
 uniform sampler2D uSrc;
 uniform vec2 uRes, uSrcOffset, uSrcScale;
 uniform float uFilter, uTime;
+uniform vec3 uAccent;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
+float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float luma(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
+// An ordered-dither threshold, 0..1, from a 4x4 Bayer matrix built from 2x2s.
+float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
+float bayer4(vec2 a) { return bayer2(.5 * a) * .25 + bayer2(a); }
+// A heat camera's palette, cold to hot.
+vec3 thermal(float t) {
+  vec3 c = mix(vec3(0., 0., .08), vec3(.12, 0., .55), smoothstep(0., .22, t));
+  c = mix(c, vec3(.78, 0., .55), smoothstep(.18, .42, t));
+  c = mix(c, vec3(1., .42, 0.), smoothstep(.38, .66, t));
+  c = mix(c, vec3(1., .92, .25), smoothstep(.62, .86, t));
+  return mix(c, vec3(1.), smoothstep(.86, 1., t));
+}
 vec3 src(vec2 uv) { return texture2D(uSrc, uSrcOffset + clamp(uv, 0., 1.) * uSrcScale).rgb; }
 vec2 barrel(vec2 uv, float k) { vec2 c = uv - .5; return .5 + c * (1. + k * dot(c, c)); }
 float bezel(vec2 uv) {
@@ -316,15 +331,71 @@ void main() {
     c = vec3(src(u2 + vec2(off, 0.)).r, src(u2).g, src(u2 - vec2(off * .5, 0.)).b);
     c = mix(c, vec3(dot(c, vec3(.333))), .3) * vec3(1.06, .97, 1.04);
     c += (h1(line * 7.13 + uv.x * 311. + t) - .5) * .05 + tear * .06;
-  } else {
+  } else if (uFilter < 5.5) {
     vec2 grid = vec2(192., 108.);
     vec2 cell = (floor(uv * grid) + .5) / grid;
     c = src(cell);
     vec2 q = mod(floor(uv * grid), 4.);
     float bayer = mod(q.x * 2. + q.y * 3. + q.x * q.y, 4.) / 4. - .375;
     c = floor(c * 5. + bayer + .5) / 5.;
+  } else if (uFilter < 6.5) {
+    // 1-bit: ink and paper only, the grey levels carried by the dither
+    // pattern, on a fixed grid whatever the canvas size.
+    vec2 grid = vec2(480., 270.);
+    vec2 p = floor(uv * grid);
+    float l = smoothstep(.02, .6, luma(src((p + .5) / grid)));
+    // The threshold never reaches zero, so a dark ground stays ink.
+    c = l > bayer4(p) * .92 + .06 ? vec3(.86, .85, .8) : vec3(.04, .04, .05);
+  } else if (uFilter < 7.5) {
+    // Print dots on a 45-degree screen, each as large as its patch is bright
+    // and in its patch's colour.
+    float aspect = uRes.x / uRes.y;
+    vec2 q = vec2(uv.x * aspect, uv.y) * 90.;
+    vec2 r = mat2(.7071, -.7071, .7071, .7071) * q;
+    vec2 cr = floor(r) + .5;
+    vec2 cq = mat2(.7071, .7071, -.7071, .7071) * cr / 90.;
+    vec3 s = src(vec2(cq.x / aspect, cq.y));
+    float rad = sqrt(min(luma(s) * 1.8, 1.)) * .62;
+    float d = length(fract(r) - .5);
+    float aa = 90. * 1.5 / uRes.y;
+    c = mix(vec3(.02), s * 1.35 + .04, smoothstep(rad + aa, rad - aa, d));
+  } else if (uFilter < 8.5) {
+    // Heat camera: brightness as temperature, slightly soft like the sensor.
+    vec2 px = 1.5 / uRes;
+    float l = luma(src(uv)) * .4 + .15 * (luma(src(uv + vec2(px.x, 0.))) + luma(src(uv - vec2(px.x, 0.)))
+      + luma(src(uv + vec2(0., px.y))) + luma(src(uv - vec2(0., px.y))));
+    // Auto-ranged like the camera: a dark stage still spans the palette.
+    c = thermal(clamp(pow(l * 2.6, .85), 0., 1.));
+  } else if (uFilter < 9.5) {
+    // Two inks: a deep shadow and the app's accent, white only at the top.
+    float l = smoothstep(.02, .55, luma(src(uv)));
+    c = mix(vec3(.03, .02, .07), uAccent, l);
+    c = mix(c, vec3(1.), smoothstep(.82, 1., l) * .35);
+  } else {
+    // Old film: sepia, gate weave, flicker, grain and the odd scratch.
+    float t = floor(uTime * 18.);
+    vec2 u2 = uv + vec2((h1(t * 1.7) - .5) * .0015, (h1(t) - .5) * .003);
+    vec3 s = src(u2);
+    c = mix(s, vec3(1.07, .9, .7) * luma(s), .85) * 1.3;
+    c *= .93 + .07 * h1(t * 1.3);
+    c += (h2(gl_FragCoord.xy + t * 17.) - .5) * .1;
+    float sx = h1(t * .71);
+    c = mix(c, vec3(.9, .85, .74), step(.55, h1(t * 3.1)) * smoothstep(.0018, 0., abs(uv.x - sx)) * .55);
+    c *= 1. - 1.4 * dot(uv - .5, uv - .5);
   }
   gl_FragColor = vec4(c, 1.);
 }`;
 
-export const FILTER_INDEX = { none: 0, crt: 1, green: 2, amber: 3, vhs: 4, pixel: 5 } as const;
+export const FILTER_INDEX = {
+  none: 0,
+  crt: 1,
+  green: 2,
+  amber: 3,
+  vhs: 4,
+  pixel: 5,
+  dither: 6,
+  halftone: 7,
+  thermal: 8,
+  duotone: 9,
+  film: 10,
+} as const;

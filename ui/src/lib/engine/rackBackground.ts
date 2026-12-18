@@ -93,7 +93,19 @@ export interface BackgroundImagesEvent {
 }
 
 /** The last step, over the background, under the dim. One at a time. */
-export const BACKGROUND_FILTERS = ['none', 'crt', 'green', 'amber', 'vhs', 'pixel'] as const;
+export const BACKGROUND_FILTERS = [
+  'none',
+  'crt',
+  'green',
+  'amber',
+  'vhs',
+  'pixel',
+  'dither',
+  'halftone',
+  'thermal',
+  'duotone',
+  'film',
+] as const;
 export type BackgroundFilter = (typeof BACKGROUND_FILTERS)[number];
 
 export const BACKGROUND_FILTER_NAMES: Record<BackgroundFilter, string> = {
@@ -103,6 +115,11 @@ export const BACKGROUND_FILTER_NAMES: Record<BackgroundFilter, string> = {
   amber: 'Amber screen',
   vhs: 'VHS',
   pixel: 'Pixel',
+  dither: 'Dither',
+  halftone: 'Halftone',
+  thermal: 'Thermal',
+  duotone: 'Duotone',
+  film: 'Old film',
 };
 
 /** How far the dim layer covers the background, 0 to 0.95: above that the

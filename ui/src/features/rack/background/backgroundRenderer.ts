@@ -305,6 +305,7 @@ export class BackgroundRenderer {
     gl.uniform2f(program.uniform('uSrcScale'), scale[0], scale[1]);
     gl.uniform1f(program.uniform('uFilter'), filter);
     gl.uniform1f(program.uniform('uTime'), time);
+    gl.uniform3f(program.uniform('uAccent'), ...this.accent);
     this.drawTriangle();
   }
 
