@@ -1,7 +1,13 @@
 <script lang="ts">
   import RackBackground from './background/RackBackground.svelte';
   import { resolveRackBackground, type CustomBackground } from '../../lib/engine/rackBackground';
-  import { ArrowsLeftRightIcon, ArrowsSplitIcon, PlusIcon, SwapIcon } from 'phosphor-svelte';
+  import {
+    ArrowsLeftRightIcon,
+    ArrowsSplitIcon,
+    PlusIcon,
+    SwapIcon,
+    TrashIcon,
+  } from 'phosphor-svelte';
   import { onMount } from 'svelte';
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
@@ -868,6 +874,11 @@
   // The remove zone's key in dragOverTargetKey. Cannot collide with a gap's:
   // every real target serialises to a JSON object literal.
   const DELETE_TARGET_KEY = 'delete';
+  // What the remove tab calls the module in hand: the title its card shows.
+  const draggingModuleTitle = $derived.by(() => {
+    const module = draggingModuleId ? rack.find((m) => m.id === draggingModuleId) : undefined;
+    return module ? (module.displayName ?? module.name) : '';
+  });
 
   function endRackDrag() {
     rackDrag = null;
@@ -2324,25 +2335,27 @@
             />
 
             <!-- The one destructive drop, and the whole drawer is it: while a
-                 module is airborne the drawer is covered edge to edge and
-                 washed red, and letting go anywhere on it removes the module.
-                 The wash is the whole message — a mark and a word in the middle
-                 of it only invited the drag to aim at them, when what the zone
-                 wants is any point at all. A pill floating over the rack asked
-                 the drag to
-                 find a small target; the drawer is where a module came from,
-                 it is already the largest thing on screen that is not the
-                 rack, and it has nothing else to offer a module in hand — its
-                 own tiles are drag *sources*. So the overlay covers it whole
-                 rather than sitting inside it, which also keeps the drawer
-                 itself ignorant of the rack's drag state: one element, one
-                 dragenter, one drop, in the component that owns that state. -->
+                 module is airborne the drawer is covered edge to edge, and
+                 letting go anywhere on it removes the module. A pill floating
+                 over the rack asked the drag to find a small target; the
+                 drawer is where a module came from, it is already the largest
+                 thing on screen that is not the rack, and it has nothing else
+                 to offer a module in hand — its own tiles are drag *sources*.
+                 So the overlay covers it whole rather than sitting inside it,
+                 which also keeps the drawer itself ignorant of the rack's drag
+                 state: one element, one dragenter, one drop, in the component
+                 that owns that state.
+
+                 The words ride the drawer's top edge, on a tab straddling it,
+                 because that edge is what the drag crosses on its way in: read
+                 in passing, never aimed at. A mark in the middle of the zone
+                 invited the drag to aim at it, when the zone wants any point
+                 at all. The tab ignores the pointer, so dragenter and
+                 dragleave fire on the overlay alone. -->
             {#if draggingModuleId}
+              {@const armed = dragOverTargetKey === DELETE_TARGET_KEY}
               <div
-                class={[
-                  'drawer-remove-drop rounded-t-xl',
-                  { 'drop-zone-over': dragOverTargetKey === DELETE_TARGET_KEY },
-                ]}
+                class={['drawer-remove-drop rounded-t-xl', { 'drop-zone-over': armed }]}
                 role="presentation"
                 transition:fade={{ duration: prefersReducedMotion.current ? 0 : 120 }}
                 ondragenter={() => (dragOverTargetKey = DELETE_TARGET_KEY)}
@@ -2355,7 +2368,19 @@
                   if (rackDrag?.kind === 'move') engine.removeModule(rackDrag.moduleId);
                   endRackDrag();
                 }}
-              ></div>
+              >
+                <!-- Zoomed like the drawer it sits on. -->
+                <div class="drawer-remove-tab [zoom:var(--ui-scale,1)]">
+                  <TrashIcon size={13} weight="bold" aria-hidden="true" />
+                  <span class="truncate">
+                    {#if armed}
+                      Release to remove <strong class="font-semibold">{draggingModuleTitle}</strong>
+                    {:else}
+                      Drop on the drawer to remove
+                    {/if}
+                  </span>
+                </div>
+              </div>
             {/if}
           </div>
         {/if}
@@ -2818,31 +2843,63 @@
     color: var(--color-accent);
   }
 
-  /* The drawer turned into the one destructive drop: it speaks in the danger
-     colour at every step, dashed while the module is merely airborne, solid
-     once a release would actually land. The wash is a translucent tint rather
-     than a coat of paint: the drawer's own tiles stay legible underneath, so
-     it reads as the drawer in a state rather than as a red panel that has
-     replaced it. */
+  /* The drawer turned into the one destructive drop. The tiles under it are
+     dimmed and drained of colour rather than tinted: a translucent danger wash
+     over warm amp photos read as a muddy maroon panel, not as the drawer in a
+     state. The danger colour lives on the top edge and the tab alone — muted
+     while the module is merely airborne, full once a release would actually
+     land, with the glow thrown up into the rack, away from the tiles. */
   .drawer-remove-drop {
     position: absolute;
     inset: 0;
     z-index: 40;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px dashed color-mix(in srgb, var(--color-danger) 55%, transparent);
-    border-bottom: 0;
-    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+    border-top: 2px solid color-mix(in srgb, var(--color-danger) 45%, transparent);
+    background: color-mix(in srgb, var(--color-space) 40%, transparent);
+    -webkit-backdrop-filter: saturate(0.35);
+    backdrop-filter: saturate(0.35);
     transition:
       background 0.15s ease,
-      border-color 0.15s ease;
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
   }
   .drawer-remove-drop.drop-zone-over {
-    border-style: solid;
+    border-top-color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-space) 62%, transparent);
+    -webkit-backdrop-filter: saturate(0);
+    backdrop-filter: saturate(0);
+    box-shadow: 0 -8px 22px color-mix(in srgb, var(--color-danger) 35%, transparent);
+  }
+  /* Straddles the top edge. `top: -1px` centres it on the 2px border, which
+     sits outside the padding box `top` is measured from. */
+  .drawer-remove-tab {
+    position: absolute;
+    top: -1px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    max-width: calc(100% - 2rem);
+    height: 1.65rem;
+    box-sizing: border-box;
+    padding: 0 0.8rem;
+    border: 1px solid var(--edge);
+    border-radius: 999px;
+    background: var(--color-menu);
+    color: var(--color-muted);
+    font-size: 0.72rem;
+    font-weight: 500;
+    white-space: nowrap;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    transition:
+      color 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .drop-zone-over .drawer-remove-tab {
     border-color: var(--color-danger);
-    background: color-mix(in srgb, var(--color-danger) 22%, transparent);
-    box-shadow: inset 0 0 32px color-mix(in srgb, var(--color-danger) 25%, transparent);
+    color: var(--color-danger);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 16%, transparent);
   }
   /* Continue the split trunk to the prospective next lane, stopping short of
      the Add lane control instead of drawing a route through the edit actions.
