@@ -707,9 +707,12 @@
                at. No tooltip: a caption over the picture covered the card next
                to it, and the attribution is on the module's drawer tile and in
                its patch menu, with the T3K mark in the header linking to the
-               tone. A button only when there is somewhere to go; a tone with no
-               url stays an inert picture. -->
-            {#if onOpenTone}
+               tone. A button only when there is somewhere to go, and only in
+               edit mode (#112): in perform mode the cover is the biggest target
+               on the card, right above the knobs, and a browser tab opening
+               mid-song is the last thing a player wants. A tone with no url
+               stays an inert picture likewise. -->
+            {#if onOpenTone && editing}
               <button
                 type="button"
                 class="cover-art"
@@ -730,8 +733,10 @@
                It is the plugin's, shared by every module hosting it and
                managed from the drawer. Clicking it opens the plugin's editor,
                the way the tone's photo opens the tone's page; a missing
-               plugin has no editor, and its picture stays inert. -->
-            {#if module.missing}
+               plugin has no editor, and its picture stays inert — as it does
+               in perform mode (#112), where an editor window opening over the
+               rack because a knob was missed is a stage accident. -->
+            {#if module.missing || !editing}
               <span class="cover-art">
                 {@render pluginImage()}
               </span>
@@ -800,16 +805,24 @@
                picture, not the service it came from — which is also why the
                attribution tooltip hangs off the picture and not off this mark.
                The mark stays a link so the way out is still there on a card
-               whose artwork never arrived. -->
-            <button
-              type="button"
-              class="tone-mark shrink-0"
-              onclick={onOpenTone}
-              disabled={!onOpenTone}
-              aria-label="View “{module.tone3000.title}” on TONE3000"
-            >
-              <Tone3000Logo variant="mark" height={11} />
-            </button>
+               whose artwork never arrived — in edit mode. In perform mode it is
+               the mark alone, like the cover (#112): the credit stays on the
+               card, and the link on the drawer tile and in the patch menu. -->
+            {#if editing}
+              <button
+                type="button"
+                class="tone-mark shrink-0"
+                onclick={onOpenTone}
+                disabled={!onOpenTone}
+                aria-label="View “{module.tone3000.title}” on TONE3000"
+              >
+                <Tone3000Logo variant="mark" height={11} />
+              </button>
+            {:else}
+              <span class="tone-mark shrink-0">
+                <Tone3000Logo variant="mark" height={11} />
+              </span>
+            {/if}
           {/if}
           {#if shownIcon}
             <!-- Decorative glyph beside the title; coloured by the accent in
@@ -1710,8 +1723,11 @@
     opacity: 0.85;
     transition: opacity 0.15s ease;
   }
-  .tone-mark:hover {
+  button.tone-mark:enabled:hover {
     opacity: 1;
+  }
+  span.tone-mark {
+    cursor: default;
   }
   .tone-mark:disabled {
     cursor: default;
