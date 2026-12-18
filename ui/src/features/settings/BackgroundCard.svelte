@@ -9,7 +9,6 @@
   import type { AppSettings, Rig } from '../../lib/engine/types';
   import {
     BACKGROUND_FILTERS,
-    BACKGROUND_GROUPS,
     BACKGROUND_FILTER_NAMES,
     BUILTIN_BACKGROUNDS,
     LIVE_BACKGROUNDS,
@@ -202,21 +201,16 @@
     {/if}
   </p>
 
-  <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem] pt-[.6rem]">
+  <p class={headingClass}>Pictures</p>
+  <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
     {#if scope === 'rig'}
       {@render tile(undefined, 'Same as all rigs', null)}
     {/if}
     {@render tile('none', 'None', null)}
+    {#each BUILTIN_BACKGROUNDS as background (background.id)}
+      {@render tile(background.id, background.name, builtinPreviewUrl(background, base))}
+    {/each}
   </div>
-
-  {#each BACKGROUND_GROUPS as group (group.id)}
-    <p class={headingClass}>{group.name}</p>
-    <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">
-      {#each BUILTIN_BACKGROUNDS.filter((b) => b.group === group.id) as background (background.id)}
-        {@render tile(background.id, background.name, builtinPreviewUrl(background, base))}
-      {/each}
-    </div>
-  {/each}
 
   <p class={headingClass}>Live · reacts to what you play</p>
   <div class="grid grid-cols-3 gap-x-[.45rem] gap-y-[.5rem] px-[.6rem]">

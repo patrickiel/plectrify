@@ -29,32 +29,14 @@ HEADERS = {"User-Agent": "plectrify-background-fetch/1.0"}
 def fetch(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=120)
 
-# (Poly Haven id, group). The file name is the id with dashes; the display
+# Poly Haven ids. The file name is the id with dashes; the display
 # name lives in rackBackground.ts.
 TEXTURES = [
-    # Tonewoods.
-    ("rosewood_veneer1", "wood"),
-    ("sapele_veneer", "wood"),
-    ("white_maple_veneer", "wood"),
-    ("walnut_veneer", "wood"),
-    ("lacquered_cherry_wood", "wood"),
-    # Floors, tables and panelling.
-    ("dark_wood", "wood"),
-    ("dark_paneled_wood", "wood"),
-    ("herringbone_parquet", "wood"),
-    ("diagonal_parquet", "wood"),
-    ("old_wood_floor", "wood"),
-    ("wood_table_worn", "wood"),
-    ("teak_veneer", "wood"),
-    ("smoked_walnut_veneer", "wood"),
-    ("black_painted_planks", "wood"),
-    ("wood_plank_wall", "wood"),
-    ("wood_table_001", "wood"),
-    ("coated_pine", "wood"),
-    # Metal.
-    ("blue_metal_plate", "metal"),
-    # Brick, concrete and stone.
-    ("red_brick", "wall"),
+    "white_maple_veneer",
+    "teak_veneer",
+    "wood_plank_wall",
+    "blue_metal_plate",
+    "red_brick",
 ]
 
 
@@ -105,6 +87,6 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
     wanted = set(sys.argv[3:])
-    for asset, _ in TEXTURES:
+    for asset in TEXTURES:
         if not wanted or asset in wanted:
             build(asset, out, cache)
