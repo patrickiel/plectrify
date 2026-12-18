@@ -32,6 +32,10 @@ import { FILTER, FILTER_INDEX, VERTEX, effectSource } from './shaders';
  */
 export type RendererSource = { kind: 'live'; effect: LiveEffect } | { kind: 'image'; src: string };
 
+/** Rows of spectrum history kept for the effects that draw the recent past
+    (ridges, waterfall): one row per drawn frame, newest first — about two
+    seconds at 30 fps, uploaded whole each frame, 8 KB. */
+const HISTORY_ROWS = 64;
 const LIVE_MAX_WIDTH = 640;
 const LIVE_SCALE = 0.25;
 const IMAGE_MAX_WIDTH = 2560;
@@ -59,6 +63,8 @@ export class BackgroundRenderer {
   private frames: { fbo: WebGLFramebuffer; tex: WebGLTexture }[] = [];
   private ping = 0;
   private specTex!: WebGLTexture;
+  private histTex!: WebGLTexture;
+  private histBytes = new Uint8Array(SPECTRUM_BANDS * HISTORY_ROWS * 4);
   private imageTex: WebGLTexture | null = null;
   private imageSize = { width: 1, height: 1 };
 
@@ -245,6 +251,10 @@ export class BackgroundRenderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.specTex);
       gl.uniform1i(program.uniform('uSpec'), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.histTex);
+      gl.uniform1i(program.uniform('uHist'), 1);
+      gl.activeTexture(gl.TEXTURE0);
       gl.uniform2f(program.uniform('uRes'), this.canvas.width, this.canvas.height);
       gl.uniform1f(program.uniform('uTime'), time);
       gl.uniform1f(program.uniform('uLevel'), this.level);
@@ -324,6 +334,23 @@ export class BackgroundRenderer {
       gl.UNSIGNED_BYTE,
       this.specBytes,
     );
+    // The history scrolls by one row: everything moves one row older and the
+    // current bands become row 0.
+    const row = SPECTRUM_BANDS * 4;
+    this.histBytes.copyWithin(row, 0, this.histBytes.length - row);
+    for (let i = 0; i < SPECTRUM_BANDS; i++) this.histBytes[i * 4] = this.specBytes[i * 4];
+    gl.bindTexture(gl.TEXTURE_2D, this.histTex);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      SPECTRUM_BANDS,
+      HISTORY_ROWS,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      this.histBytes,
+    );
   }
 
   // --- Resources -------------------------------------------------------------
@@ -338,6 +365,7 @@ export class BackgroundRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     this.specTex = this.texture(SPECTRUM_BANDS, 1, gl.NEAREST);
+    this.histTex = this.texture(SPECTRUM_BANDS, HISTORY_ROWS, gl.LINEAR);
     this.frames = [];
     this.imageTex = null;
     this.resizeCanvas();

@@ -544,7 +544,7 @@ export interface AppSettings {
       rackBackground.ts for the shape. A rig may carry its own choice, which
       wins over this one while that rig is playing. */
   rackBackground: string;
-  /** How far a layer in the page colour covers the background, 0 to 0.9, so
+  /** How far a layer in the page colour covers the background, 0 to 0.95, so
       cards, routes and labels stay readable. */
   rackBackgroundDim: number;
   /** 0..24 CSS pixels of blur on the rack background. */

@@ -252,49 +252,6 @@ def stage(name="stage"):
     finish(tonemap(img, 1.25), name=name)
 
 
-# ---------------------------------------------------------------- 2 bokeh
-def bokeh():
-    rng = np.random.default_rng(22)
-    img = ramp(V, [(0, (6, 5, 9)), (0.6, (10, 7, 9)), (1, (5, 4, 7))])
-    pal = [(C(255, 176, 96), 5), (C(255, 214, 160), 3), (C(255, 140, 60), 2), (C(110, 170, 255), 1), (C(255, 110, 140), 0.6)]
-    cols = [p[0] for p in pal]
-    wts = np.array([p[1] for p in pal]); wts /= wts.sum()
-    lights = []
-    # Three draped strings of lights, plus scatter, at three depths.
-    for depth, n, rr, aa in ((0, 70, (10, 22), 0.55), (1, 40, (40, 80), 0.28), (2, 12, (150, 260), 0.12)):
-        for _ in range(n):
-            if rng.random() < 0.7:
-                k = rng.integers(3)
-                x = rng.uniform(-0.05, 1.05)
-                y = (0.22 + 0.17 * k) + 0.09 * np.cosh((x - (0.3 + 0.2 * k)) * 2.2) - 0.09
-                y += rng.normal(0, 0.012 + 0.03 * depth)
-            else:
-                x, y = rng.uniform(-0.05, 1.05), rng.uniform(0.05, 0.95)
-            lights.append((x * W, y * H, rng.uniform(*rr), cols[rng.choice(len(cols), p=wts)], aa * rng.uniform(0.4, 1.2)))
-    acc = np.zeros((H, W, 3), np.float32)
-    for cx, cy, r, col, a in lights:
-        # Mechanical vignetting: discs near the frame edge become cat's eyes.
-        off = np.array([W / 2 - cx, H / 2 - cy]) / np.hypot(W / 2, H / 2)
-        shift = off * r * 0.55 * np.linalg.norm(off)
-        pad = int(r * 1.1) + 4
-        x0, x1 = int(max(cx - pad, 0)), int(min(cx + pad, W))
-        y0, y1 = int(max(cy - pad, 0)), int(min(cy + pad, H))
-        if x1 <= x0 or y1 <= y0:
-            continue
-        X, Y = xx[y0:y1, x0:x1] - cx, yy[y0:y1, x0:x1] - cy
-        d = np.hypot(X, Y) / r
-        d2 = np.hypot(X - shift[0] * 2, Y - shift[1] * 2) / (r * 1.15)
-        for ch, k in ((0, 1.015), (1, 1.0), (2, 0.985)):
-            dd = d / k
-            disc = np.clip((1 - dd) * r / 1.8, 0, 1) * np.clip((1 - d2) * r / 1.8, 0, 1)
-            edge = 1 + 0.5 * smooth(0.7, 0.98, dd)
-            onion = 1 + 0.05 * np.sin(dd * 26)
-            acc[y0:y1, x0:x1, ch] += disc * edge * onion * a * col[ch]
-    acc = gaussian_filter(acc, (1.2, 1.2, 0))
-    glow = gaussian_filter(acc, (60, 60, 0)) * 0.6
-    finish(tonemap(img + acc + glow, 1.3), grain=0.026, name="bokeh")
-
-
 # ---------------------------------------------------------------- 3 smoke
 def smoke():
     rng = np.random.default_rng(33)
@@ -324,44 +281,7 @@ def smoke():
     finish(tonemap(img, 1.2), grain=0.03, name="smoke")
 
 
-# ---------------------------------------------------------------- 4 tolex
-def tolex():
-    rng = np.random.default_rng(44)
-    cell = 11.0
-    n = int(W * H / cell**2)
-    pts = np.stack([rng.uniform(-20, W + 20, n), rng.uniform(-20, H + 20, n)], 1)
-    tree = cKDTree(pts)
-    q = np.stack([xx.ravel(), yy.ravel()], 1)
-    d, _ = tree.query(q, k=2, workers=-1)
-    f1, f2 = d[:, 0].reshape(H, W), d[:, 1].reshape(H, W)
-    pebble = np.clip((f2 - f1) / cell, 0, 1) ** 0.6
-    hgt = gaussian_filter(pebble, 1.0) * 1.0 + fbm(rng, 90, 3) * 0.8
-    gy, gx = np.gradient(hgt)
-    nx, ny, nz = -gx * 6, -gy * 6, np.ones_like(gx)
-    nl = np.sqrt(nx**2 + ny**2 + nz**2)
-    nx, ny, nz = nx / nl, ny / nl, nz / nl
-    # Key light up-left and in front; a cool fill from the right.
-    L = np.array([-0.45, -0.55, 0.7]); L /= np.linalg.norm(L)
-    diff = np.clip(nx * L[0] + ny * L[1] + nz * L[2], 0, 1)
-    Hv = L + np.array([0, 0, 1]); Hv /= np.linalg.norm(Hv)
-    spec = np.clip(nx * Hv[0] + ny * Hv[1] + nz * Hv[2], 0, 1) ** 40
-    pool = np.exp(-(((U - 0.32) / 0.55) ** 2 + ((V - 0.25) / 0.6) ** 2))
-    img = C(16, 15, 14) * (0.25 + 0.9 * diff * pool)[..., None]
-    img += (spec * pool * 0.22)[..., None] * C(220, 225, 235)
-    img += (np.clip(nx, 0, 1) * 0.03 * (1 - pool))[..., None] * C(80, 110, 160)
-    # Piping, three quarters down: a cream cord casting a soft shadow.
-    py = 0.76 * H
-    t = (yy - py) / 7
-    cord = np.clip(1 - t**2, 0, 1)
-    shadow = np.exp(-(((yy - py - 10) / 9) ** 2)) * 0.8
-    img *= (1 - shadow * (np.abs(t) > 1))[..., None]
-    cord_light = (0.35 + 0.65 * np.clip(-t * 0.6 + np.sqrt(np.clip(1 - t**2, 0, 1)), 0, 1)) * (0.5 + 0.7 * pool)
-    twist = 0.9 + 0.1 * np.sin((xx + yy * 0.0) / 5.0 + t * 2)
-    img = np.where((np.abs(t) <= 1)[..., None], (cord * cord_light * twist)[..., None] * C(205, 190, 150) * 0.55 + img * (1 - cord[..., None]), img)
-    finish(img, grain=0.012, ca=1.0, vig=0.6, name="tolex")
-
-
-PICTURES = {"bokeh": bokeh, "smoke": smoke, "tolex": tolex, **{n: (lambda n=n: stage(n)) for n in STAGES}}
+PICTURES = {"smoke": smoke, **{n: (lambda n=n: stage(n)) for n in STAGES}}
 
 for name in sys.argv[2:] or list(PICTURES):
     PICTURES[name]()

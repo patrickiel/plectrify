@@ -18,6 +18,7 @@
  *   uBA, uBB  the 32 bands folded into 8, low to high
  *   uSpec     32×1 texture: r = band level, g = its peak hold
  *   uAccent   the app's accent colour, brought to full brightness
+ *   uHist     32×64 texture: r = band level, one row per frame, row 0 newest
  */
 
 export const VERTEX = `attribute vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
@@ -32,7 +33,7 @@ uniform vec2 uRes;
 uniform float uTime, uLevel, uKick, uTravel;
 uniform vec4 uBA, uBB;
 uniform vec3 uAccent;
-uniform sampler2D uSpec;
+uniform sampler2D uSpec, uHist;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
 float n1(float x) { float i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(h1(i), h1(i + 1.), f); }
 float bass() { return (uBA.x + uBA.y) * .5; }
@@ -43,6 +44,8 @@ float band8(float i) {
        : i < 5. ? uBB.x : i < 6. ? uBB.y : i < 7. ? uBB.z : uBB.w;
 }
 float spec(float x) { return texture2D(uSpec, vec2(x, .5)).r; }
+/* A band level, age rows ago (0 = now, 1 = the oldest kept). */
+float hist(float x, float age) { return texture2D(uHist, vec2(x, age * .984 + .008)).r; }
 `;
 
 const EFFECTS = {
@@ -130,6 +133,128 @@ void main() {
   vec3 pal = .5 + .5 * cos(6.2831 * (vec3(.58, .66, .80) + .16 * q.x + .10 * q.y + t * .35));
   vec3 col = pal * fil * (.35 + .9 * uLevel) + pal * .035;
   col *= 1. - .55 * dot(p, p);
+  gl_FragColor = vec4(col, 1.);
+}`,
+
+  // A radial analyzer: the spectrum as bars around a ring, mirrored left and
+  // right, lows at the top. The ring breathes with the attack of each note.
+  halo: `
+void main() {
+  vec2 p = (gl_FragCoord.xy - .5 * uRes) / uRes.y;
+  float r = length(p), a = atan(p.x, p.y);
+  float t = abs(a) / 3.14159;
+  float n = 32.;
+  float i = floor(t * n), f = fract(t * n);
+  vec4 s = texture2D(uSpec, vec2((i + .5) / n, .5));
+  float r0 = .19 + .012 * uKick;
+  float len = .015 + .2 * s.r;
+  float bar = smoothstep(.1, .24, f) * smoothstep(.9, .76, f);
+  float inBar = step(r0, r) * step(r, r0 + len) * bar;
+  float peak = smoothstep(.006, 0., abs(r - r0 - .015 - .2 * s.g)) * bar * step(.03, s.g);
+  vec3 col = uAccent * .01;
+  col += uAccent * inBar * mix(.3, 1., clamp((r - r0) / .2, 0., 1.));
+  col += mix(uAccent, vec3(1.), .5) * peak * .7;
+  col += uAccent * smoothstep(.004, 0., abs(r - r0 + .014)) * (.35 + .8 * uLevel);
+  col += uAccent * .1 * exp(-abs(r - r0) * 9.) * (.2 + uLevel);
+  col *= 1. - .5 * dot(p, p);
+  gl_FragColor = vec4(col, 1.);
+}`,
+
+  // Ridgelines: the last two seconds of spectrum as stacked lines, newest in
+  // front, each hiding the ones behind it — the pulsar plot off a famous
+  // record sleeve, drawn from the guitar instead.
+  ridges: `
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float x = (uv.x - .5) * uRes.x / uRes.y;
+  vec3 bg = uAccent * .008;
+  vec3 col = bg;
+  float w = 1.3 / uRes.y;
+  for (int j = 0; j < 28; j++) {
+    float k = float(27 - j);
+    float base = .08 + k * .023;
+    float u = x / .42;
+    float env = smoothstep(1., .1, abs(u));
+    float v = hist(clamp(abs(u), 0., 1.) * .9 + .03, k / 28.);
+    float y = base + env * (v * .14 + .003 + .006 * n1(x * 37. + k * 11.));
+    float shade = 1. - k / 40.;
+    col = uv.y < y ? bg : col;
+    float line = smoothstep(w * 1.6, 0., abs(uv.y - y)) * step(abs(x), .62);
+    col = mix(col, mix(uAccent, vec3(.92), .55) * shade, line);
+  }
+  gl_FragColor = vec4(col, 1.);
+}`,
+
+  // A spectrogram: frequency across, time falling down the screen, level as
+  // colour — dark, through the accent, to white at the loudest.
+  waterfall: `
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float v = hist(uv.x, 1. - uv.y);
+  // Stretched: a played string sits most of the spectrum between 0.3 and
+  // 0.8, which mapped straight across would be one wall of colour.
+  float e = pow(clamp((v - .25) / .7, 0., 1.), 1.6);
+  vec3 col = uAccent * .006;
+  col += uAccent * smoothstep(0., .55, e) * .9;
+  col += vec3(1.) * smoothstep(.55, 1., e) * .55;
+  float grid = step(fract(uv.x * 8.), .048) + step(fract(uv.y * 6.), .036);
+  col += uAccent * .04 * min(grid, 1.);
+  col *= .55 + .45 * smoothstep(0., .25, uv.y);
+  gl_FragColor = vec4(col, 1.);
+}`,
+
+  // The demoscene starfield: layers of stars rushing out of the centre at a
+  // speed that follows the playing, stretching into streaks on a hard attack.
+  starfield: `
+void main() {
+  vec2 p = (gl_FragCoord.xy - .5 * uRes) / uRes.y;
+  vec3 col = vec3(.004, .005, .01);
+  vec2 radial = normalize(p + 1e-4);
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float depth = fract(fi / 6. + uTravel * .18);
+    float scale = mix(22., .6, depth);
+    float fade = smoothstep(0., .25, depth) * smoothstep(1., .85, depth);
+    vec2 q = p * scale + vec2(fi * 17.3, fi * 9.1);
+    vec2 id = floor(q);
+    vec2 g = fract(q) - .5;
+    vec2 off = vec2(h1(dot(id, vec2(12.9, 78.2)) + fi), h1(dot(id, vec2(39.3, 11.7)) + fi)) - .5;
+    vec2 d = g - off * .7;
+    float along = dot(d, radial), across = dot(d, vec2(-radial.y, radial.x));
+    float stretch = 1. + 9. * uKick * depth;
+    // Distance in screen pixels, so a star is a point of light whatever its
+    // layer's scale, growing a little as it comes near.
+    float px = length(vec2(along / stretch, across)) / scale * uRes.y * mix(1.4, .45, depth);
+    float tint = h1(dot(id, vec2(7.1, 3.3)));
+    // One cell in four holds a star; the rest are the dark between them.
+    float star = 1.4 * exp(-px * px * .7) * step(.75, h1(dot(id, vec2(3.7, 91.1)) + fi * 3.));
+    col += mix(vec3(.85, .9, 1.), uAccent, step(.7, tint)) * star * fade * (.55 + .8 * uLevel);
+  }
+  col += uAccent * .06 * exp(-length(p) * 5.) * bass();
+  gl_FragColor = vec4(col, 1.);
+}`,
+
+  // A lava lamp: metaballs drifting slowly, each swelling with its own part
+  // of the spectrum.
+  lava: `
+void main() {
+  vec2 p = (gl_FragCoord.xy - .5 * uRes) / uRes.y;
+  float f = 0.;
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i);
+    vec2 c = vec2(sin(uTime * (.09 + .025 * fi) + fi * 1.7) * .68,
+                  sin(uTime * (.06 + .02 * fi) + fi * 2.9) * .34);
+    float r = .095 + .085 * band8(fi) + .015 * uKick;
+    vec2 d = p - c;
+    f += r * r / (dot(d, d) + 1e-4);
+  }
+  float body = smoothstep(.95, 1.05, f);
+  float rim = smoothstep(.8, 1., f) * (1. - body);
+  vec3 col = uAccent * .012;
+  // Wax lit from inside: darker at the skin, brighter where blobs are thick.
+  col += uAccent * body * mix(.22, .7, smoothstep(1., 4., f));
+  col = mix(col, vec3(1.), body * .2 * smoothstep(3., 6., f));
+  col += uAccent * rim * .25;
   gl_FragColor = vec4(col, 1.);
 }`,
 } as const;
