@@ -90,6 +90,7 @@ import { MOCK_TONES, mockModelsFor } from './tone3000Fixtures';
 import { nextRigName } from './rigNames';
 import { captureScene, isSceneArray, reconcileScenes, remapSceneIds } from './scenes';
 import { uid } from './ids';
+import { knobsFromTemplate } from './toneTemplate';
 import {
   SPECTRUM_BANDS,
   normalizeCustomBackgrounds,
@@ -2288,6 +2289,32 @@ export class MockEngine implements EngineBridge {
   cancelPatchPreview(moduleId: string): void {
     if (this.patchPreview?.moduleId !== moduleId) return;
     this.restorePreview();
+  }
+
+  resetKnobsToToneTemplate(moduleId: string): void {
+    // JuceEngine's twin: the module's own mapping, never a preview's.
+    this.settlePreview(moduleId);
+    const { tone3000TemplateKnobs, tone3000TemplateValues } = this.appSettings;
+    const values = new Map(tone3000TemplateValues.map((v) => [v.paramIndex, v.value]));
+    this.rack = this.rack.map((m) => {
+      if (m.id !== moduleId) return m;
+      const exposed = (paramIndex: number) => m.availableParams.some((p) => p.index === paramIndex);
+      const live = new Map(m.params.map((p) => [p.paramIndex, p.value]));
+      const params = knobsFromTemplate(
+        tone3000TemplateKnobs.filter((k) => exposed(k.paramIndex)),
+        m.params,
+        () => uid('knob'),
+      ).map((k): MappedParam => {
+        const bool = isBooleanParam(k.label);
+        // The template's setting where it has one; otherwise the value the
+        // parameter already had — this engine keeps values per knob, the real
+        // one per parameter, and an unmapped parameter keeps its own there.
+        const value = values.get(k.paramIndex) ?? live.get(k.paramIndex) ?? (bool ? 0 : 0.5);
+        return { ...k, value, text: valueText(k.label, value), isBoolean: bool };
+      });
+      return { ...m, params };
+    });
+    this.emit();
   }
 
   /** End any preview running on `moduleId` before a capture reads the module â€”

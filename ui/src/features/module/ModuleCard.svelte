@@ -127,6 +127,10 @@
     /** Keep this module's knob layout as the TONE3000 template — see PatchBar,
         which is where the row lives. NAM modules only, like onBrowseTone3000. */
     onSetTone3000Template?: () => void;
+    /** Put this module's knobs back to the TONE3000 template — PatchBar's row
+        under the one above. Present only on NAM modules whose knobs differ
+        from the template, which is when there is anything to put back. */
+    onResetToTone3000Template?: () => void;
     onOpen: () => void;
     /** The drawer's picture of the plugin this module hosts, if it has one
         (pluginThumbnails.ts). Shared by every module hosting that plugin, and
@@ -187,6 +191,7 @@
     onDeletePatch,
     onBrowseTone3000,
     onSetTone3000Template,
+    onResetToTone3000Template,
     onOpen,
     pluginPicture,
     rackPictures = 'perModule',
@@ -1229,6 +1234,7 @@
           onRename={onRenamePatch}
           onDelete={onDeletePatch}
           onSetToneTemplate={onSetTone3000Template}
+          onResetToToneTemplate={onResetToTone3000Template}
         />
         <!-- Module options, docked beside the patch pill rather than in the
              header. Both are module-level actions and this is the one place

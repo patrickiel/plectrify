@@ -45,6 +45,11 @@
         because it is the same gesture as saving a patch: arrange the knobs,
         then name what the arrangement is for. */
     onSetToneTemplate?: () => void;
+    /** Put the module's knobs back to that template: same knobs, same cells,
+        same settings, with the loaded tone left alone (issue #105). Present
+        only while the knobs differ from the template, so the row is never an
+        offer to do nothing. Read when the menu opens (see `resetOffered`). */
+    onResetToToneTemplate?: () => void;
   }
 
   let {
@@ -59,6 +64,7 @@
     onRename,
     onDelete,
     onSetToneTemplate,
+    onResetToToneTemplate,
   }: Props = $props();
 
   const MENU_MAX_HEIGHT = 320; // px
@@ -100,7 +106,14 @@
   // there is no cost to charge a delay against.
   let previewingId = $state('');
 
+  // Whether the reset row is on offer, decided when the menu opens. The prop
+  // follows the module's live mapping, and resting on a patch row previews
+  // that patch's mapping onto the card — read live, the row would come and go
+  // under the menu as the pointer walked down the list.
+  let resetOffered = $state(false);
+
   function resetOnOpen() {
+    resetOffered = !!onResetToToneTemplate;
     saving = false;
     editingId = '';
     confirmingDeleteId = '';
@@ -359,6 +372,27 @@
       >
         <Tone3000Logo variant="mark" height={9} class="shrink-0" />
         Set as tone template
+      </button>
+    {/if}
+
+    {#if resetOffered}
+      <button
+        type="button"
+        class="flex w-full items-center gap-1.5 rounded px-3 py-1.5 text-left text-xs text-ink/80 hover:bg-ink/10"
+        onclick={() => {
+          // Settle the preview first, as above: the reset replaces the
+          // module's own mapping, and a cancel arriving after it would put the
+          // try-on's snapshot back over the result.
+          endPreview();
+          onResetToToneTemplate?.();
+          open = false;
+        }}
+        {@attach tooltip(
+          "Put this module's knobs back to your tone template: same knobs, same places, same settings. The loaded tone stays.",
+        )}
+      >
+        <Tone3000Logo variant="mark" height={9} class="shrink-0" />
+        Reset knobs to tone template
       </button>
     {/if}
   </div>

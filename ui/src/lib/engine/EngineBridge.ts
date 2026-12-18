@@ -234,6 +234,15 @@ export interface EngineBridge {
       previewed — including after `loadPatch` committed a run, so a menu closing
       behind a choice cannot undo it. */
   cancelPatchPreview(moduleId: string): void;
+  /** Put a module's knobs back to the tone template (issue #105): its mapping
+      becomes the template's knobs in the template's cells, and every parameter
+      the template holds a value for is set to it (`AppSettings.tone3000TemplateKnobs`
+      / `tone3000TemplateValues`). Nothing else moves — the loaded tone, the
+      card's look and its TONE3000 credit stay, and a knob that survives the
+      reset keeps its learned MIDI trigger. Ends a preview of that module first,
+      like a capture. Offered on NAM modules only, by the rack, and only when
+      the knobs differ from the template (`matchesToneTemplate`). */
+  resetKnobsToToneTemplate(moduleId: string): void;
   /** Rename a saved patch. An empty name is ignored. A patch marked
       `readOnly` (one installed from a pack) is not the user's to rename. */
   renamePatch(patchId: string, name: string): void;

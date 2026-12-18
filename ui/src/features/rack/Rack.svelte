@@ -81,6 +81,7 @@
   import SplitModeToggle, { type SplitMode } from './SplitModeToggle.svelte';
   import TopToolbar from './TopToolbar.svelte';
   import { isNamPlugin } from '../../lib/engine/tone3000';
+  import { matchesToneTemplate } from '../../lib/engine/toneTemplate';
   import { pluginPictureFor, type PluginThumbnailState } from '../../lib/engine/pluginThumbnails';
 
   interface Props {
@@ -1074,6 +1075,19 @@
     });
   }
 
+  /** Whether a module's knobs have moved off the tone template — layout or
+      settings — which is when the patch menu offers to put them back. Template
+      knobs the plugin does not expose are left out, as the reset leaves them
+      out: a slot that can never be filled must not keep the row on offer. */
+  function differsFromToneTemplate(module: RackModule): boolean {
+    const exposed = new Set(module.availableParams.map((p) => p.index));
+    return !matchesToneTemplate(
+      module.params,
+      appSettings.tone3000TemplateKnobs.filter((k) => exposed.has(k.paramIndex)),
+      appSettings.tone3000TemplateValues,
+    );
+  }
+
   /** The same auto-margin collapse bites on viewport resizes: once the chain
       overflows an axis, shrinking the window crops only the bottom/right
       because the scroll offsets stay put. Record the centre fractions on
@@ -1725,6 +1739,11 @@
                 onBrowseTone3000={isNamPlugin(m.name) ? () => onBrowseTone3000(m.id) : undefined}
                 onSetTone3000Template={isNamPlugin(m.name) && !m.missing
                   ? () => setTone3000Template(m)
+                  : undefined}
+                onResetToTone3000Template={isNamPlugin(m.name) &&
+                !m.missing &&
+                differsFromToneTemplate(m)
+                  ? () => engine.resetKnobsToToneTemplate(m.id)
                   : undefined}
                 onOpen={() => engine.openEditor(m.id)}
                 pluginPicture={pluginPictureFor(pluginThumbnails, m)}
