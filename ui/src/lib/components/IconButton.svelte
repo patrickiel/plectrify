@@ -64,7 +64,7 @@
   const variantClass: Record<NonNullable<Props['variant']>, string> = {
     plain: '',
     canvas:
-      'h-9 min-w-9 rounded-[6px] border border-[color:color-mix(in_srgb,var(--color-ink)_28%,transparent)] bg-menu shadow-[0_3px_8px_color-mix(in_srgb,var(--color-void)_28%,transparent)] [transition:all_.2s_ease] enabled:hover:border-accent enabled:hover:bg-menu enabled:hover:text-ink focus-visible:border-accent focus-visible:bg-menu focus-visible:text-ink aria-pressed:border-accent aria-pressed:bg-[color:color-mix(in_srgb,var(--color-accent)_18%,var(--color-menu))] aria-pressed:text-accent aria-pressed:shadow-[0_0_12px_color-mix(in_srgb,var(--color-accent)_35%,transparent),inset_0_0_8px_color-mix(in_srgb,var(--color-accent)_10%,transparent)]',
+      'h-9 min-w-9 rounded-[6px] border border-[color:color-mix(in_srgb,var(--color-ink)_28%,transparent)] bg-menu shadow-[0_3px_8px_color-mix(in_srgb,var(--color-void)_28%,transparent)] [transition:all_.2s_ease] enabled:hover:border-accent enabled:hover:bg-menu enabled:hover:text-ink focus-visible:border-accent focus-visible:bg-menu focus-visible:text-ink aria-pressed:border-accent aria-pressed:bg-[color:color-mix(in_srgb,var(--color-accent)_18%,var(--color-menu))] aria-pressed:text-accent aria-pressed:shadow-[0_0_12px_color-mix(in_srgb,var(--color-accent)_calc(35%*var(--glow-k)),transparent),inset_0_0_8px_color-mix(in_srgb,var(--color-accent)_calc(10%*var(--glow-k)),transparent)]',
   };
 
   const toneClass: Record<NonNullable<Props['tone']>, string> = {

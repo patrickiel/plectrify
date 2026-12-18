@@ -459,6 +459,14 @@
     const usedCols = Math.floor(maxPos / ROWS) + 1;
     return Math.max(usedCols, 1) + (expanded ? 1 : 0);
   });
+  // Rows actually declared. Unfolded, every row is there to drop a knob into;
+  // folded, only rows holding a knob are — an empty second row still carries
+  // its row gap, which sat as extra space under a one-row card's knobs.
+  const rows = $derived.by(() => {
+    if (expanded) return ROWS;
+    const used = positioned.map((p) => cellOf(p.pos!).row + 1);
+    return Math.max(1, ...used);
+  });
   // Empty drop targets (unfolded only): every grid cell not holding a knob.
   const emptyCells = $derived.by(() => {
     if (!expanded) return [];
@@ -960,7 +968,7 @@
           ]}
         >
           <!-- `min-w-52` when there is a capture selector: the row below takes
-               the knob grid's width, and a grid of one column (4rem) left the
+               the knob grid's width, and a grid of one column (one --ctl-cell) left the
                trigger a sliver beside its two arrows — no name at all (#6). 13rem
                was the three-column grid of the old two-row template; the one-row
                default is wider than it, so this only ever holds a sparse card
@@ -1025,8 +1033,8 @@
               </div>
             {/if}
             <div
-              class="grid min-h-20 items-start justify-center gap-x-2 gap-y-2"
-              style={`grid-template-columns: repeat(${cols}, 4rem); grid-template-rows: repeat(${ROWS}, auto)`}
+              class="grid min-h-(--ctl-cell) items-start justify-center gap-x-2 gap-y-2"
+              style={`grid-template-columns: repeat(${cols}, var(--ctl-cell)); grid-template-rows: repeat(${rows}, auto)`}
             >
               <!-- Empty cells double as drop targets (park a dragged knob here) and as
          "+" placeholders that open the param picker in place to add a knob. -->
@@ -1113,7 +1121,7 @@
                hug the tile's edges, so each one's tooltip opens outward on the
                side it sits on rather than over the knob it belongs to. The 7
                offset is the button's own 28px width: it parks them flush outside
-               the 4rem cell, where a smaller inset reached back over the knob's
+               the control cell, where a smaller inset reached back over the knob's
                ring (which the knob pulls out further still for fine adjust). -->
                     <button
                       class="knob-hover-control knob-option-btn knob-drag-btn absolute -top-7 -right-7 z-50"
@@ -1995,13 +2003,14 @@
        default teal. Re-declare them here so they resolve against the module
        colour and inherit that way down. */
     --shadow-glow-accent:
-      0 0 12px color-mix(in srgb, var(--color-accent) 50%, transparent),
-      0 0 24px color-mix(in srgb, var(--color-accent) 20%, transparent);
+      0 0 12px color-mix(in srgb, var(--color-accent) calc(50% * var(--glow-k)), transparent),
+      0 0 24px color-mix(in srgb, var(--color-accent) calc(20% * var(--glow-k)), transparent);
     --shadow-glow-accent-sm: 0 4px 15px color-mix(in srgb, var(--color-accent) 20%, transparent);
     --text-shadow-glow-accent:
-      0 0 12px color-mix(in srgb, var(--color-accent) 50%, transparent),
-      0 0 24px color-mix(in srgb, var(--color-accent) 20%, transparent);
-    --text-shadow-glow-accent-sm: 0 0 5px color-mix(in srgb, var(--color-accent) 40%, transparent);
+      0 0 12px color-mix(in srgb, var(--color-accent) calc(50% * var(--glow-k)), transparent),
+      0 0 24px color-mix(in srgb, var(--color-accent) calc(20% * var(--glow-k)), transparent);
+    --text-shadow-glow-accent-sm: 0 0 5px
+      color-mix(in srgb, var(--color-accent) calc(40% * var(--glow-k)), transparent);
     border-color: color-mix(in srgb, var(--module-tint) 55%, transparent);
     /* background-color, not the shorthand: textures live in background-image
        on the same element, and the shorthand would wipe them. */
@@ -2011,7 +2020,7 @@
     border-color: color-mix(in srgb, var(--module-tint) 80%, transparent);
     box-shadow:
       0 30px 60px color-mix(in srgb, var(--color-void) 70%, transparent),
-      0 0 24px color-mix(in srgb, var(--module-tint) 22%, transparent),
+      0 0 24px color-mix(in srgb, var(--module-tint) calc(22% * var(--glow-k)), transparent),
       inset 0 1px 0 color-mix(in srgb, var(--color-ink) 15%, transparent);
   }
   .module-tinted .module-header {
@@ -2066,6 +2075,15 @@
     --text-shadow-glow-accent: none;
     --text-shadow-glow-accent-sm: none;
   }
+  /* Modern: the module's tint re-derives no glow tokens, in either theme —
+     its colour is a fill and an edge, never a halo. Neutral shadows stay. */
+  :global(:root[data-style='modern']) .module-tinted {
+    --shadow-glow-accent: 0 0 0 transparent;
+    --shadow-glow-accent-sm: 0 0 0 transparent;
+    --text-shadow-glow-accent: none;
+    --text-shadow-glow-accent-sm: none;
+  }
+
   /* Relative colour syntax needs Chromium 119+. WebView2 is far newer, but the
      raw stored colour degrades acceptably if it ever isn't. */
   @supports not (color: oklch(from white l c h)) {
@@ -2110,7 +2128,8 @@
     border-color: var(--color-accent);
     background: color-mix(in srgb, var(--color-accent) 15%, var(--color-panel));
     color: var(--color-accent);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 25%, transparent);
+    box-shadow: 0 0 12px
+      color-mix(in srgb, var(--color-accent) calc(25% * var(--glow-k)), transparent);
   }
 
   /* Destructive knob action's danger treatment. (Removing the module itself
@@ -2138,7 +2157,8 @@
     border-color: var(--color-danger);
     background: color-mix(in srgb, var(--color-danger) 30%, var(--color-panel));
     color: var(--color-ink);
-    box-shadow: 0 0 14px color-mix(in srgb, var(--color-danger) 35%, transparent);
+    box-shadow: 0 0 14px
+      color-mix(in srgb, var(--color-danger) calc(35% * var(--glow-k)), transparent);
   }
 
   .knob-option-btn {
@@ -2224,7 +2244,8 @@
   .module-more-btn[aria-expanded='true'] {
     border-color: var(--color-accent);
     background-color: color-mix(in srgb, var(--color-accent) 15%, var(--color-panel));
-    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 25%, transparent);
+    box-shadow: 0 0 12px
+      color-mix(in srgb, var(--color-accent) calc(25% * var(--glow-k)), transparent);
     color: var(--color-accent);
   }
   /* A bound on/off trigger is the one piece of state the menu hides, so the
@@ -2258,7 +2279,8 @@
   .module-t3k-btn:focus-visible {
     border-color: var(--color-accent);
     background-color: color-mix(in srgb, var(--color-accent) 15%, var(--color-panel));
-    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 25%, transparent);
+    box-shadow: 0 0 12px
+      color-mix(in srgb, var(--color-accent) calc(25% * var(--glow-k)), transparent);
     color: var(--color-accent);
   }
 
@@ -2477,7 +2499,7 @@
   /* Empty cells are add controls at rest and drop targets during a drag. */
   .knob-slot {
     align-self: stretch;
-    min-height: 4rem;
+    min-height: var(--ctl-cell);
     border: 1px dashed transparent;
     border-radius: 8px;
     transition: all 0.2s ease;
@@ -2486,7 +2508,7 @@
     display: flex;
     width: 100%;
     height: 100%;
-    min-height: 4rem;
+    min-height: var(--ctl-cell);
     align-items: center;
     justify-content: center;
     border: 1px dashed color-mix(in srgb, var(--color-ink) 20%, transparent);
@@ -2500,7 +2522,8 @@
     border-color: var(--color-accent);
     background: color-mix(in srgb, var(--color-accent) 8%, transparent);
     color: var(--color-accent);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 18%, transparent);
+    box-shadow: 0 0 12px
+      color-mix(in srgb, var(--color-accent) calc(18% * var(--glow-k)), transparent);
   }
   .knob-add-plus {
     font-size: 1.4rem;
@@ -2514,7 +2537,8 @@
   .knob-slot-over {
     border-color: var(--color-accent);
     background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 20%, transparent);
+    box-shadow: 0 0 12px
+      color-mix(in srgb, var(--color-accent) calc(20% * var(--glow-k)), transparent);
   }
 
   /* Compact power control: state is carried by contrast, not a bright LED.
@@ -2609,7 +2633,8 @@
   .module-panel:has(:focus-visible) .bypass-wrap input[type='checkbox']:focus-visible {
     background-color: color-mix(in srgb, var(--color-accent) 18%, var(--color-panel-solid));
     border-color: var(--color-accent);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 30%, transparent);
+    box-shadow: 0 0 12px
+      color-mix(in srgb, var(--color-accent) calc(30% * var(--glow-k)), transparent);
   }
   .module-panel:hover .bypass-wrap:hover .bypass-icon,
   .module-panel:has(.cover-power:enabled:hover) .bypass-icon,
@@ -2669,7 +2694,7 @@
     border-color: color-mix(in srgb, var(--missing) 75%, transparent);
     box-shadow:
       0 30px 60px color-mix(in srgb, var(--color-void) 70%, transparent),
-      0 0 24px color-mix(in srgb, var(--missing) 18%, transparent),
+      0 0 24px color-mix(in srgb, var(--missing) calc(18% * var(--glow-k)), transparent),
       inset 0 1px 0 color-mix(in srgb, var(--color-ink) 15%, transparent);
   }
   .module-panel.module-missing .module-header {

@@ -33,22 +33,31 @@
       // persisted settings arrive asynchronously — a file read over the JUCE
       // bridge — so a light-theme user would otherwise stare at the dark canvas
       // for several frames and then watch it flip. App.svelte mirrors the
-      // resolved theme into this key on every change; this is its only reader.
+      // resolved theme into these keys on every change; this is their only reader.
       // Key and colours match src/lib/theme.ts and the palette in src/app.css.
       (() => {
         let theme = 'dark';
+        let style = 'classic';
         try {
           if (localStorage.getItem('plectrify.theme') === 'light') theme = 'light';
+          if (localStorage.getItem('plectrify.themeStyle') === 'modern') style = 'modern';
         } catch {
-          // Storage unavailable — the dark default is the safe first paint.
+          // Storage unavailable — classic dark is the safe first paint.
         }
         const root = document.documentElement;
         root.dataset.theme = theme;
+        root.dataset.style = style;
         root.style.colorScheme = theme;
         // Stands in for the page background until app.css lands, and keeps
         // showing through while WebView2's compositor catches up with a resize.
         // On <html> rather than <body> so it survives before <body> is parsed.
-        root.style.backgroundColor = theme === 'light' ? '#eceff4' : '#020305';
+        const page = {
+          'classic-dark': '#020305',
+          'classic-light': '#d6dbe4',
+          'modern-dark': '#08090b',
+          'modern-light': '#eef0f3',
+        };
+        root.style.backgroundColor = page[style + '-' + theme];
       })();
     </script>
   </head>

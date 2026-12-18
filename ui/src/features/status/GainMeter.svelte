@@ -227,14 +227,15 @@
     {#if hot}
       <span
         class={cn(
-          'pointer-events-none absolute inset-0 origin-left [transform:scaleX(var(--level))] rounded-[inherit] shadow-[0_0_5px_color-mix(in_srgb,var(--color-hot)_35%,transparent)] [transition:transform_70ms_linear]',
-          clipping && 'shadow-[0_0_6px_color-mix(in_srgb,var(--color-danger)_55%,transparent)]',
+          'pointer-events-none absolute inset-0 origin-left [transform:scaleX(var(--level))] rounded-[inherit] shadow-[0_0_5px_color-mix(in_srgb,var(--color-hot)_calc(35%*var(--glow-k)),transparent)] [transition:transform_70ms_linear]',
+          clipping &&
+            'shadow-[0_0_6px_color-mix(in_srgb,var(--color-danger)_calc(55%*var(--glow-k)),transparent)]',
         )}
         aria-hidden="true"
       ></span>
     {/if}<span
       class={cn(
-        'pointer-events-none absolute top-1/2 left-(--gain) z-[1] h-[.85rem] w-[.14rem] -translate-1/2 rounded-full bg-ink shadow-[0_0_5px_color-mix(in_srgb,var(--color-ink)_45%,transparent)]',
+        'pointer-events-none absolute top-1/2 left-(--gain) z-[1] h-[.85rem] w-[.14rem] -translate-1/2 rounded-full bg-ink shadow-[0_0_5px_color-mix(in_srgb,var(--color-ink)_calc(45%*var(--glow-k)),transparent)]',
         clipping && 'bg-[#fff0f2]',
       )}
       aria-hidden="true"
@@ -274,7 +275,7 @@
     />
   </div>
   {#if badge}{@render badge()}{:else if clip}<button
-      class="w-10 cursor-pointer rounded-[.2rem] border-0 bg-danger py-[.2rem] font-mono text-[length:var(--footer-font-size)] font-bold tracking-[.03em] text-lit shadow-[0_0_7px_color-mix(in_srgb,var(--color-danger)_45%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_80%,var(--color-ink))]"
+      class="w-10 cursor-pointer rounded-[.2rem] border-0 bg-danger py-[.2rem] font-mono text-[length:var(--footer-font-size)] font-bold tracking-[.03em] text-lit shadow-[0_0_7px_color-mix(in_srgb,var(--color-danger)_calc(45%*var(--glow-k)),transparent)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_80%,var(--color-ink))]"
       onclick={clearClip}
       aria-label="Clear {sideName.toLowerCase()} clip indicator">CLIP</button
     >{:else}<output

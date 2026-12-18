@@ -260,6 +260,14 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({ tone3000Architecture: 1 }).tone3000Architecture).toBe('2');
   });
 
+  it('keeps a known theme style and reads anything else as classic', () => {
+    expect(normalizeAppSettings({ themeStyle: 'modern' }).themeStyle).toBe('modern');
+    expect(normalizeAppSettings({ themeStyle: 'classic' }).themeStyle).toBe('classic');
+    expect(normalizeAppSettings({ themeStyle: 'flat' }).themeStyle).toBe('classic');
+    // A settings file from before styles existed keeps the look it had.
+    expect(normalizeAppSettings({ theme: 'light' }).themeStyle).toBe('classic');
+  });
+
   it('keeps a known theme and falls back to dark for anything else', () => {
     expect(normalizeAppSettings({ theme: 'light' }).theme).toBe('light');
     expect(normalizeAppSettings({ theme: 'dark' }).theme).toBe('dark');

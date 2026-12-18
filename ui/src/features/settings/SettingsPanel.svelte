@@ -23,11 +23,11 @@
     AppSettings,
     HostCapabilities,
     MidiTrigger,
-    ThemeName,
     Tone3000Architecture,
   } from '../../lib/engine/types';
   import { TONE3000_ARCHITECTURES } from '../../lib/engine/types';
   import { ARCHITECTURE_LABELS } from '../../lib/engine/tone3000';
+  import { THEME_CHOICES } from '../../lib/theme';
   import {
     HIDE_PLUGIN_DRAG_TYPE,
     hidePlugin,
@@ -298,7 +298,10 @@
     if (backup.action === 'restore' && backup.phase === 'done') location.reload();
   });
 
-  const setTheme = (theme: ThemeName) => onSetAppSettings({ theme });
+  const setTheme = (value: string) => {
+    const choice = THEME_CHOICES.find((option) => option.value === value);
+    if (choice) onSetAppSettings({ theme: choice.theme, themeStyle: choice.style });
+  };
   const setBindings = (settings: { midiBindings: Record<string, MidiTrigger> }) =>
     onSetAppSettings(settings);
 </script>
@@ -697,17 +700,18 @@
         UI_SCALE_STEP,
         setUiScale,
       )}
-      <!-- A segmented control rather than a "Light theme" checkbox: the setting
-           is a choice between named themes, and a checkbox would leave that
-           mutual exclusivity implicit. -->
-      <CardRow label="Appearance" class="font-sans text-[.8rem] font-medium">
-        <SegmentedControl
-          label="Appearance"
-          value={appSettings.theme}
-          options={[
-            { value: 'dark', label: 'Dark' },
-            { value: 'light', label: 'Light' },
-          ]}
+      <!-- One choice of four rather than two controls: the themes are named
+           as a whole (Classic dark, Modern light), and a dropdown keeps the
+           names readable in the panel's width, where four segments would not. -->
+      <CardRow label="Theme" class="font-sans text-[.8rem] font-medium">
+        <Select
+          options={[...THEME_CHOICES]}
+          value={`${appSettings.themeStyle}-${appSettings.theme}`}
+          filterable={false}
+          size="sm"
+          variant="plain"
+          class="h-[1.65rem] min-w-[7.5rem]"
+          aria-label="Theme"
           onSelect={setTheme}
         />
       </CardRow>

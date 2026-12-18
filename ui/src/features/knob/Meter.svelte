@@ -30,9 +30,9 @@
 
 <!-- A meter is display-only: it never calls back to the engine. It renders the
      live value/text the engine streams (see paramValues). -->
-<div class="flex w-16 flex-col items-center gap-2 text-center select-none">
+<div class="flex w-(--ctl-cell) flex-col items-center gap-2 text-center select-none">
   <div
-    class="flex size-11 flex-col items-center justify-center gap-1.5 rounded-[7px] border border-[color-mix(in_srgb,var(--color-ink)_20%,transparent)] bg-well px-1 shadow-[inset_0_2px_8px_color-mix(in_srgb,var(--color-void)_80%,transparent)] [html[data-theme='light']_&]:shadow-[inset_0_1px_0_var(--color-lit),inset_0_-2px_5px_color-mix(in_srgb,var(--color-void)_22%,transparent),0_1px_3px_color-mix(in_srgb,var(--color-void)_22%,transparent)]"
+    class="flex size-(--ctl-face) flex-col items-center justify-center gap-1.5 rounded-[7px] border border-[color-mix(in_srgb,var(--color-ink)_20%,transparent)] bg-well px-1 shadow-[inset_0_2px_8px_color-mix(in_srgb,var(--color-void)_80%,transparent)] [html[data-theme='light']_&]:shadow-[inset_0_1px_0_var(--color-lit),inset_0_-2px_5px_color-mix(in_srgb,var(--color-void)_22%,transparent),0_1px_3px_color-mix(in_srgb,var(--color-void)_22%,transparent)]"
     aria-label={label}
     role="meter"
     aria-valuenow={value}

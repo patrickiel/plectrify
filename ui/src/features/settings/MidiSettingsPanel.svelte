@@ -380,7 +380,7 @@
               class="inline-flex max-w-full min-w-0 items-center gap-[.35rem] rounded-xl border border-[color-mix(in_srgb,var(--color-accent)_30%,transparent)] bg-[color-mix(in_srgb,var(--color-accent)_8%,transparent)] px-[.55rem] py-[.1rem] text-[.7rem] text-[color-mix(in_srgb,var(--color-ink)_85%,transparent)]"
             >
               <span
-                class="size-1.5 shrink-0 rounded-full bg-accent shadow-[0_0_6px_color-mix(in_srgb,var(--color-accent)_60%,transparent)]"
+                class="size-1.5 shrink-0 rounded-full bg-accent shadow-[0_0_6px_color-mix(in_srgb,var(--color-accent)_calc(60%*var(--glow-k)),transparent)]"
                 aria-hidden="true"
               ></span>
               <span class="min-w-0 break-words">{device}</span>

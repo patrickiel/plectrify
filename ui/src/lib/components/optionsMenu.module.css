@@ -114,7 +114,8 @@ button.setting:not([aria-disabled='true']):hover {
 }
 @keyframes settings-learn-pulse {
   50% {
-    box-shadow: 0 0 10px color-mix(in srgb, var(--color-accent) 50%, transparent);
+    box-shadow: 0 0 10px
+      color-mix(in srgb, var(--color-accent) calc(50% * var(--glow-k)), transparent);
   }
 }
 

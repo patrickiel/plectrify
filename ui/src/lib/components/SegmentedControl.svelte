@@ -60,7 +60,7 @@
       toolbar. It keeps the well's depth and takes an
       accent ring rather than filling solid. */
   const segmentAccentClass =
-    'aria-pressed:bg-[var(--chrome-control-active-bg)] aria-pressed:text-accent aria-pressed:shadow-[inset_0_0_0_1px_var(--chrome-control-active-border)]';
+    'aria-pressed:bg-[var(--chrome-control-active-bg)] aria-pressed:text-[color:var(--chrome-control-active-text)] aria-pressed:shadow-[inset_0_0_0_1px_var(--chrome-control-active-border)]';
 </script>
 
 <div

@@ -28,9 +28,9 @@
   class={cn(
     'w-10 flex-none cursor-pointer rounded-[.2rem] border-0 py-[.2rem] text-center font-mono text-[calc(var(--footer-font-size)*.82)] leading-normal font-bold tracking-[.03em] [transition:background-color_120ms_ease,color_120ms_ease,opacity_120ms_ease]',
     feedbackMuted
-      ? 'bg-danger text-lit shadow-[0_0_7px_color-mix(in_srgb,var(--color-danger)_45%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_80%,var(--color-ink))]'
+      ? 'bg-danger text-lit shadow-[0_0_7px_color-mix(in_srgb,var(--color-danger)_calc(45%*var(--glow-k)),transparent)] hover:bg-[color:color-mix(in_srgb,var(--color-danger)_80%,var(--color-ink))]'
       : muted
-        ? 'bg-hot text-void shadow-[0_0_7px_color-mix(in_srgb,var(--color-hot)_40%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--color-hot)_82%,var(--color-ink))]'
+        ? 'bg-hot text-void shadow-[0_0_7px_color-mix(in_srgb,var(--color-hot)_calc(40%*var(--glow-k)),transparent)] hover:bg-[color:color-mix(in_srgb,var(--color-hot)_82%,var(--color-ink))]'
         : 'bg-[color-mix(in_srgb,var(--color-ink)_calc(12%*var(--ink-k)),transparent)] text-[color-mix(in_srgb,var(--color-ink)_55%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-ink)_calc(18%*var(--ink-k)),transparent)]',
   )}
   aria-pressed={feedbackMuted ? undefined : muted}

@@ -2582,7 +2582,11 @@
      push the start of the chain outside the scrollable range. */
   .rack-flow {
     --route-color: var(--color-accent);
-    --route-glow-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+    --route-glow-color: color-mix(
+      in srgb,
+      var(--color-accent) calc(30% * var(--glow-k)),
+      transparent
+    );
     /* One radius for every route. `box-shadow` and `drop-shadow` share the same
        blur convention, so the CSS lines and the SVG fans previously spreading
        the same colour over 9px and 4px made the fans read as the brighter of
@@ -2594,7 +2598,11 @@
        double up wherever they do. Mixing toward the page they sit on looks the
        same on screen without the seams. */
     --route-muted-color: color-mix(in srgb, var(--color-accent) 22%, var(--color-space));
-    --route-muted-glow-color: color-mix(in srgb, var(--color-accent) 7%, transparent);
+    --route-muted-glow-color: color-mix(
+      in srgb,
+      var(--color-accent) calc(7% * var(--glow-k)),
+      transparent
+    );
     /* One spacing for the whole chain — the serial row, the lane rows, and
        the module-entry wrappers reproduce it, and moduleReveal collapses it. */
     --rack-gap: 1.5rem;
@@ -2791,7 +2799,8 @@
     border-radius: 0.6rem;
     border-color: var(--color-accent);
     background: color-mix(in srgb, var(--color-accent) 22%, var(--color-menu));
-    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 25%, transparent);
+    box-shadow: 0 0 12px
+      color-mix(in srgb, var(--color-accent) calc(25% * var(--glow-k)), transparent);
   }
   /* Unpainted in two cases: no drag in flight, and a zone this drag cannot
      land on (a moved module's own two gaps, where the drop would be a no-op).
@@ -2968,7 +2977,8 @@
     margin: -3px;
     border-radius: 50%;
     background: var(--color-accent);
-    box-shadow: 0 0 14px 5px color-mix(in srgb, var(--color-accent) 45%, transparent);
+    box-shadow: 0 0 14px 5px
+      color-mix(in srgb, var(--color-accent) calc(45% * var(--glow-k)), transparent);
     opacity: 0;
     transition: opacity 0.15s ease;
   }
@@ -3033,7 +3043,8 @@
     background: color-mix(in srgb, var(--color-space) 62%, transparent);
     -webkit-backdrop-filter: saturate(0);
     backdrop-filter: saturate(0);
-    box-shadow: 0 -8px 22px color-mix(in srgb, var(--color-danger) 35%, transparent);
+    box-shadow: 0 -8px 22px
+      color-mix(in srgb, var(--color-danger) calc(35% * var(--glow-k)), transparent);
   }
   /* Straddles the top edge. `top: -1px` centres it on the 2px border, which
      sits outside the padding box `top` is measured from. */
