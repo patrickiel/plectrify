@@ -702,22 +702,20 @@
                header over it, so it reads as the module's identity rather
                than as decoration attached to one control.
 
-               It is the second way to the tone's own page — the same link the
-               header's mark carries, on the thing someone is actually looking
-               at. No tooltip: a caption over the picture covered the card next
-               to it, and the attribution is on the module's drawer tile and in
-               its patch menu, with the T3K mark in the header linking to the
-               tone. A button only when there is somewhere to go, and only in
-               edit mode (#112): in perform mode the cover is the biggest target
-               on the card, right above the knobs, and a browser tab opening
-               mid-song is the last thing a player wants. A tone with no url
-               stays an inert picture likewise. -->
-            {#if onOpenTone && editing}
+               In edit mode it is a second Browse button (#112): the same action
+               as the dock's Browse, on the thing someone is actually looking
+               at, so clicking the amp opens TONE3000's catalogue to swap it.
+               The tone's own page stays one click away on the T3K mark in the
+               header. No tooltip: a caption over the picture covered the card
+               next to it. In perform mode it is an inert picture: the cover is
+               the biggest target on the card, right above the knobs, and a
+               window opening mid-song is the last thing a player wants. -->
+            {#if onBrowseTone3000 && editing}
               <button
                 type="button"
                 class="cover-art"
-                onclick={onOpenTone}
-                aria-label="View “{module.tone3000?.title}” on TONE3000"
+                onclick={() => onBrowseTone3000?.()}
+                aria-label="Swap this tone for one from TONE3000"
               >
                 {@render artworkImage()}
               </button>
