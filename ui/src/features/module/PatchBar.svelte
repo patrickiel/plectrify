@@ -228,12 +228,16 @@
         </li>
       {/if}
       {#each section.entries as { patch: p } (p.id)}
-        <li role="option" aria-selected={p.id === activeId} class="group flex items-center">
+        <li
+          role="option"
+          aria-selected={p.id === activeId}
+          class={['group flex items-center', editingId === p.id && 'gap-1 pr-1']}
+        >
           {#if editingId === p.id}
             <InlineRenameInput
               value={p.name}
               ariaLabel="Rename {p.name}"
-              class="mx-2 my-0.5 w-full rounded border border-accent/60 bg-field px-2 py-1 text-xs text-ink focus:outline-none"
+              class="my-0.5 ml-2 w-full rounded border border-accent/60 bg-field px-2 py-1 text-xs text-ink focus:outline-none"
               onCommit={commitRename}
               onCancel={() => (editingId = '')}
             />

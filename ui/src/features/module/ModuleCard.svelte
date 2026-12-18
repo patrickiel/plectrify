@@ -752,7 +752,11 @@
         <div
           class={[
             'module-header relative flex items-center justify-between gap-2 px-3 py-1.5',
-            { 'module-header-editing': editing, 'module-header-grab': editing && !renamingName },
+            {
+              'module-header-editing': editing,
+              'module-header-grab': editing && !renamingName,
+              'module-header-renaming': editing && renamingName,
+            },
           ]}
           draggable={editing && !renamingName}
           ondragstart={editing ? startModuleDrag : undefined}
@@ -2513,6 +2517,15 @@
     transform: translateY(-50%);
     /* Above the faded content so the toggle stays crisp on a bypassed module. */
     z-index: 2;
+  }
+  /* Except while the title is being renamed: the float exists so the switch
+     costs a folded card no width, but over the rename field it covered the end
+     of the text being typed and the field's check button (issue #107). Back in
+     the row for the edit, the header widens by the switch's width — the card
+     already widens for the field's minimum, and the FLIP tween carries both. */
+  .module-panel:not(.module-expanded) .module-header-renaming .header-actions {
+    position: static;
+    transform: none;
   }
   /* When revealed, back the toggle with a solid chip so it reads as a crisp,
      fully opaque control — whether the module is on (frosted) or off (the
