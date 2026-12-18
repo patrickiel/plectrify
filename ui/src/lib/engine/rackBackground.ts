@@ -39,7 +39,6 @@ export const BUILTIN_BACKGROUNDS: readonly BuiltinBackground[] = [
   { id: 'builtin:stage-uplight', name: 'Uplight', file: 'stage-uplight' },
   { id: 'builtin:stage-single', name: 'Spotlight', file: 'stage-single' },
   { id: 'builtin:smoke', name: 'Smoke', file: 'smoke' },
-  { id: 'builtin:white-maple-veneer', name: 'Maple', file: 'white-maple-veneer' },
   { id: 'builtin:teak-veneer', name: 'Teak', file: 'teak-veneer' },
   { id: 'builtin:wood-plank-wall', name: 'Plank wall', file: 'wood-plank-wall' },
   { id: 'builtin:blue-metal-plate', name: 'Blue steel', file: 'blue-metal-plate' },

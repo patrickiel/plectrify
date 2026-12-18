@@ -32,7 +32,6 @@ def fetch(url):
 # Poly Haven ids. The file name is the id with dashes; the display
 # name lives in rackBackground.ts.
 TEXTURES = [
-    "white_maple_veneer",
     "teak_veneer",
     "wood_plank_wall",
     "blue_metal_plate",
