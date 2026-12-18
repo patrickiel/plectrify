@@ -16,6 +16,20 @@ import { normalizePositions } from './knobLayout';
 import { isLegacyNamDefault, namDefaultKnobs } from './tone3000';
 import { normalizeHiddenPlugins } from './hiddenPlugins';
 import {
+  DEFAULT_BACKGROUND_BLUR,
+  DEFAULT_BACKGROUND_HUE,
+  DEFAULT_BACKGROUND_DIM,
+  normalizeBackgroundChoice,
+  normalizeBackgroundBlur,
+  normalizeBackgroundHue,
+  normalizeBackgroundDim,
+  normalizePulseValue,
+  PULSE_DECAY_MS,
+  PULSE_DEPTH,
+  PULSE_SENSITIVITY,
+  normalizeBackgroundFilter,
+} from './rackBackground';
+import {
   normalizeActiveSetlistId,
   normalizeActiveSongId,
   normalizeSetlists,
@@ -78,6 +92,16 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   drawerCollapsedMakers: [],
   drawerPluginSize: 'medium',
   rackPictures: 'perModule',
+  rackBackground: 'none',
+  rackBackgroundDim: DEFAULT_BACKGROUND_DIM,
+  rackBackgroundBlur: DEFAULT_BACKGROUND_BLUR,
+  rackBackgroundColorize: false,
+  rackBackgroundHue: DEFAULT_BACKGROUND_HUE,
+  rackBackgroundPulse: true,
+  rackBackgroundPulseDepth: PULSE_DEPTH.fallback,
+  rackBackgroundPulseDecay: PULSE_DECAY_MS.fallback,
+  rackBackgroundPulseSensitivity: PULSE_SENSITIVITY.fallback,
+  rackBackgroundFilter: 'none',
   drawerPatchOrder: {},
   hiddenPlugins: [],
   catalogueHintDismissed: false,
@@ -366,6 +390,22 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       (['perModule', 'showAll', 'hideAll'] as const).find(
         (mode) => mode === candidate?.rackPictures,
       ) ?? 'perModule',
+    rackBackground: normalizeBackgroundChoice(candidate?.rackBackground),
+    rackBackgroundDim: normalizeBackgroundDim(candidate?.rackBackgroundDim),
+    rackBackgroundBlur: normalizeBackgroundBlur(candidate?.rackBackgroundBlur),
+    rackBackgroundColorize: candidate?.rackBackgroundColorize === true,
+    rackBackgroundHue: normalizeBackgroundHue(candidate?.rackBackgroundHue),
+    rackBackgroundPulse: candidate?.rackBackgroundPulse !== false,
+    rackBackgroundPulseDepth: normalizePulseValue(PULSE_DEPTH, candidate?.rackBackgroundPulseDepth),
+    rackBackgroundPulseDecay: normalizePulseValue(
+      PULSE_DECAY_MS,
+      candidate?.rackBackgroundPulseDecay,
+    ),
+    rackBackgroundPulseSensitivity: normalizePulseValue(
+      PULSE_SENSITIVITY,
+      candidate?.rackBackgroundPulseSensitivity,
+    ),
+    rackBackgroundFilter: normalizeBackgroundFilter(candidate?.rackBackgroundFilter),
     drawerPatchOrder: patchOrderMap(candidate?.drawerPatchOrder),
     hiddenPlugins: normalizeHiddenPlugins(candidate?.hiddenPlugins),
     catalogueHintDismissed: bool(

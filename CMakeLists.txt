@@ -372,6 +372,7 @@ set(PLECTRIFY_ENGINE_SOURCES
     Source/plugins/CatalogueInstaller.cpp
     Source/rackui/NativeWindowCaptureLinux.cpp
     Source/rackui/NativeWindowCaptureWindows.cpp
+    Source/rackui/BackgroundImageStore.cpp
     Source/rackui/PluginEditorWindow.cpp
     Source/rackui/PluginThumbnailStore.cpp
     Source/tone3000/NamStateCodec.cpp
@@ -1317,6 +1318,28 @@ if (BUILD_TESTING)
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
     add_test(NAME Plectrify.PluginThumbnails COMMAND PlectrifyPluginThumbnailTests)
+
+    # The rack background (Source/rackui/BackgroundImageStore.h,
+    # Source/audio/SpectrumTap.h): which file names the web view may serve,
+    # how a chosen image is scaled and its preview cropped, the store/list/
+    # remove round trip, and the spectrum the live backgrounds react to, fed
+    # synthetic tones.
+    juce_add_console_app(PlectrifyBackgroundTests PRODUCT_NAME "Plectrify Background Tests")
+    juce_generate_juce_header(PlectrifyBackgroundTests)
+    target_sources(PlectrifyBackgroundTests PRIVATE
+        Source/rackui/BackgroundImageStore.cpp
+        Tests/rackui/BackgroundImageTests.cpp)
+    target_include_directories(PlectrifyBackgroundTests PRIVATE Source/rackui Source/audio)
+    target_compile_definitions(PlectrifyBackgroundTests PRIVATE
+        JUCE_USE_CURL=0
+        JUCE_WEB_BROWSER=0)
+    target_link_libraries(PlectrifyBackgroundTests PRIVATE
+        juce::juce_graphics
+        juce::juce_audio_basics
+        PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    add_test(NAME Plectrify.BackgroundImages COMMAND PlectrifyBackgroundTests)
 
     # The rules behind installing an update from inside the app: what a release
     # manifest must say before its installer is downloaded, which version

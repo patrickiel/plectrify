@@ -25,6 +25,7 @@ import type { UpdateInstallState } from './updateInstall';
 import type { InstallFinished, InstallProgress, CatalogueState } from './catalogue';
 import type { Tone3000InstallEvent, Tone3000State } from './tone3000';
 import type { LookChange } from './moduleAppearance';
+import type { BackgroundImagesEvent, CustomBackground, SpectrumFrame } from './rackBackground';
 
 /** A partial update to a module card's look. Per field, `undefined` leaves the
     current value alone and `null` clears it back to the default — so one call
@@ -568,6 +569,34 @@ export interface EngineBridge {
       nothing is replayed, and nothing arrives unless `watchInputLevels` is
       armed. */
   subscribeInputLevels(listener: (peaks: number[]) => void): () => void;
+
+  // --- The rack's background (issue #92) -----------------------------------
+  /** Arm the output's level and spectrum for the live backgrounds. Hold it
+      only while a live background is drawing: disarmed, the audio thread pays
+      one load per block and the engine pushes nothing. Not activity — a
+      background reacting to the guitar never holds standby off. */
+  watchSpectrum(watching: boolean): void;
+  /** Subscribe to the spectrum, ~30 Hz while armed. A stream, not state:
+      nothing is replayed. */
+  subscribeSpectrum(listener: (frame: SpectrumFrame) => void): () => void;
+  /** Subscribe to the user's own background images. Replays the current list
+      on subscribe (with no event); the push that answers Choose image… carries
+      `added` or `error`. */
+  subscribeBackgroundImages(
+    listener: (images: CustomBackground[], event?: BackgroundImagesEvent) => void,
+  ): () => void;
+  /** Open the engine's file dialog to add an image. The page names no path;
+      the outcome arrives on `subscribeBackgroundImages`. */
+  chooseBackgroundImage(): void;
+  /** Delete one of the user's images. A choice naming it then draws nothing. */
+  removeBackgroundImage(id: string): void;
+  /** The working rack's own background choice — `undefined` follows the
+      global setting. Saved with rigs and the working session. */
+  subscribeRigBackground(listener: (choice: string | undefined) => void): () => void;
+  /** Set the working rack's own background. With `rigId`, the choice is also
+      written into that rig's file at once (that one field, nothing else), so a
+      look chosen for a rig does not wait on an Update rig. */
+  setRigBackground(choice: string | undefined, rigId?: string): void;
 
   /** Open the native audio-device settings dialog (native engine only). The
       wizard above covers what a player has to answer; this is still the way to

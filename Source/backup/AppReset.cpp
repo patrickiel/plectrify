@@ -6,11 +6,12 @@ namespace plectrify::reset
 const juce::StringArray& targets()
 {
     static const juce::StringArray names {
-        // The player's work — the backup's four sources.
+        // The player's work — the backup's five sources.
         "settings.json",
         "working-rack.json",
         "rigs",
         "patches",
+        "backgrounds",
 
         // Layouts older builds wrote and the page still migrates on launch: left
         // behind, they would bring the old patches and session straight back

@@ -1,5 +1,6 @@
 #include "EngineWebView.h"
 #include "AppPaths.h"
+#include "BackgroundImageStore.h"
 #include "PluginThumbnailStore.h"
 
 #include <cstring>
@@ -69,6 +70,8 @@ namespace
         if (ext == ".json") return "application/json";
         if (ext == ".svg")  return "image/svg+xml";
         if (ext == ".png")  return "image/png";
+        if (ext == ".webp") return "image/webp";
+        if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
         if (ext == ".ico")  return "image/x-icon";
         if (ext == ".woff2") return "font/woff2";
         return "application/octet-stream";
@@ -101,6 +104,22 @@ std::optional<juce::WebBrowserComponent::Resource> provideUiResource (const juce
 
         juce::MemoryBlock picture;
         if (! appDataDir().getChildFile ("plugin-thumbnails").getChildFile (name).loadFileAsData (picture))
+            return std::nullopt;
+
+        std::vector<std::byte> bytes (picture.getSize());
+        std::memcpy (bytes.data(), picture.getData(), picture.getSize());
+        return juce::WebBrowserComponent::Resource { std::move (bytes), "image/jpeg" };
+    }
+
+    // The user's own rack backgrounds (issue #92), served the same way and
+    // under the same rule: only the names the store writes. The built-in
+    // pictures share the prefix (ui/public/backgrounds/), so any other name
+    // falls through to the bundled UI below.
+    if (const auto name = rel.fromFirstOccurrenceOf (BackgroundImageStore::servedPrefix, false, false);
+        rel.startsWith (BackgroundImageStore::servedPrefix) && BackgroundImageStore::isServedName (name))
+    {
+        juce::MemoryBlock picture;
+        if (! appDataDir().getChildFile ("backgrounds").getChildFile (name).loadFileAsData (picture))
             return std::nullopt;
 
         std::vector<std::byte> bytes (picture.getSize());

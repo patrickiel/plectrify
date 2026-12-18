@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "AppPaths.h"
+#include "BackgroundImageStore.h"
 #include "CatalogueInstaller.h"
 #include "HostServices.h"
 #include "LooperSessionStore.h"
@@ -581,6 +582,42 @@ private:
 
     PluginThumbnailStore thumbnails { plectrify::appDataDir().getChildFile ("plugin-thumbnails") };
     std::unique_ptr<juce::FileChooser> thumbnailChooser;
+
+    // --- The rack's background (issue #92) ----------------------------------
+    // The built-in pictures and the live effects are the page's own; the
+    // engine holds the two things only it can: the user's own pictures (a file
+    // dialog, a folder in the data root, served by address — never a path or a
+    // byte to the page) and what the live effects react to, the output's level
+    // and spectrum (SpectrumTap). Both builds offer both.
+    //
+    // `watchSpectrum` arms the tap and starts the pump, which analyses and
+    // pushes `spectrum` at 30 Hz for as long as the page keeps it armed, less
+    // what `silentFramesToPush` holds back once the rig is quiet. Not an
+    // activity event: a background reacting to the guitar is not the user at
+    // the machine, and it must never hold standby off. A page that is not
+    // attached is not sent anything, and the analysis is skipped with it.
+    void handleWatchSpectrum (const juce::var& payload);
+    void pumpSpectrum();
+    void handleChooseBackgroundImage();
+    void handleRemoveBackgroundImage (const juce::var& payload);
+    /** The whole list; `added` names an image just stored (the page selects
+        it), `error` a token whose wording is the page's (rackBackground.ts). */
+    void emitBackgroundImages (const juce::String& added = {}, const juce::String& error = {});
+
+    struct SpectrumPump final : juce::Timer
+    {
+        std::function<void()> onTick;
+        void timerCallback() override { if (onTick) onTick(); }
+    };
+    SpectrumPump spectrumPump;
+    /** Silent frames pushed in a row. After `silentFramesToPush` (2 s: past
+        the pulse's longest decay and the renderer's stale guard) the pump
+        stops sending until there is sound again — a rig left open and quiet
+        costs no bridge traffic. */
+    int silentFramesPushed = 0;
+    static constexpr int silentFramesToPush = 60;
+    BackgroundImageStore backgrounds { plectrify::appDataDir().getChildFile ("backgrounds") };
+    std::unique_ptr<juce::FileChooser> backgroundChooser;
 
     // --- Capturing many plugins in one run (Settings → Plugin pictures) -----
     // The page names the plugins (`captureAllThumbnails { ids }`, PluginInfo

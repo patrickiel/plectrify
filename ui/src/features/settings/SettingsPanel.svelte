@@ -16,6 +16,7 @@
     XIcon,
   } from 'phosphor-svelte';
   import { onDestroy, onMount } from 'svelte';
+  import BackgroundCard from './BackgroundCard.svelte';
   import { slide } from 'svelte/transition';
   import type { EngineBridge } from '../../lib/engine/EngineBridge';
   import type {
@@ -742,6 +743,9 @@
         Per module lets each module's menu decide. Show all and Hide all override it.
       </p>
     </Card>
+    <!-- What sits behind the rack (issue #92): beside Rack pictures, since
+         both are about how the rack looks. -->
+    <BackgroundCard {engine} {appSettings} {onSetAppSettings} />
     <!-- TONE3000's Select flow lists one model architecture at a time, so a
          tone only ever published as A1 or Custom cannot be found while
          browsing for A2. Here

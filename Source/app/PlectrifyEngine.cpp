@@ -201,6 +201,7 @@ PlectrifyEngine::PlectrifyEngine (plectrify::HostServices& hostServices)
 PlectrifyEngine::~PlectrifyEngine()
 {
     stopTimer();
+    spectrumPump.stopTimer();
 
     for (const auto& slot : rack.getSlots())
         if (auto* instance = rack.getPluginInstance (slot.nodeID))
@@ -362,6 +363,12 @@ juce::WebBrowserComponent::Options PlectrifyEngine::registerEventListeners (juce
         .withEventListener ("capturePluginThumbnail", onActivity ([this] (juce::var v) { handleCapturePluginThumbnail (v); }))
         .withEventListener ("choosePluginThumbnail", onActivity ([this] (juce::var v) { handleChoosePluginThumbnail (v); }))
         .withEventListener ("removePluginThumbnail", onActivity ([this] (juce::var v) { handleRemovePluginThumbnail (v); }))
+        // The rack's background (issue #92). The spectrum is deliberately not an
+        // activity event — see handleWatchSpectrum.
+        .withEventListener ("watchSpectrum", [this] (juce::var v) { handleWatchSpectrum (v); })
+        .withEventListener ("requestBackgroundImages", [this] (juce::var) { emitBackgroundImages(); })
+        .withEventListener ("chooseBackgroundImage", onActivity ([this] (juce::var) { handleChooseBackgroundImage(); }))
+        .withEventListener ("removeBackgroundImage", onActivity ([this] (juce::var v) { handleRemoveBackgroundImage (v); }))
         .withEventListener ("requestThumbnailBatch", [this] (juce::var) { emitThumbnailBatch(); })
         .withEventListener ("captureAllThumbnails", onActivity ([this] (juce::var v) { handleCaptureAllThumbnails (v); }))
         .withEventListener ("stopThumbnailBatch", onActivity ([this] (juce::var) { handleStopThumbnailBatch(); }))
@@ -3590,6 +3597,141 @@ void PlectrifyEngine::handleRemovePluginThumbnail (const juce::var& payload)
     thumbnails.remove (name, format);
     // Always, so a page that thought there was a picture stops showing one.
     emitPluginThumbnail (name, format, {});
+}
+
+//==============================================================================
+// The rack's background (issue #92)
+
+void PlectrifyEngine::handleWatchSpectrum (const juce::var& payload)
+{
+    const bool watching = (bool) payload["watching"];
+    rack.setSpectrumArmed (watching);
+    if (! watching)
+    {
+        spectrumPump.stopTimer();
+        return;
+    }
+    silentFramesPushed = 0;
+    if (! spectrumPump.onTick)
+        spectrumPump.onTick = [this] { pumpSpectrum(); };
+    if (! spectrumPump.isTimerRunning())
+        spectrumPump.startTimerHz (30);
+}
+
+void PlectrifyEngine::pumpSpectrum()
+{
+    // No page, nobody to draw it: skip the FFT as well as the push. The page
+    // re-arms on boot, so an editor reopened in a DAW picks the stream up again.
+    if (webView == nullptr)
+        return;
+
+    const auto bands = rack.analyseSpectrum();
+    // Bytes, not floats: the page uploads them straight into the texture its
+    // shaders read, and 33 small integers are a fraction of the JSON 33
+    // doubles would be, 30 times a second.
+    juce::Array<juce::var> levels;
+    levels.ensureStorageAllocated ((int) bands.levels.size());
+    const int level = juce::roundToInt (bands.level * 255.0f);
+    bool silent = level == 0;
+    for (const auto band : bands.levels)
+    {
+        const int value = juce::roundToInt (band * 255.0f);
+        silent = silent && value == 0;
+        levels.add (value);
+    }
+
+    if (! silent)
+        silentFramesPushed = 0;
+    else if (++silentFramesPushed > silentFramesToPush)
+        return;
+
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("bands", levels);
+    o->setProperty ("level", level);
+    emit ("spectrum", juce::var (o));
+}
+
+void PlectrifyEngine::handleChooseBackgroundImage()
+{
+    // One dialog at a time, for the reason handleAddPluginFolder gives.
+    if (backgroundChooser != nullptr)
+        return;
+
+    // The page names no path: the user does, in the OS's own dialog — the
+    // promise the picture and backup dialogs keep too.
+    backgroundChooser = std::make_unique<juce::FileChooser> (
+        "Choose a background image",
+        juce::File::getSpecialLocation (juce::File::userPicturesDirectory),
+        "*.png;*.jpg;*.jpeg;*.gif");
+
+    juce::WeakReference<PlectrifyEngine> safe (this);
+    backgroundChooser->launchAsync (juce::FileBrowserComponent::openMode
+                                        | juce::FileBrowserComponent::canSelectFiles,
+                                    [safe] (const juce::FileChooser& chooser)
+    {
+        if (safe == nullptr)
+            return;
+
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe != nullptr)
+                safe->backgroundChooser.reset();
+        });
+
+        const auto file = chooser.getResult();
+        if (file == juce::File() || ! file.existsAsFile())
+            return;   // Cancel
+
+        juce::MemoryBlock data;
+        if (! file.loadFileAsData (data))
+            return safe->emitBackgroundImages ({}, "unreadable");
+        const auto picture = BackgroundImageStore::applyOrientation (
+            juce::ImageFileFormat::loadFrom (data.getData(), data.getSize()),
+            BackgroundImageStore::exifOrientation (data.getData(), data.getSize()));
+        if (! picture.isValid())
+            return safe->emitBackgroundImages ({}, "unreadable");
+
+        const auto stored = safe->backgrounds.store (picture);
+        if (! stored)
+            return safe->emitBackgroundImages ({}, "writeFailed");
+
+        safe->emitBackgroundImages (stored->id);
+    });
+}
+
+void PlectrifyEngine::handleRemoveBackgroundImage (const juce::var& payload)
+{
+    backgrounds.remove (payload["id"].toString());
+    emitBackgroundImages();
+}
+
+void PlectrifyEngine::emitBackgroundImages (const juce::String& added, const juce::String& error)
+{
+    // Addresses the web view serves (provideUiResource), stamped with the
+    // file's time so a browser cache never answers for a different picture.
+    const auto addressOf = [] (const juce::File& file)
+    {
+        return juce::WebBrowserComponent::getResourceProviderRoot() + BackgroundImageStore::servedPrefix
+               + file.getFileName() + "?v=" + juce::String (file.getLastModificationTime().toMilliseconds());
+    };
+
+    juce::Array<juce::var> images;
+    for (const auto& entry : backgrounds.list())
+    {
+        auto* image = new juce::DynamicObject();
+        image->setProperty ("id", entry.id);
+        image->setProperty ("image", addressOf (entry.image));
+        image->setProperty ("preview", addressOf (entry.preview));
+        images.add (juce::var (image));
+    }
+
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("images", images);
+    if (added.isNotEmpty())
+        o->setProperty ("added", added);
+    if (error.isNotEmpty())
+        o->setProperty ("error", error);
+    emit ("backgroundImages", juce::var (o));
 }
 
 void PlectrifyEngine::emitPluginThumbnail (const juce::String& name, const juce::String& format,

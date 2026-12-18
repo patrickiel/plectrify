@@ -1056,8 +1056,8 @@
      computed value is always 1. */
   .drawer-root {
     border-color: var(--edge-hair);
-    background: var(--color-chrome);
-    backdrop-filter: blur(24px);
+    background: var(--drawer-surface, var(--color-chrome));
+    backdrop-filter: var(--drawer-backdrop, blur(24px));
     /* The drawer's whole type scale, four rungs, inherited by the tiles and
        badges rendered inside (PatchTile, Tone3000Badge, BrowseTone3000Tile).
        Each consumer carries a fallback for its life outside this root —

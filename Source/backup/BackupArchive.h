@@ -19,8 +19,14 @@
         rigs/index.json
         rigs/<slug>-<id>.rig
         patches/<id>.patch
+        backgrounds/<id>.jpg       the user's own rack backgrounds (issue #92),
+        backgrounds/<id>.preview.jpg   with the picker's small copies
 
-    WHAT IS NOT IN IT, AND WHY. writeArchive names those four sources
+    Backgrounds are in it, unlike the drawer's plugin pictures, because they
+    cannot be made again — the file the user chose may be long gone — and a
+    restored rig that names one would otherwise lose its look.
+
+    WHAT IS NOT IN IT, AND WHY. writeArchive names those five sources
     explicitly rather than walking the data root, so nothing can be swept in by
     a folder appearing beside them later. Deliberately absent:
 
@@ -43,7 +49,10 @@
 
     THREADING. Everything here runs on the message thread and blocks it. That
     is deliberate and only defensible because the payload is JSON text measured
-    in hundreds of kilobytes — the operation is over well inside a frame. If
+    in hundreds of kilobytes — the operation is over well inside a frame. The
+    backgrounds are the one exception in size, a few hundred kilobytes each,
+    and are stored rather than deflated (a JPEG does not compress), so what
+    they add is a file copy. If
     looper WAVs, captures or anything else measured in megabytes ever joins the
     archive, this has to move to a background thread with a progress stream,
     the shape CatalogueInstaller already uses for a download.
@@ -73,6 +82,7 @@ struct Manifest
     juce::String  createdAt;    ///< ISO-8601, UTC
     int           rigs    = 0;
     int           patches = 0;
+    int           backgrounds = 0;
 };
 
 /** What an operation did, for the page's status line and dialogs. `path` is
@@ -89,6 +99,7 @@ struct Result
     juce::File   path;
     int          rigs     = 0;
     int          patches  = 0;
+    int          backgrounds = 0;
     juce::String platform; ///< the archive's, so a cross-OS restore can say so
 };
 
@@ -106,7 +117,8 @@ juce::String defaultBackupFileName (juce::Time now);
     Calls isSafeArchiveEntryName (Catalogue.h) first — the traversal, drive
     letter and UNC gate CatalogueInstaller already puts over juce::ZipFile —
     and then narrows to this format's own shape: the manifest, settings.json,
-    working-rack.json, or exactly one file directly inside rigs/ or patches/.
+    working-rack.json, or exactly one file directly inside rigs/, patches/ or
+    backgrounds/.
     No deeper nesting, no dotfiles, no directory entries, nothing else at all.
 
     An allow-list rather than a deny-list because the destination is the web
@@ -122,7 +134,8 @@ bool isBackupEntryName (const juce::String& entryName);
     function reaching for it could not be linked into a console test at all.
     Recording what a caller hands over is also the honest shape for a pure
     function. */
-juce::var buildManifest (int rigs, int patches, const juce::String& appVersion, juce::Time now);
+juce::var buildManifest (int rigs, int patches, const juce::String& appVersion, juce::Time now,
+                         int backgrounds = 0);
 
 /** Reads a manifest, or returns false: wrong `format`, a `formatVersion` this
     build does not know, or anything that is not an object at all. */
@@ -131,7 +144,7 @@ bool parseManifest (const juce::var& document, Manifest& out);
 //==============================================================================
 // The I/O.
 
-/** Writes the four sources under `dataRoot` into `destination`.
+/** Writes the five sources under `dataRoot` into `destination`.
 
     Through a juce::TemporaryFile, so a failure or a full disk never leaves a
     truncated archive at a path the user will later trust — the same care

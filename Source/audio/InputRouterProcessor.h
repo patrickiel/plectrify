@@ -4,6 +4,7 @@
 
 #include "NoiseGate.h"
 #include "PassthroughProcessor.h"
+#include "SpectrumTap.h"
 #include "TunerDetector.h"
 
 #include <atomic>
@@ -138,6 +139,9 @@ public:
     }
     float consumePeak() noexcept { return peak.consume(); }
 
+    /** The live background's level and spectrum, taken from what leaves here. */
+    SpectrumTap& getSpectrumTap() noexcept { return spectrum; }
+
     /** Message thread. Turning the guard off also drops any latch it is
         holding, in that order, so no block can see "disabled but still muted". */
     void setFeedbackGuardEnabled (bool shouldGuard) noexcept
@@ -169,6 +173,7 @@ public:
         feedbackHotSamples = 0;
         feedbackSteadySamples = 0;
         snap = true;
+        spectrum.prepare (rate);
     }
 
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
@@ -192,6 +197,7 @@ public:
         // left behind when the mute lifts.
         peak.update (buffer.getMagnitude (0, 0, numSamples));
         peak.update (buffer.getMagnitude (1, 0, numSamples));
+        spectrum.push (buffer, numSamples);
     }
 
 private:
@@ -314,6 +320,7 @@ private:
     std::atomic<bool> feedbackTripped { false };
     std::atomic<bool> userMute { false };
     PeakMeter peak;
+    SpectrumTap spectrum;
     // Audio-thread-only ramp state; snapped to the target on prepare.
     float rampStep = 1.0f;
     float current = 1.0f;

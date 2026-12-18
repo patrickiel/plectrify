@@ -127,6 +127,14 @@ import {
   remapSceneIds,
 } from './scenes';
 import { uid } from './ids';
+import {
+  normalizeCustomBackgrounds,
+  normalizeRigBackground,
+  normalizeSpectrumFrame,
+  type BackgroundImagesEvent,
+  type CustomBackground,
+  type SpectrumFrame,
+} from './rackBackground';
 import { repairJsonDocument } from './mojibake';
 import { shareStructure } from './structuralShare';
 
@@ -273,6 +281,9 @@ interface StoredRack {
       Which scene is *active* is deliberately not stored here — that's
       workspace state, remembered per rig in the app settings. */
   scenes?: Scene[];
+  /** The rack's own background choice (issue #92); absent follows the global
+      setting. See rackBackground.ts. */
+  background?: string;
   /** Stamped on every session document the plugin build writes (see
       capturePluginSession): its text went through a bridge that carries
       non-ASCII characters intact, so it is never a candidate for the repair in
@@ -512,6 +523,15 @@ export class JuceEngine implements EngineBridge {
   private audioDevices: AudioDevicesState = { ...EMPTY_AUDIO_DEVICES };
   private audioDeviceListeners = new Set<(state: AudioDevicesState) => void>();
   private inputLevelListeners = new Set<(peaks: number[]) => void>();
+  private spectrumListeners = new Set<(frame: SpectrumFrame) => void>();
+  private customBackgrounds: CustomBackground[] = [];
+  private customBackgroundListeners = new Set<
+    (images: CustomBackground[], event?: BackgroundImagesEvent) => void
+  >();
+  /** The working rack's own background, saved with it; undefined follows the
+      global setting. TS-owned like the scenes: it never crosses the bridge. */
+  private rigBackground: string | undefined = undefined;
+  private rigBackgroundListeners = new Set<(choice: string | undefined) => void>();
   // Backup and restore. One stream for both, since a modal file dialog means
   // only one can be in flight; the last state replays to a late subscriber so
   // reopening the Settings panel still shows where the last backup went.
@@ -598,6 +618,10 @@ export class JuceEngine implements EngineBridge {
   // the next launch can restore the session. Capture requests stay serialized
   // behind the JUCE event bridge. Starts busy until the restore finishes.
   private busy = true;
+  // Writes to a saved rig's file run one after another, so a background
+  // change (read, edit one field, write) can never interleave with Update rig
+  // and put the old modules back.
+  private rigFileWrites: Promise<unknown> = Promise.resolve();
   private busyListeners = new Set<(state: EngineBusyState) => void>();
   private rackLoading: RackLoadingProgress | undefined;
   private sessionReady = false;
@@ -829,6 +853,21 @@ export class JuceEngine implements EngineBridge {
       const values = peaks.map((peak) => (typeof peak === 'number' && peak >= 0 ? peak : 0));
       for (const listener of this.inputLevelListeners) listener(values);
     });
+    b?.addEventListener('spectrum', (data) => {
+      const frame = normalizeSpectrumFrame(data);
+      if (frame) for (const listener of this.spectrumListeners) listener(frame);
+    });
+    b?.addEventListener('backgroundImages', (data) => {
+      const raw = data as { images?: unknown; added?: unknown; error?: unknown } | null;
+      this.customBackgrounds = normalizeCustomBackgrounds(raw?.images);
+      const event: BackgroundImagesEvent = {};
+      if (typeof raw?.added === 'string') event.added = raw.added;
+      if (typeof raw?.error === 'string') event.error = raw.error;
+      const hasEvent = event.added !== undefined || event.error !== undefined;
+      for (const listener of this.customBackgroundListeners) {
+        listener(this.customBackgrounds, hasEvent ? event : undefined);
+      }
+    });
     // Replies to request/response calls (captureRig, readFile) resolve here.
     b?.addEventListener('rigCaptured', (data) => this.resolvePending(data));
     b?.addEventListener('rigApplied', (data) => this.resolvePending(data));
@@ -856,6 +895,7 @@ export class JuceEngine implements EngineBridge {
     b?.emitEvent('requestPluginBlacklist', {});
     b?.emitEvent('requestPluginFolders', {});
     b?.emitEvent('requestPluginThumbnails', {});
+    b?.emitEvent('requestBackgroundImages', {});
     b?.emitEvent('requestThumbnailBatch', {});
     b?.emitEvent('requestStatus', {});
     b?.emitEvent('requestAppInfo', {});
@@ -873,6 +913,9 @@ export class JuceEngine implements EngineBridge {
     // open would leave it metering every channel for nobody. Nothing here ever
     // arms it — the wizard does — so disarming on boot is always right.
     b?.emitEvent('watchInputLevels', { watching: false });
+    // The same for the spectrum: the tap and its pump outlive the document,
+    // and only a live background that is drawing arms them.
+    b?.emitEvent('watchSpectrum', { watching: false });
 
     // Load small metadata files and restore the working session. Large session
     // reads are compressed and chunked by the native bridge. Session restore
@@ -1808,7 +1851,12 @@ export class JuceEngine implements EngineBridge {
     try {
       // Live clientIds match what captureModules just returned, so the scenes
       // can be stored as-is — they re-key on the next apply.
-      return { modules: await this.captureModules(), routing: this.routing, scenes: this.scenes };
+      return {
+        modules: await this.captureModules(),
+        routing: this.routing,
+        scenes: this.scenes,
+        ...this.storedBackground(),
+      };
     } catch (error: unknown) {
       console.error('Failed to capture the rack for saving', error);
       return null; // leave the rig list and files untouched
@@ -1838,6 +1886,10 @@ export class JuceEngine implements EngineBridge {
   async updateRig(rigId: string): Promise<boolean> {
     const entry = this.rigEntries.find((e) => e.id === rigId);
     if (!entry) return false;
+    return this.queueRigWrite(() => this.writeUpdatedRig(entry));
+  }
+
+  private async writeUpdatedRig(entry: RigEntry): Promise<boolean> {
     // Snapshot before the capture: drift raised during the disk round-trip
     // was not captured and must stay flagged.
     const toneEpoch = this.toneDirtyEpoch;
@@ -2647,6 +2699,82 @@ export class JuceEngine implements EngineBridge {
     return () => this.inputLevelListeners.delete(listener);
   }
 
+  // --- The rack's background (issue #92) -----------------------------------
+
+  watchSpectrum(watching: boolean): void {
+    backend()?.emitEvent('watchSpectrum', { watching });
+  }
+
+  subscribeSpectrum(listener: (frame: SpectrumFrame) => void): () => void {
+    this.spectrumListeners.add(listener);
+    return () => this.spectrumListeners.delete(listener);
+  }
+
+  subscribeBackgroundImages(
+    listener: (images: CustomBackground[], event?: BackgroundImagesEvent) => void,
+  ): () => void {
+    this.customBackgroundListeners.add(listener);
+    listener(this.customBackgrounds);
+    return () => this.customBackgroundListeners.delete(listener);
+  }
+
+  chooseBackgroundImage(): void {
+    backend()?.emitEvent('chooseBackgroundImage', {});
+  }
+
+  removeBackgroundImage(id: string): void {
+    backend()?.emitEvent('removeBackgroundImage', { id });
+  }
+
+  subscribeRigBackground(listener: (choice: string | undefined) => void): () => void {
+    this.rigBackgroundListeners.add(listener);
+    listener(this.rigBackground);
+    return () => this.rigBackgroundListeners.delete(listener);
+  }
+
+  setRigBackground(choice: string | undefined, rigId?: string): void {
+    const next = normalizeRigBackground(choice);
+    this.rigBackground = next;
+    this.emitRigBackground();
+    this.markSessionDirty(0);
+    const entry = rigId ? this.rigEntries.find((e) => e.id === rigId) : undefined;
+    if (entry) void this.queueRigWrite(() => this.writeRigBackground(entry, next));
+  }
+
+  private queueRigWrite<T>(write: () => Promise<T>): Promise<T> {
+    const run = this.rigFileWrites.then(write, write);
+    this.rigFileWrites = run.catch(() => {});
+    return run;
+  }
+
+  private emitRigBackground(): void {
+    for (const listener of this.rigBackgroundListeners) listener(this.rigBackground);
+  }
+
+  /** Writes one field into a saved rig's file and leaves the rest of it as it
+      was on disk — the rig's modules, scenes and tone are not re-captured, so
+      unsaved edits to the rack stay unsaved. */
+  private async writeRigBackground(entry: RigEntry, choice: string | undefined): Promise<void> {
+    try {
+      const { ok, text } = await this.readFile(entry.file);
+      const parsed = ok ? safeParse<unknown>(text) : null;
+      if (!isStoredRack(parsed)) return;
+      const next: StoredRack & Record<string, unknown> = { ...parsed };
+      if (choice === undefined) delete next.background;
+      else next.background = choice;
+      await this.writeFile(entry.file, JSON.stringify(next, null, 2));
+    } catch (error: unknown) {
+      console.error('Failed to save the rig background', error);
+    }
+  }
+
+  /** The stored half of the background: present only when the rack has its
+      own choice, so a document written without one reads the same in a build
+      that predates the field. */
+  private storedBackground(): Pick<StoredRack, 'background'> {
+    return this.rigBackground !== undefined ? { background: this.rigBackground } : {};
+  }
+
   openAudioSettings(): void {
     backend()?.emitEvent('openAudioSettings', {});
   }
@@ -3099,6 +3227,7 @@ export class JuceEngine implements EngineBridge {
         modules: await this.captureModules(),
         routing: this.routing,
         scenes: this.scenes,
+        ...this.storedBackground(),
       });
     } catch (error: unknown) {
       console.error('Failed to repair duplicate module ids', error);
@@ -3638,6 +3767,8 @@ export class JuceEngine implements EngineBridge {
     this.laneMixPending.clear();
     this.emitWatch();
     this.scenes = remapSceneIds(stored.scenes ?? [], idMap);
+    this.rigBackground = normalizeRigBackground(stored.background);
+    this.emitRigBackground();
     // The snapshot doesn't carry an active scene; bring back the one last
     // used with the current rig (scene ids are stable across applies).
     this.activeSceneId = this.rememberedScene();
@@ -3873,6 +4004,8 @@ export class JuceEngine implements EngineBridge {
       stored.scenes ?? [],
       new Map(stored.modules.map((m) => [m.clientId, m.clientId])),
     );
+    this.rigBackground = normalizeRigBackground(stored.background);
+    this.emitRigBackground();
     this.activeSceneId = this.rememberedScene();
     this.emitScenes();
 
@@ -4089,6 +4222,7 @@ export class JuceEngine implements EngineBridge {
       modules,
       routing: structuredClone(this.routing),
       scenes: structuredClone(this.scenes),
+      ...this.storedBackground(),
     };
   }
 
@@ -4130,6 +4264,7 @@ export class JuceEngine implements EngineBridge {
       }),
       routing: structuredClone(this.routing),
       scenes: structuredClone(this.scenes),
+      ...this.storedBackground(),
       textIntact: true,
     };
   }
