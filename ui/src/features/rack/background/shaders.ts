@@ -284,12 +284,21 @@ uniform sampler2D uSrc;
 uniform vec2 uRes, uSrcOffset, uSrcScale;
 uniform float uFilter, uTime;
 uniform vec3 uAccent;
+// Colorize: a hue in 0..1, or negative for off.
+uniform float uColorize;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float luma(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 // An ordered-dither threshold, 0..1, from a 4x4 Bayer matrix built from 2x2s.
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
 float bayer4(vec2 a) { return bayer2(.5 * a) * .25 + bayer2(a); }
+// One hue at the pixel's own lightness: what the CSS color blend does to a
+// plain picture, done here because a web view may not blend over a canvas.
+vec3 colorize(vec3 c, float hue) {
+  float l = luma(c);
+  vec3 k = clamp(abs(mod(hue * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.);
+  return clamp(l + .8 * (k - .5) * (1. - abs(2. * l - 1.)), 0., 1.);
+}
 // A heat camera's palette, cold to hot.
 vec3 thermal(float t) {
   vec3 c = mix(vec3(0., 0., .08), vec3(.12, 0., .55), smoothstep(0., .22, t));
@@ -383,6 +392,7 @@ void main() {
     c = mix(c, vec3(.9, .85, .74), step(.55, h1(t * 3.1)) * smoothstep(.0018, 0., abs(uv.x - sx)) * .55);
     c *= 1. - 1.4 * dot(uv - .5, uv - .5);
   }
+  if (uColorize >= 0.) c = colorize(c, uColorize);
   gl_FragColor = vec4(c, 1.);
 }`;
 

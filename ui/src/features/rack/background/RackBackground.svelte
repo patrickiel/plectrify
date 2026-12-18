@@ -112,9 +112,10 @@
       const source = sourceFor(sourceKey);
       if (source) renderer.setSource(source);
     });
-    // Effect: as above, for the filter and standby.
+    // Effect: as above, for the filter, the colorize hue and standby.
     $effect(() => {
       renderer.setFilter(filter);
+      renderer.setHue(hue);
       renderer.setPaused(paused);
     });
     // Effect: arms the engine's spectrum only while a live effect is drawing
@@ -155,10 +156,13 @@
       {:else if viaCanvas}
         <canvas class="absolute inset-0 size-full" {@attach draw}></canvas>
       {/if}
-      <!-- Colorize: the `color` blend keeps each pixel's lightness and takes
-           this layer's hue and saturation. A compositor blend, so it costs
-           nothing per frame; `isolate` above keeps it to the picture. -->
-      {#if hue !== null}
+      <!-- Colorize a plain picture: the `color` blend keeps each pixel's
+           lightness and takes this layer's hue and saturation, a compositor
+           blend that costs nothing per frame; `isolate` above keeps it to the
+           picture. Not over the canvas: WebKitGTK composites a WebGL canvas
+           in a layer of its own and shows the hue as a solid fill, so the
+           canvas colorizes in its own filter pass instead. -->
+      {#if hue !== null && viaCss}
         <div
           class="absolute inset-0 mix-blend-color"
           style:background-color="hsl({hue} 80% 50%)"

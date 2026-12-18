@@ -72,6 +72,8 @@ export class BackgroundRenderer {
   private filter: BackgroundFilter = 'none';
   private accent: [number, number, number] = [0, 1, 0.8];
   private paused = false;
+  /** Colorize hue in degrees, or null. */
+  private hue: number | null = null;
   private lost = false;
   private readonly reducedMotion: boolean;
   private css = { width: 0, height: 0, dpr: 1 };
@@ -155,6 +157,12 @@ export class BackgroundRenderer {
     const next = rgb.map((c) => c / peak) as [number, number, number];
     if (next.every((c, i) => Math.abs(c - this.accent[i]) < 1e-3)) return;
     this.accent = next;
+    this.restart();
+  }
+
+  setHue(hue: number | null): void {
+    if (hue === this.hue) return;
+    this.hue = hue;
     this.restart();
   }
 
@@ -306,6 +314,7 @@ export class BackgroundRenderer {
     gl.uniform1f(program.uniform('uFilter'), filter);
     gl.uniform1f(program.uniform('uTime'), time);
     gl.uniform3f(program.uniform('uAccent'), ...this.accent);
+    gl.uniform1f(program.uniform('uColorize'), this.hue === null ? -1 : this.hue / 360);
     this.drawTriangle();
   }
 
