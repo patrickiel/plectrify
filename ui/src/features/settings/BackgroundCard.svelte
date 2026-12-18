@@ -226,21 +226,20 @@
         {@render tile(`custom:${image.id}`, 'Your image', image.preview)}
         {#if confirmingRemove === image.id}
           <div
-            class="absolute inset-0 flex flex-col items-center justify-center gap-[.25rem] rounded-[.3rem] bg-[color-mix(in_srgb,var(--color-space)_88%,transparent)] text-[.65rem]"
+            class="absolute inset-0 flex flex-col justify-center gap-[.3rem] rounded-[.3rem] bg-[color-mix(in_srgb,var(--color-space)_90%,transparent)] px-[.4rem] text-[.65rem]"
           >
-            <span>Remove?</span>
-            <span class="flex gap-[.3rem]">
-              <button
-                type="button"
-                class="rounded-[.2rem] bg-danger px-[.4rem] py-[.05rem] text-white"
-                onclick={() => removeImage(image.id)}>Remove</button
-              >
-              <button
-                type="button"
-                class="rounded-[.2rem] px-[.4rem] py-[.05rem] text-muted hover:text-ink"
-                onclick={() => (confirmingRemove = null)}>Keep</button
-              >
-            </span>
+            <!-- Stacked and full width: a third of the card is too narrow for
+                 a question and two buttons side by side. -->
+            <button
+              type="button"
+              class="w-full rounded-[.2rem] bg-danger py-[.15rem] font-medium text-white hover:brightness-110"
+              onclick={() => removeImage(image.id)}>Remove</button
+            >
+            <button
+              type="button"
+              class="w-full rounded-[.2rem] py-[.15rem] text-muted ring-1 ring-[color-mix(in_srgb,var(--color-ink)_18%,transparent)] hover:text-ink"
+              onclick={() => (confirmingRemove = null)}>Keep</button
+            >
           </div>
         {:else}
           <button
