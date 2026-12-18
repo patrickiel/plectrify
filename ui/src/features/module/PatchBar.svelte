@@ -367,11 +367,11 @@
           open = false;
         }}
         {@attach tooltip(
-          'New tones from TONE3000 will arrive with this knob layout and these knob settings',
+          'Every tone you get from TONE3000 will start with these knobs, set just like now',
         )}
       >
         <Tone3000Logo variant="mark" height={9} class="shrink-0" />
-        Set as tone template
+        Save as my starting knobs
       </button>
     {/if}
 
@@ -387,12 +387,10 @@
           onResetToToneTemplate?.();
           open = false;
         }}
-        {@attach tooltip(
-          "Put this module's knobs back to your tone template: same knobs, same places, same settings. The loaded tone stays.",
-        )}
+        {@attach tooltip('Set the knobs to your starting knobs. The tone you loaded stays')}
       >
         <Tone3000Logo variant="mark" height={9} class="shrink-0" />
-        Reset knobs to tone template
+        Reset to my starting knobs
       </button>
     {/if}
   </div>

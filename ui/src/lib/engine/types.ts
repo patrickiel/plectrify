@@ -682,7 +682,7 @@ export interface AppSettings {
       choice — the tone then lands with no knobs mapped. */
   tone3000TemplateKnobs: KnobDef[];
   /** Where the template's knobs stood when it was set: normalised parameter
-      values by parameter index, captured by the same "Set as tone template"
+      values by parameter index, captured by the same "Save as my starting knobs"
       click as the layout above. Applied by the engine to the factory state a
       fresh tone is built from — so only where a tone starts fresh; a tone
       picked onto an existing module keeps that module's own settings. Empty

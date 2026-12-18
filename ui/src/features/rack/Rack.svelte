@@ -1057,7 +1057,7 @@
 
   /** Keep a module's current knob layout, and where those knobs stand, as
       the template every newly downloaded TONE3000 tone starts from — the
-      patch menu's "Set as tone template" row, offered on NAM modules only.
+      patch menu's "Save as my starting knobs" row, offered on NAM modules only.
       Meters are dropped: the template maps knobs, not displays. Anything the
       settings normalizer would refuse (an over-long layout, a parked
       far-right cell) is resolved by it on the write. */

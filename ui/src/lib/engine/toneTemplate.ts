@@ -2,8 +2,8 @@
  * The tone template against a live module: whether the module still matches
  * it, and what putting it back looks like. The template itself is
  * `AppSettings.tone3000TemplateKnobs` / `tone3000TemplateValues`, set from a
- * NAM module by "Set as tone template"; this is the other direction, the
- * patch menu's "Reset knobs to tone template" (issue #105).
+ * NAM module by "Save as my starting knobs"; this is the other direction, the
+ * patch menu's "Reset to my starting knobs" (issue #105).
  *
  * Pure, and shared by both engines (which apply the reset) and the rack (which
  * offers the row only when there is something to reset).
