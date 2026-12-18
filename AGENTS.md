@@ -1207,7 +1207,8 @@ and lit by `ui/scripts/fetch-texture-backgrounds.py` — both lists must match
 `BUILTIN_BACKGROUNDS`, whose ids are stored and never change), one of the user's
 own images, or a **live** effect that reacts to the output. Then an optional
 filter (CRT, green/amber screen, VHS, pixel, dither,
-halftone, thermal, duotone, old film) and a dim layer in
+halftone, thermal, duotone, old film), an optional colorize (one hue laid
+over it in the `color` blend mode) and a dim layer in
 `--color-space`, which is what keeps cards readable in both themes; no
 `backdrop-filter` on cards. The global choice is `AppSettings.rackBackground`;
 a rig may carry its own (`StoredRack.background`, absent = the global one),

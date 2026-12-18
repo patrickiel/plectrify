@@ -24,6 +24,8 @@
     dim: number;
     /** CSS pixels of blur on the picture or effect, not on the dim layer. */
     blur: number;
+    /** A hue in degrees to colorize in, or null for the picture's own colours. */
+    hue: number | null;
     filter: BackgroundFilter;
     /** Standby: a still frame, and the spectrum disarmed. */
     paused: boolean;
@@ -31,7 +33,8 @@
     subscribeSpectrum: (listener: (frame: SpectrumFrame) => void) => () => void;
   }
 
-  let { background, dim, blur, filter, paused, watchSpectrum, subscribeSpectrum }: Props = $props();
+  let { background, dim, blur, hue, filter, paused, watchSpectrum, subscribeSpectrum }: Props =
+    $props();
 
   /** The filters that are a monitor, and so get its scanlines. */
   const SCANLINED: ReadonlySet<BackgroundFilter> = new Set(['crt', 'green', 'amber', 'vhs']);
@@ -140,7 +143,7 @@
          blur fades towards transparent at its own border, which would show as
          a pale frame around the workspace. -->
     <div
-      class="absolute"
+      class="absolute isolate"
       style:inset={blur > 0 ? `${-2 * blur}px` : '0'}
       style:filter={blur > 0 ? `blur(${blur}px)` : undefined}
     >
@@ -151,6 +154,15 @@
         ></div>
       {:else if viaCanvas}
         <canvas class="absolute inset-0 size-full" {@attach draw}></canvas>
+      {/if}
+      <!-- Colorize: the `color` blend keeps each pixel's lightness and takes
+           this layer's hue and saturation. A compositor blend, so it costs
+           nothing per frame; `isolate` above keeps it to the picture. -->
+      {#if hue !== null}
+        <div
+          class="absolute inset-0 mix-blend-color"
+          style:background-color="hsl({hue} 80% 50%)"
+        ></div>
       {/if}
     </div>
     {#if SCANLINED.has(filter)}

@@ -134,6 +134,10 @@ export const DEFAULT_BACKGROUND_DIM = 0.5;
 export const MAX_BACKGROUND_BLUR = 24;
 export const DEFAULT_BACKGROUND_BLUR = 0;
 
+/** Colorize: one hue, in degrees, laid over the picture or effect while it
+    keeps its own light and dark. Off by default; the hue is kept while off. */
+export const DEFAULT_BACKGROUND_HUE = 200;
+
 /** One frame of the engine's spectrum stream: 32 log-spaced bands, low to
     high, and the overall level, each 0..255. */
 export interface SpectrumFrame {
@@ -173,6 +177,14 @@ export function normalizeBackgroundDim(value: unknown): number {
     return DEFAULT_BACKGROUND_DIM;
   }
   return Math.min(MAX_BACKGROUND_DIM, Math.max(MIN_BACKGROUND_DIM, Math.round(n * 100) / 100));
+}
+
+export function normalizeBackgroundHue(value: unknown): number {
+  const n = Number(value);
+  if (value === null || value === undefined || value === '' || !Number.isFinite(n)) {
+    return DEFAULT_BACKGROUND_HUE;
+  }
+  return ((Math.round(n) % 360) + 360) % 360;
 }
 
 export function normalizeBackgroundBlur(value: unknown): number {

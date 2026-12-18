@@ -125,10 +125,11 @@
 
   // Dim and blur are sliders, and every settings write rewrites settings.json,
   // so a drag is written at most five times a second and once more on release.
-  type SliderKey = 'rackBackgroundDim' | 'rackBackgroundBlur';
+  type SliderKey = 'rackBackgroundDim' | 'rackBackgroundBlur' | 'rackBackgroundHue';
   let drafts = $state<Partial<Record<SliderKey, number>>>({});
   const dim = $derived(drafts.rackBackgroundDim ?? appSettings.rackBackgroundDim);
   const blur = $derived(drafts.rackBackgroundBlur ?? appSettings.rackBackgroundBlur);
+  const hue = $derived(drafts.rackBackgroundHue ?? appSettings.rackBackgroundHue);
   const timers: Partial<Record<SliderKey, ReturnType<typeof setTimeout>>> = {};
   function setSlider(key: SliderKey, value: number, final: boolean): void {
     drafts[key] = value;
@@ -354,6 +355,41 @@
           >
         </span>
       </CardRow>
+      <CardRow label="Colorize" class="font-sans text-[.8rem] font-medium">
+        <SegmentedControl
+          label="Colorize the background"
+          value={appSettings.rackBackgroundColorize ? 'on' : 'off'}
+          options={[
+            { value: 'off', label: 'Off' },
+            { value: 'on', label: 'On' },
+          ]}
+          onSelect={(value) => onSetAppSettings({ rackBackgroundColorize: value === 'on' })}
+        />
+      </CardRow>
+      {#if appSettings.rackBackgroundColorize}
+        <CardRow label="Hue" class="font-sans text-[.8rem] font-medium">
+          <span class="flex items-center gap-[.5rem]">
+            <input
+              type="range"
+              class="hue-slider w-[7.5rem]"
+              min="0"
+              max="359"
+              step="1"
+              aria-label="Colorize hue"
+              aria-valuetext={`${hue} degrees`}
+              value={hue}
+              oninput={(e) => setSlider('rackBackgroundHue', Number(e.currentTarget.value), false)}
+              onchange={(e) => setSlider('rackBackgroundHue', Number(e.currentTarget.value), true)}
+            />
+            <span class="flex w-[2.4rem] justify-end">
+              <span
+                class="size-[.85rem] rounded-full ring-1 ring-[color-mix(in_srgb,var(--color-ink)_25%,transparent)]"
+                style:background-color="hsl({hue} 80% 50%)"
+              ></span>
+            </span>
+          </span>
+        </CardRow>
+      {/if}
       <CardRow label="Filter" class="font-sans text-[.8rem] font-medium">
         <span class="flex items-center gap-1">
           <Select
@@ -388,3 +424,44 @@
     </div>
   {/if}
 </Card>
+
+<style>
+  /* The hue slider's track is the colour wheel laid flat, so the thumb's
+     position says which colour it picks. */
+  .hue-slider {
+    appearance: none;
+    height: 0.45rem;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      hsl(0 80% 50%),
+      hsl(60 80% 50%),
+      hsl(120 80% 50%),
+      hsl(180 80% 50%),
+      hsl(240 80% 50%),
+      hsl(300 80% 50%),
+      hsl(360 80% 50%)
+    );
+    outline: none;
+  }
+  .hue-slider:focus-visible {
+    box-shadow: 0 0 0 2px var(--color-accent);
+  }
+  .hue-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid rgb(0 0 0 / 0.35);
+    cursor: pointer;
+  }
+  .hue-slider::-moz-range-thumb {
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid rgb(0 0 0 / 0.35);
+    cursor: pointer;
+  }
+</style>

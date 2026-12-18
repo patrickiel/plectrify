@@ -17,9 +17,11 @@ import { isLegacyNamDefault, namDefaultKnobs } from './tone3000';
 import { normalizeHiddenPlugins } from './hiddenPlugins';
 import {
   DEFAULT_BACKGROUND_BLUR,
+  DEFAULT_BACKGROUND_HUE,
   DEFAULT_BACKGROUND_DIM,
   normalizeBackgroundChoice,
   normalizeBackgroundBlur,
+  normalizeBackgroundHue,
   normalizeBackgroundDim,
   normalizeBackgroundFilter,
 } from './rackBackground';
@@ -89,6 +91,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   rackBackground: 'none',
   rackBackgroundDim: DEFAULT_BACKGROUND_DIM,
   rackBackgroundBlur: DEFAULT_BACKGROUND_BLUR,
+  rackBackgroundColorize: false,
+  rackBackgroundHue: DEFAULT_BACKGROUND_HUE,
   rackBackgroundFilter: 'none',
   drawerPatchOrder: {},
   hiddenPlugins: [],
@@ -381,6 +385,8 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     rackBackground: normalizeBackgroundChoice(candidate?.rackBackground),
     rackBackgroundDim: normalizeBackgroundDim(candidate?.rackBackgroundDim),
     rackBackgroundBlur: normalizeBackgroundBlur(candidate?.rackBackgroundBlur),
+    rackBackgroundColorize: candidate?.rackBackgroundColorize === true,
+    rackBackgroundHue: normalizeBackgroundHue(candidate?.rackBackgroundHue),
     rackBackgroundFilter: normalizeBackgroundFilter(candidate?.rackBackgroundFilter),
     drawerPatchOrder: patchOrderMap(candidate?.drawerPatchOrder),
     hiddenPlugins: normalizeHiddenPlugins(candidate?.hiddenPlugins),

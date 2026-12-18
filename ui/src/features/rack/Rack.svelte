@@ -1586,6 +1586,7 @@
           background={rackBackground}
           dim={appSettings.rackBackgroundDim}
           blur={appSettings.rackBackgroundBlur}
+          hue={appSettings.rackBackgroundColorize ? appSettings.rackBackgroundHue : null}
           filter={appSettings.rackBackgroundFilter}
           paused={status.standbyStage !== 'active'}
           watchSpectrum={(watching) => engine.watchSpectrum(watching)}

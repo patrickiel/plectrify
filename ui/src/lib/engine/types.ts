@@ -549,6 +549,10 @@ export interface AppSettings {
   rackBackgroundDim: number;
   /** 0..24 CSS pixels of blur on the rack background. */
   rackBackgroundBlur: number;
+  /** Colorize the background in one hue. */
+  rackBackgroundColorize: boolean;
+  /** 0..359 degrees: the colorize hue, kept while colorize is off. */
+  rackBackgroundHue: number;
   /** A retro filter over the background, under the dim. */
   rackBackgroundFilter: BackgroundFilter;
   /** Hand-ordered patch tiles, per drawer section: section key → patch ids in

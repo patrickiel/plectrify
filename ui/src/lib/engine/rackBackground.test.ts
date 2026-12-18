@@ -9,6 +9,8 @@ import {
   isBackgroundChoice,
   normalizeBackgroundChoice,
   normalizeBackgroundBlur,
+  normalizeBackgroundHue,
+  DEFAULT_BACKGROUND_HUE,
   normalizeBackgroundDim,
   normalizeBackgroundFilter,
   normalizeCustomBackgrounds,
@@ -50,6 +52,10 @@ describe('background choices', () => {
   });
 
   it('clamps the dim and defaults it when absent', () => {
+    expect(normalizeBackgroundHue(undefined)).toBe(DEFAULT_BACKGROUND_HUE);
+    expect(normalizeBackgroundHue(361.4)).toBe(1);
+    expect(normalizeBackgroundHue(-30)).toBe(330);
+    expect(normalizeBackgroundHue('x')).toBe(DEFAULT_BACKGROUND_HUE);
     expect(normalizeBackgroundBlur(undefined)).toBe(0);
     expect(normalizeBackgroundBlur(7.6)).toBe(8);
     expect(normalizeBackgroundBlur(99)).toBe(24);
