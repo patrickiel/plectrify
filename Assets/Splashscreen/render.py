@@ -311,12 +311,18 @@ class Wordmark:
         glow(self.c, x, y, 72, white, 0.92 * power)
 
 
-def frame(folder, motion, wordmark, i):
+def frame(folder, motion, wordmark, i, size=SIZE):
+    # The composition is laid out on a 600 px canvas and drawn at `size`; the
+    # plates must have been rendered at that size (plates.py's percentage).
+    k = size / SIZE
     # The bolt and sparks share the same camera projection as the pick.
     f = min(i, 39)
     mark = cairo.ImageSurface.create_from_png(str(folder / f"{f + 1:04d}.png"))
+    if mark.get_width() != size:
+        raise ValueError(f"The plates are {mark.get_width()} px; render them at {size}")
     if i >= 11:
         c = cairo.Context(mark)
+        c.scale(k, k)
         c.translate(300, 300)
         c.scale(SIZE / 2.85, SIZE / 2.85)
         c.transform(cairo.Matrix(*motion["frames"][f]))
@@ -325,8 +331,9 @@ def frame(folder, motion, wordmark, i):
         discharge(c, motion["bolt"], 9 + (i - 11) * 0.95)
     initial_scale, final_scale = 1.28, 0.69
     initial_y, offset = 313, 320
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     ctx = cairo.Context(surface)
+    ctx.scale(k, k)
     ctx.set_source_rgb(*dark)
     ctx.paint()
     # Start in motion, ease out over 2.7 s, then hold the final framing.
@@ -334,9 +341,12 @@ def frame(folder, motion, wordmark, i):
     scale = initial_scale + (final_scale - initial_scale) * move
     ctx.translate(300, initial_y + (234 - initial_y) * move)
     ctx.scale(scale, scale)
-    ctx.set_source_surface(mark, -300, -300)
+    ctx.save()
+    ctx.scale(1 / k, 1 / k)
+    ctx.set_source_surface(mark, -300 * k, -300 * k)
     ctx.get_source().set_filter(cairo.FILTER_BEST)
     ctx.paint()
+    ctx.restore()
     ctx.translate(0, offset)
     ctx.scale(0.25 / final_scale, 0.25 / final_scale)
     wordmark.draw(ctx, i)
@@ -346,7 +356,7 @@ def frame(folder, motion, wordmark, i):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plates", type=Path, help="Directory written by plates.py")
-    parser.add_argument("output", type=Path, help="Destination .mp4 or .png")
+    parser.add_argument("output", type=Path, help="Destination .mp4, .webp or .png")
     parser.add_argument(
         "--frame",
         type=int,
@@ -355,15 +365,54 @@ def main():
         metavar="0..89",
         help="PNG frame, defaults to the final lockup",
     )
+    parser.add_argument(
+        "--size",
+        type=int,
+        default=SIZE,
+        help="Output size in px; the plates must match (600 by default)",
+    )
     args = parser.parse_args()
     motion = json.loads((args.plates / "motion.json").read_text())
     wordmark = Wordmark()
     args.output.parent.mkdir(exist_ok=True, parents=True)
     if args.output.suffix == ".png":
-        frame(args.plates, motion, wordmark, args.frame).write_to_png(str(args.output))
+        frame(args.plates, motion, wordmark, args.frame, args.size).write_to_png(
+            str(args.output)
+        )
         return
-    if args.output.suffix != ".mp4":
-        parser.error("Choose an .mp4 or .png output file")
+    if args.output.suffix not in (".mp4", ".webp"):
+        parser.error("Choose an .mp4, .webp or .png output file")
+    if args.output.suffix == ".webp":
+        # The app's animation, encoded once from the rendered frames rather
+        # than from the MP4, which would compress it twice. Plays once and
+        # stays on its last frame.
+        # Lossless: lossy WebP blotches the pick's flat mint into visible
+        # blocks and smears the dark sparks, at any quality.
+        encoder = [
+            "-c:v",
+            "libwebp_anim",
+            "-lossless",
+            "1",
+            "-quality",
+            "100",
+            "-compression_level",
+            "6",
+            "-loop",
+            "1",
+        ]
+    else:
+        encoder = [
+            "-c:v",
+            "libx264",
+            "-threads",
+            "6",
+            "-crf",
+            "13",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+        ]
     command = [
         "ffmpeg",
         "-loglevel",
@@ -374,29 +423,20 @@ def main():
         "-pix_fmt",
         "bgra",
         "-s",
-        f"{SIZE}x{SIZE}",
+        f"{args.size}x{args.size}",
         "-r",
         str(FPS),
         "-i",
         "-",
-        "-c:v",
-        "libx264",
-        "-threads",
-        "6",
-        "-crf",
-        "13",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
+        *encoder,
         str(args.output),
     ]
-    with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as ffmpeg:
         for i in range(FRAMES):
-            encoder.stdin.write(frame(args.plates, motion, wordmark, i).get_data())
-        encoder.stdin.close()
-        if encoder.wait():
-            raise subprocess.CalledProcessError(encoder.returncode, command)
+            ffmpeg.stdin.write(frame(args.plates, motion, wordmark, i, args.size).get_data())
+        ffmpeg.stdin.close()
+        if ffmpeg.wait():
+            raise subprocess.CalledProcessError(ffmpeg.returncode, command)
 
 
 if __name__ == "__main__":

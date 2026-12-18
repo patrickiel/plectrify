@@ -56,11 +56,14 @@
     <div id="app"></div>
     <script>
       // The splash screen (Assets/Splashscreen): the pick strikes and the
-      // wordmark arrives, once, over three seconds, while the app starts
-      // behind it. Built here rather than in Svelte so it is on screen before
-      // the bundle has loaded; src/lib/splash.ts takes it down once the
-      // animation has played and the stored settings have arrived, whichever
-      // is later — a slow start holds the final frame. The animation is an
+      // wordmark arrives, once, over three seconds. Built here rather than in
+      // Svelte so its backdrop is on screen before the bundle has loaded, but
+      // the animation itself is started by src/lib/splash.ts once the bundle
+      // has run, and the app mounts only after it has played: loading the
+      // bundle and mounting the app each hold the page's main thread for tens
+      // to hundreds of milliseconds, and an animation playing over them
+      // stutters. splash.ts then takes it down once the stored settings have
+      // arrived, holding the final frame on a slow start. The animation is an
       // animated WebP that plays once, not a video: WebKitGTK plays H.264
       // only with codecs a distribution may not ship.
       //
@@ -79,30 +82,33 @@
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
         const splash = document.createElement('div');
         splash.id = 'splash';
-        // #020406, not the page's #020305: the colour the encoded picture's
-        // background decodes to, so it sits on its backdrop without a seam.
+        // The page's own #020305, which is also the picture's background: both
+        // files are lossless, so it decodes to exactly that and shows no box.
         splash.setAttribute('aria-hidden', 'true');
         splash.style.cssText =
           'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;' +
-          'background:#020406;transition:opacity 280ms ease';
+          'background:#020305;transition:opacity 280ms ease';
         const img = document.createElement('img');
         img.alt = '';
         img.decoding = 'sync';
-        // Its edges are feathered into the page: the encoded near-black is
-        // never exactly the page's, and an unfeathered frame shows as a box.
+        // Its edges are feathered into the page all the same, so a future
+        // export that misses the colour by a step still shows no box.
         const feather =
           'linear-gradient(to right,transparent,#000 10%,#000 90%,transparent),' +
           'linear-gradient(to bottom,transparent,#000 10%,#000 90%,transparent)';
+        // 1200 px source, drawn at most 600 CSS px: sharp on a 2x display.
         img.style.cssText =
-          'width:min(600px,70vmin);height:auto;user-select:none;' +
+          'width:min(600px,70vmin);aspect-ratio:1;user-select:none;' +
+          'opacity:0;transition:opacity 200ms ease-out;' +
           `mask-image:${feather};mask-composite:intersect;` +
           `-webkit-mask-image:${feather};-webkit-mask-composite:source-in`;
         img.draggable = false;
-        // The animation's clock starts when its first frame can be drawn.
-        img.onload = () => (splash.dataset.shownAt = String(performance.now()));
-        img.onerror = () => (splash.dataset.failed = '1');
-        img.src = still ? '/splash/splash-still.webp' : '/splash/splash.webp';
+        // splash.ts sets the source; until then the backdrop alone shows, and
+        // the picture fades in over it when it starts (its first frame is
+        // already the pick, which would otherwise pop in).
+        splash.dataset.src = still ? '/splash/splash-still.webp' : '/splash/splash.webp';
         splash.dataset.duration = still ? '600' : '3000';
+        if (still) splash.dataset.still = '1';
         splash.append(img);
         document.body.append(splash);
       })();
