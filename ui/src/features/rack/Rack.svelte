@@ -1574,24 +1574,28 @@
            drawer lives here rather than under the whole row, so it ends where
            the sidebar starts — the sidebar keeps the full drop to the status
            bar, as the toolbar/status hairlines already imply. -->
-      <div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientHeight={workspaceColHeight}>
+      <div
+        class="relative isolate flex min-h-0 min-w-0 flex-1 flex-col"
+        bind:clientHeight={workspaceColHeight}
+      >
+        <!-- Behind the viewport and the drawer, not in either: it stays put
+             while the rack pans and zooms, and while the drawer opens or
+             resizes. `isolate` on the column is what lets its -z-1 sit under
+             the column's in-flow content and above nothing else. -->
+        <RackBackground
+          background={rackBackground}
+          dim={appSettings.rackBackgroundDim}
+          blur={appSettings.rackBackgroundBlur}
+          filter={appSettings.rackBackgroundFilter}
+          paused={status.standbyStage !== 'active'}
+          watchSpectrum={(watching) => engine.watchSpectrum(watching)}
+          subscribeSpectrum={(listener) => engine.subscribeSpectrum(listener)}
+        />
         <!-- Shrinkable clipper: the viewport's own padding (pt-8 pb-20) is a
              height floor flexbox cannot compress, so a fully-expanded drawer
              would otherwise overflow the column. This wrapper has no padding,
              shrinks to zero, and clips the viewport instead. -->
         <div class="relative isolate flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <!-- Behind the viewport, not in it: it stays put while the rack pans
-               and zooms. `isolate` here is what lets its -z-1 sit under the
-               viewport's in-flow content and above nothing else. -->
-          <RackBackground
-            background={rackBackground}
-            dim={appSettings.rackBackgroundDim}
-            blur={appSettings.rackBackgroundBlur}
-            filter={appSettings.rackBackgroundFilter}
-            paused={status.standbyStage !== 'active'}
-            watchSpectrum={(watching) => engine.watchSpectrum(watching)}
-            subscribeSpectrum={(listener) => engine.subscribeSpectrum(listener)}
-          />
           <div
             bind:this={viewportEl}
             class={[
@@ -2224,8 +2228,13 @@
         {#if editMode}
           <!-- mx keeps the sheet's rounded corners off the hard viewport
                edges, so the frame reads as a border rather than a clip. -->
+          <!-- Over a background the drawer's glass lets more of it through:
+               still blurred, so tiles stay readable. -->
           <div
             class="relative mx-1.5 min-h-0 flex-none"
+            style:--drawer-surface={rackBackground.kind === 'none'
+              ? undefined
+              : 'color-mix(in srgb, var(--color-chrome-solid) 80%, transparent)'}
             transition:slide={{
               duration: prefersReducedMotion.current ? 0 : 200,
               easing: cubicOut,
