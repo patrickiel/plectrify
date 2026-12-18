@@ -591,7 +591,8 @@ private:
     // and spectrum (SpectrumTap). Both builds offer both.
     //
     // `watchSpectrum` arms the tap and starts the pump, which analyses and
-    // pushes `spectrum` at 30 Hz for as long as the page keeps it armed. Not an
+    // pushes `spectrum` at 30 Hz for as long as the page keeps it armed, less
+    // what `silentFramesToPush` holds back once the rig is quiet. Not an
     // activity event: a background reacting to the guitar is not the user at
     // the machine, and it must never hold standby off. A page that is not
     // attached is not sent anything, and the analysis is skipped with it.
@@ -609,6 +610,12 @@ private:
         void timerCallback() override { if (onTick) onTick(); }
     };
     SpectrumPump spectrumPump;
+    /** Silent frames pushed in a row. After `silentFramesToPush` (2 s: past
+        the pulse's longest decay and the renderer's stale guard) the pump
+        stops sending until there is sound again — a rig left open and quiet
+        costs no bridge traffic. */
+    int silentFramesPushed = 0;
+    static constexpr int silentFramesToPush = 60;
     BackgroundImageStore backgrounds { plectrify::appDataDir().getChildFile ("backgrounds") };
     std::unique_ptr<juce::FileChooser> backgroundChooser;
 

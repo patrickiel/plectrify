@@ -114,7 +114,7 @@ public:
         {
             const float s = ring[(size_t) ((end - fftSize + i) & (ringSize - 1))].load (std::memory_order_relaxed);
             sumSquares += (double) s * s;
-            work[(size_t) i] = { s * hann (i), 0.0f };
+            work[(size_t) i] = { s * window()[(size_t) i], 0.0f };
         }
         transform (work);
 
@@ -188,9 +188,17 @@ public:
     }
 
 private:
-    static float hann (int i) noexcept
+    /** The Hann window, computed once. */
+    static const std::array<float, fftSize>& window() noexcept
     {
-        return 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / (float) (fftSize - 1));
+        static const auto table = []
+        {
+            std::array<float, fftSize> w {};
+            for (int i = 0; i < fftSize; ++i)
+                w[(size_t) i] = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / (float) (fftSize - 1));
+            return w;
+        }();
+        return table;
     }
 
     static constexpr int ringSize = fftSize * 2;

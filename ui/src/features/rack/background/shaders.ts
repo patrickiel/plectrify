@@ -265,6 +265,12 @@ export function effectSource(name: EffectName): string {
   return HEAD + EFFECTS[name];
 }
 
+/** Whether an effect draws the spectrum's recent past, so the renderer
+    uploads the history texture only for the ones that read it. */
+export function effectUsesHistory(name: EffectName): boolean {
+  return EFFECTS[name].includes('hist(');
+}
+
 /**
  * The last pass: the source (an effect's frame, or a picture) through one of
  * the retro filters. Runs at the source's own resolution, so a filter costs a

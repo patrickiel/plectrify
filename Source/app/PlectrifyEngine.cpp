@@ -3611,6 +3611,7 @@ void PlectrifyEngine::handleWatchSpectrum (const juce::var& payload)
         spectrumPump.stopTimer();
         return;
     }
+    silentFramesPushed = 0;
     if (! spectrumPump.onTick)
         spectrumPump.onTick = [this] { pumpSpectrum(); };
     if (! spectrumPump.isTimerRunning())
@@ -3630,12 +3631,23 @@ void PlectrifyEngine::pumpSpectrum()
     // doubles would be, 30 times a second.
     juce::Array<juce::var> levels;
     levels.ensureStorageAllocated ((int) bands.levels.size());
-    for (const auto level : bands.levels)
-        levels.add (juce::roundToInt (level * 255.0f));
+    const int level = juce::roundToInt (bands.level * 255.0f);
+    bool silent = level == 0;
+    for (const auto band : bands.levels)
+    {
+        const int value = juce::roundToInt (band * 255.0f);
+        silent = silent && value == 0;
+        levels.add (value);
+    }
+
+    if (! silent)
+        silentFramesPushed = 0;
+    else if (++silentFramesPushed > silentFramesToPush)
+        return;
 
     auto* o = new juce::DynamicObject();
     o->setProperty ("bands", levels);
-    o->setProperty ("level", juce::roundToInt (bands.level * 255.0f));
+    o->setProperty ("level", level);
     emit ("spectrum", juce::var (o));
 }
 

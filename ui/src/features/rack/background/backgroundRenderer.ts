@@ -4,7 +4,7 @@ import type {
   SpectrumFrame,
 } from '../../../lib/engine/rackBackground';
 import { SPECTRUM_BANDS } from '../../../lib/engine/rackBackground';
-import { FILTER, FILTER_INDEX, VERTEX, effectSource } from './shaders';
+import { FILTER, FILTER_INDEX, VERTEX, effectSource, effectUsesHistory } from './shaders';
 
 /**
  * Draws the rack's live backgrounds, and the built-in or own pictures when a
@@ -34,7 +34,7 @@ export type RendererSource = { kind: 'live'; effect: LiveEffect } | { kind: 'ima
 
 /** Rows of spectrum history kept for the effects that draw the recent past
     (ridges, waterfall): one row per drawn frame, newest first — about two
-    seconds at 30 fps, uploaded whole each frame, 8 KB. */
+    seconds at 30 fps, 8 KB, uploaded each frame only for those effects. */
 const HISTORY_ROWS = 64;
 const LIVE_MAX_WIDTH = 640;
 const LIVE_SCALE = 0.25;
@@ -269,7 +269,7 @@ export class BackgroundRenderer {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
       gl.useProgram(program.program);
-      this.uploadSpectrum();
+      this.uploadSpectrum(effectUsesHistory(effect));
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.specTex);
       gl.uniform1i(program.uniform('uSpec'), 0);
@@ -343,7 +343,7 @@ export class BackgroundRenderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  private uploadSpectrum(): void {
+  private uploadSpectrum(withHistory: boolean): void {
     const gl = this.gl;
     for (let i = 0; i < SPECTRUM_BANDS; i++) {
       this.specBytes[i * 4] = Math.round(this.bands[i] * 255);
@@ -366,6 +366,9 @@ export class BackgroundRenderer {
     const row = SPECTRUM_BANDS * 4;
     this.histBytes.copyWithin(row, 0, this.histBytes.length - row);
     for (let i = 0; i < SPECTRUM_BANDS; i++) this.histBytes[i * 4] = this.specBytes[i * 4];
+    // Kept current either way, so switching to an effect that reads it
+    // starts from the real past; only the upload is skipped.
+    if (!withHistory) return;
     gl.bindTexture(gl.TEXTURE_2D, this.histTex);
     gl.texSubImage2D(
       gl.TEXTURE_2D,

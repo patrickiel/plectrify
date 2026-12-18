@@ -90,7 +90,8 @@
       const target = pulseTarget(frame.level / 255, pulse.sensitivity);
       envelope = pulseEnvelope(envelope, target, Math.min(200, now - last), pulse.decayMs);
       last = now;
-      layer.style.opacity = String(pulse.depth * (1 - envelope));
+      const opacity = (pulse.depth * (1 - envelope)).toFixed(3);
+      if (layer.style.opacity !== opacity) layer.style.opacity = opacity;
     });
     watchSpectrum(true);
     return () => {
@@ -217,7 +218,7 @@
     </div>
     {#if pulsing}
       <div
-        class="absolute inset-0 bg-black"
+        class="absolute inset-0 bg-black will-change-[opacity]"
         style:opacity={pulse?.depth}
         {@attach pulseLayer}
       ></div>
