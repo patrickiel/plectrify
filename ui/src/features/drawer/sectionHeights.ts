@@ -6,10 +6,15 @@
     every section above a restored scroll offset would come back at a guess, and
     the offset would land somewhere else.
 
-    Keyed by whatever decides a section's height and can change while the
-    drawer is open: the tab, the tile size and the heading. The item count is
-    stored with the height rather than in the key, so a section that gained a
-    plugin is still estimated from its own last height per item. */
+    Kept per tab and tile size (one map each, see `ModuleDrawer`) and keyed by
+    the heading: what decides a section's height and can change while the
+    drawer is open. The item count is stored with the height rather than in
+    the key, so a section that gained a plugin is still estimated from its own
+    last height per item.
+
+    A section is only ever skipped at a height measured with the items it
+    holds now. The estimates are for what is not on the page yet: the sections
+    and items a long tab has still to draw, which it holds room for. */
 
 /** One measured section: its height in CSS pixels and the items it held. */
 export interface SectionMeasure {

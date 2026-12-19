@@ -289,9 +289,13 @@ export function buildDrawerTree(input: {
   return { patches, plugins, flat };
 }
 
-/** How many of a bar's items the drawer draws before it has been scrolled:
-    a few rows past the tallest drawer's first screen of tiles. */
+/** How many of a bar's items the drawer draws at once: a few rows past the
+    tallest drawer's first screen of tiles. */
 export const FIRST_DRAWN_ITEMS = 60;
+
+/** How many more it draws at each step after that, until it has them all:
+    few enough that a step fits between two frames' worth of scrolling. */
+export const LATER_DRAWN_ITEMS = 30;
 
 /** One heading as drawn: `items` is the part of `heading.items` inside the
     limit, so the heading still counts everything filed under it. */
@@ -307,9 +311,8 @@ export interface DrawnHeading<T> {
  * A tile costs about half a millisecond to create and as much to keep
  * painted, so a library of 600 patches and 500 plugins held the page for a
  * third of a second each time the drawer opened, a tab was chosen or a search
- * flattened the list, and slowed every frame drawn while it was there. The
- * drawer draws this much and asks for more as its end comes near (see
- * `ModuleDrawer`'s `drawMore`).
+ * flattened the list. The drawer draws this much at once and the rest in
+ * steps straight after, so the page is held for one step at a time.
  */
 export function drawnHeadings<T>(
   headings: readonly DrawerHeading<T>[],
