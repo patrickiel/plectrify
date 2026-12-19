@@ -3,7 +3,9 @@ import type { ThemeName, ThemeStyle } from './engine/types';
 /** Pre-paint mirror of the chosen theme. The engine's stored settings arrive
     asynchronously (a file read over the JUCE bridge in the host), so the boot
     script in ui/index.html reads these keys synchronously to stamp data-theme
-    and data-style before the first frame. That script hardcodes the same keys —
+    and data-style before the first frame — unless the engine baked the stored
+    theme into its initialisation data, which wins (a plugin's web view on
+    Linux starts every launch with empty storage). That script hardcodes the same keys —
     keep them in step. Deliberately not routed through EngineBridge: which
     colours to paint is a view concern, and the bridge must not grow an API for
     it. */
@@ -28,14 +30,13 @@ export const THEME_CHOICES: readonly {
     (which carries the defaults, not the stored settings) would flip an
     already-light page to dark and back again on every launch. */
 export function bootTheme(): { theme: ThemeName; themeStyle: ThemeStyle } {
-  try {
-    return {
-      theme: localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark',
-      themeStyle: localStorage.getItem(STYLE_KEY) === 'modern' ? 'modern' : 'classic',
-    };
-  } catch {
-    return { theme: 'dark', themeStyle: 'classic' };
-  }
+  // The boot script's own decision: the engine's baked-in value when there is
+  // one, else the mirror. Read back from <html> so the two cannot disagree.
+  const root = document.documentElement;
+  return {
+    theme: root.dataset.theme === 'light' ? 'light' : 'dark',
+    themeStyle: root.dataset.style === 'modern' ? 'modern' : 'classic',
+  };
 }
 
 /** Paint the theme and keep the boot mirror in step. */

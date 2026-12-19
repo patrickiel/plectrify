@@ -555,7 +555,7 @@ writeFileSync(join(pkgStage, 'au.plist'), componentPlist('Plectrify.component'))
 run('Packaging the app component', 'pkgbuild', [
   '--root', join(pkgStage, 'app'),
   '--component-plist', join(pkgStage, 'app.plist'),
-  '--identifier', 'io.github.patrickiel.plectrify.pkg.app',
+  '--identifier', 'io.github.60cycle.plectrify.pkg.app',
   '--version', version,
   '--install-location', '/Applications',
   join(pkgStage, 'PlectrifyApp.pkg'),
@@ -563,7 +563,7 @@ run('Packaging the app component', 'pkgbuild', [
 run('Packaging the VST3 component', 'pkgbuild', [
   '--root', join(pkgStage, 'vst3'),
   '--component-plist', join(pkgStage, 'vst3.plist'),
-  '--identifier', 'io.github.patrickiel.plectrify.pkg.vst3',
+  '--identifier', 'io.github.60cycle.plectrify.pkg.vst3',
   '--version', version,
   '--install-location', '/Library/Audio/Plug-Ins/VST3',
   join(pkgStage, 'PlectrifyVst3.pkg'),
@@ -571,7 +571,7 @@ run('Packaging the VST3 component', 'pkgbuild', [
 run('Packaging the AU component', 'pkgbuild', [
   '--root', join(pkgStage, 'au'),
   '--component-plist', join(pkgStage, 'au.plist'),
-  '--identifier', 'io.github.patrickiel.plectrify.pkg.au',
+  '--identifier', 'io.github.60cycle.plectrify.pkg.au',
   '--version', version,
   '--install-location', '/Library/Audio/Plug-Ins/Components',
   join(pkgStage, 'PlectrifyAu.pkg'),
@@ -603,17 +603,17 @@ writeFileSync(
     </choices-outline>
     <choice id="default" title="Plectrify"/>
     <choice id="app" visible="false">
-        <pkg-ref id="io.github.patrickiel.plectrify.pkg.app"/>
+        <pkg-ref id="io.github.60cycle.plectrify.pkg.app"/>
     </choice>
     <choice id="vst3" visible="false">
-        <pkg-ref id="io.github.patrickiel.plectrify.pkg.vst3"/>
+        <pkg-ref id="io.github.60cycle.plectrify.pkg.vst3"/>
     </choice>
     <choice id="au" visible="false">
-        <pkg-ref id="io.github.patrickiel.plectrify.pkg.au"/>
+        <pkg-ref id="io.github.60cycle.plectrify.pkg.au"/>
     </choice>
-    <pkg-ref id="io.github.patrickiel.plectrify.pkg.app" version="${version}">PlectrifyApp.pkg</pkg-ref>
-    <pkg-ref id="io.github.patrickiel.plectrify.pkg.vst3" version="${version}">PlectrifyVst3.pkg</pkg-ref>
-    <pkg-ref id="io.github.patrickiel.plectrify.pkg.au" version="${version}">PlectrifyAu.pkg</pkg-ref>
+    <pkg-ref id="io.github.60cycle.plectrify.pkg.app" version="${version}">PlectrifyApp.pkg</pkg-ref>
+    <pkg-ref id="io.github.60cycle.plectrify.pkg.vst3" version="${version}">PlectrifyVst3.pkg</pkg-ref>
+    <pkg-ref id="io.github.60cycle.plectrify.pkg.au" version="${version}">PlectrifyAu.pkg</pkg-ref>
 </installer-gui-script>
 `,
 );

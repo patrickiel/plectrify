@@ -151,6 +151,20 @@ const pluginNameCollator = new Intl.Collator(undefined, {
   numeric: true,
 });
 
+/** The makers that tag their plugins automatically, so a company is a filter
+    chip in the Plugins tab: every maker with a heading of its own in the plugin list, which
+    is every one reporting at least two of the drawer's plugins. A maker with
+    one plugin is a chip that narrows to one card, the same reason it gets no
+    heading. Never the catch-all: "Other" is not a company. */
+export function makerTagNames(plugins: readonly PluginInfo[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const plugin of plugins) {
+    const maker = plugin.manufacturer?.trim();
+    if (maker && maker !== UNKNOWN_MAKER) counts.set(maker, (counts.get(maker) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, n]) => n > 1).map(([maker]) => maker));
+}
+
 /** The plugins bucketed under their manufacturer, vendors A→Z with the
     catch-all bucket pushed to the end. A vendor with a single plugin is no
     group worth a heading, so it joins the catch-all alongside the plugins

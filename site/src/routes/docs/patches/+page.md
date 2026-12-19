@@ -49,17 +49,24 @@ your favourite amp sim, re-usable across a dozen different sounds.
 
 ## Finding patches in the drawer
 
-The module drawer has two bars, **Patches** and **Plugins**, and one is open at a time. Their
-headings sort themselves: your own patches, TONE3000 tones by the kind of gear, each installed pack
-by name, and plugins by maker.
+The module drawer has two tabs, **Patches** and **Plugins**, beside its search. Their headings sort
+themselves: your own patches, TONE3000 tones by the kind of gear, each installed pack by name, and
+plugins by maker. The first card on Patches opens TONE3000. A search looks in the open tab, and
+the other tab shows how many matches it has. The button at the right end of the drawer's top row
+holds the rest: card size, which plugin types to show, a rescan, and any plugins the last scan
+skipped.
 
-What you add on top is **tags**. Click a patch or a plugin in the drawer and a strip along the
-bottom shows its tags: remove one, add one already in use, or type a new one and press Enter. A
-card can carry any number. The star on a card puts it in **Favourites**. The open bar shows its
-tags as chips with a count each. Click a chip to show only what carries it, and click several to
-narrow further. While a chip or a search is active, the bar is one alphabetical grid without
-headings, and an amber line above the list says what is narrowing it. **Edit tags** renames or
-deletes a tag on every card at once.
+What you add on top is **tags**. Click a patch or a plugin in the drawer, or the tag button on
+it, and a small menu opens on the card: tick the tags it should carry, or type to find one and
+press Enter. A name no tag has yet becomes a new tag. A card can carry any number, and the menu
+stays open until you click away or press Esc. On the Plugins tab, the company that makes a plugin is a chip too,
+with nothing to set up. The star on a card puts it in **Favourites**. The row under the tabs
+shows the open tab's tags as chips with a count each. Click a chip to show only what carries it,
+and Ctrl-click (⌘-click on a Mac) more to show what carries any of them. Patches and plugins keep separate tags, and
+each tab remembers its own chosen chips; Favourites is one list across both. While a chip or a search is active, the tab is one
+alphabetical grid without headings, and the right end of the row says how many of its cards are
+showing, with **Clear filters** to see them all again. **Edit tags**, in that same button, renames
+or deletes a tag on every card at once.
 
 A category you gave a patch before tags existed is its first tag, so nothing you filed is lost.
 

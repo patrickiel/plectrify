@@ -287,7 +287,7 @@ if (WIN32)
     set(PLECTRIFY_PLATFORM_APP_ARGS NEEDS_WEBVIEW2 TRUE)
 elseif (APPLE)
     set(PLECTRIFY_PLATFORM_APP_ARGS
-        BUNDLE_ID io.github.patrickiel.plectrify
+        BUNDLE_ID io.github.60cycle.plectrify
         MICROPHONE_PERMISSION_ENABLED TRUE
         MICROPHONE_PERMISSION_TEXT "Plectrify processes your guitar signal live, so it needs access to your audio interface's input."
         HARDENED_RUNTIME_ENABLED TRUE
@@ -298,7 +298,7 @@ endif()
 
 juce_add_gui_app(Plectrify
     PRODUCT_NAME "Plectrify"
-    COMPANY_NAME "Plectrify"
+    COMPANY_NAME "60 Cycle"
     VERSION      "${PROJECT_VERSION}"
     ICON_BIG     "${CMAKE_CURRENT_SOURCE_DIR}/Assets/PlectrifyIcon.png"
     ICON_SMALL   "${CMAKE_CURRENT_SOURCE_DIR}/Assets/PlectrifyIconSmall.png"
@@ -689,7 +689,7 @@ elseif (APPLE)
     # DAW process's own entitlements are what actually govern library loading
     # at runtime — every mainstream host disables validation.)
     set(PLECTRIFY_PLATFORM_PLUGIN_ARGS
-        BUNDLE_ID io.github.patrickiel.plectrify.plugin
+        BUNDLE_ID io.github.60cycle.plectrify.plugin
         HARDENED_RUNTIME_ENABLED TRUE
         HARDENED_RUNTIME_OPTIONS com.apple.security.device.audio-input com.apple.security.cs.disable-library-validation)
 else()
@@ -707,7 +707,7 @@ endif()
 
 juce_add_plugin(PlectrifyPlugin
     PRODUCT_NAME "Plectrify"
-    COMPANY_NAME "Plectrify"
+    COMPANY_NAME "60 Cycle"
     VERSION      "${PROJECT_VERSION}"
     FORMATS ${PLECTRIFY_PLUGIN_FORMATS}
     PLUGIN_MANUFACTURER_CODE Plct
@@ -791,7 +791,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
 
     juce_add_plugin(PlectrifyNam
         PRODUCT_NAME "NeuralAmpModeler"
-        COMPANY_NAME "Plectrify"
+        COMPANY_NAME "60 Cycle"
         VERSION      "0.7.15"
         FORMATS VST3
         PLUGIN_MANUFACTURER_CODE Plct

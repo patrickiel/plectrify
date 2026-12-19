@@ -99,7 +99,7 @@ describe('editing one item', () => {
   });
 });
 
-describe('editing a tag everywhere', () => {
+describe('editing a tag on one kind', () => {
   const patches = [{ id: 'a', category: 'Live' }, { id: 'b' }, { id: 'c', category: 'Studio' }];
   const plugins = [{ name: 'Verb' }];
   const s = state({
@@ -111,28 +111,40 @@ describe('editing a tag everywhere', () => {
     expect(tagNames(patches, plugins, s)).toEqual(['Live', 'Solo', 'Studio']);
   });
 
-  it('renames across patches, categories and plugins', () => {
-    const next = apply(s, renameTag('Live', 'Stage', patches, plugins, s));
+  it('renames across patches and their categories, leaving plugins alone', () => {
+    const next = apply(s, renameTag('patch', 'Live', 'Stage', patches, plugins, s));
     expect(patchTags(patches[0], next)).toEqual(['Stage']);
     expect(next.patchTags.b).toEqual(['Stage', 'Solo']);
-    expect(next.pluginTags['vst3/Verb']).toEqual(['Stage']);
+    expect(next.pluginTags['vst3/Verb']).toEqual(['Live']);
     expect(patchTags(patches[2], next)).toEqual(['Studio']);
   });
 
-  it('merges when renamed onto a tag that exists, in its spelling', () => {
-    const next = apply(s, renameTag('Solo', 'live', patches, plugins, s));
+  it('renames across plugins, leaving patches alone', () => {
+    const next = apply(s, renameTag('plugin', 'Live', 'Room', patches, plugins, s));
+    expect(next.pluginTags['vst3/Verb']).toEqual(['Room']);
+    expect(next.patchTags.b).toEqual(['Live', 'Solo']);
+  });
+
+  it('merges when renamed onto a tag of the same kind, in its spelling', () => {
+    const next = apply(s, renameTag('patch', 'Solo', 'live', patches, plugins, s));
     expect(next.patchTags.b).toEqual(['Live']);
+    // Only the plugins' own tags count for a plugin rename's spelling.
+    const other = apply(s, renameTag('plugin', 'Live', 'solo', patches, plugins, s));
+    expect(other.pluginTags['vst3/Verb']).toEqual(['solo']);
   });
 
   it('ignores an empty or unchanged name', () => {
-    expect(renameTag('Live', '  ', patches, plugins, s)).toEqual({});
-    expect(renameTag('Live', 'Live', patches, plugins, s)).toEqual({});
+    expect(renameTag('patch', 'Live', '  ', patches, plugins, s)).toEqual({});
+    expect(renameTag('patch', 'Live', 'Live', patches, plugins, s)).toEqual({});
   });
 
-  it('deletes everywhere', () => {
-    const next = apply(s, deleteTag('Live', patches, s));
-    expect(tagNames(patches, plugins, next)).toEqual(['Solo', 'Studio']);
-    expect(next.pluginTags).toEqual({});
+  it('deletes on one kind only', () => {
+    const next = apply(s, deleteTag('patch', 'Live', patches, s));
+    expect(tagNames(patches, [], next)).toEqual(['Solo', 'Studio']);
+    expect(next.pluginTags).toEqual({ 'vst3/Verb': ['Live'] });
+    const gone = apply(s, deleteTag('plugin', 'Live', patches, s));
+    expect(gone.pluginTags).toEqual({});
+    expect(gone.patchTags.b).toEqual(['Live', 'Solo']);
   });
 });
 

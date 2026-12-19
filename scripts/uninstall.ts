@@ -161,6 +161,10 @@ function removeInnoRegistryKeys(): void {
 // longer installed, and what keeps a later reinstall from being treated as an
 // upgrade over files this script deleted.
 const PKG_RECEIPTS = [
+  'io.github.60cycle.plectrify.pkg.app',
+  'io.github.60cycle.plectrify.pkg.vst3',
+  'io.github.60cycle.plectrify.pkg.au',
+  // Installers up to v0.1.17 used these ids.
   'io.github.patrickiel.plectrify.pkg.app',
   'io.github.patrickiel.plectrify.pkg.vst3',
   'io.github.patrickiel.plectrify.pkg.au',
@@ -316,7 +320,13 @@ if (windows) {
     // What the OS keeps against a bundle id, as opposed to what Plectrify
     // wrote: preferences, the window-restore blob, and WKWebView's own storage
     // — for the app and for the plugin, which is a bundle id of its own.
-    for (const id of ['io.github.patrickiel.plectrify', 'io.github.patrickiel.plectrify.plugin']) {
+    // Up to v0.1.17 the bundle ids were io.github.patrickiel.*, so clear both.
+    for (const id of [
+      'io.github.60cycle.plectrify',
+      'io.github.60cycle.plectrify.plugin',
+      'io.github.patrickiel.plectrify',
+      'io.github.patrickiel.plectrify.plugin',
+    ]) {
       add(join(home, 'Library', 'Preferences', `${id}.plist`), 'preferences');
       add(join(home, 'Library', 'Caches', id), 'cache');
       add(join(home, 'Library', 'WebKit', id), 'web view data');

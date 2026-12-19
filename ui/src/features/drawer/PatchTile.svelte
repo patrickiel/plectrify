@@ -5,9 +5,9 @@
     PencilSimpleIcon,
     PlugIcon,
     StarIcon,
-    TagIcon,
     TrashIcon,
   } from 'phosphor-svelte';
+  import type { Snippet } from 'svelte';
   import type { DrawerPluginSize, Patch, RackPictures } from '../../lib/engine/types';
   import { showsCardPicture } from '../module/cardPicture';
   import {
@@ -44,8 +44,9 @@
    *
    * The line below the picture names the plugin until the patch has tags,
    * which then take its place (a TONE3000 tone keeps its credit there). A
-   * click on the tile selects it for the drawer's tag editor; the star in
-   * the title bar's corner (on hover, and lit while on) is Favourites.
+   * click on the tile opens its tag menu, as does the tag button in the title
+   * bar's corner; the star beside it (on hover, and lit while on) is
+   * Favourites.
    */
   interface Props {
     patch: Patch;
@@ -80,11 +81,10 @@
     /** Starred: in Favourites. */
     favorite?: boolean;
     onToggleFavorite?: () => void;
-    /** Selected for the drawer's tag editor — drawn with the accent ring. */
-    selected?: boolean;
-    /** Select (or, selected, deselect) the tile for the tag editor: a click
-        anywhere on it that is not one of its own buttons, or its tag button. */
-    onSelect?: () => void;
+    /** The tile's tag menu (DrawerTagMenu), rendered by the drawer with the
+        trigger classes given. A click anywhere on the tile that is not one of
+        its own buttons presses that trigger. */
+    tagMenu?: Snippet<[string]>;
     /** Change the patch's look — colour, style, icon, texture, picture —
         without loading it and without recapturing its tone (issue #91). A
         `null` field asks for the default outright, so loading the patch clears
@@ -119,8 +119,7 @@
     tags = [],
     favorite = false,
     onToggleFavorite,
-    selected = false,
-    onSelect,
+    tagMenu,
     onSetLook,
     onDelete,
     captureMissing = false,
@@ -237,11 +236,12 @@
     onDragStart?.(payload);
   }
 
-  /** A click on the tile itself selects it; its own buttons, the rename
-      field and the T3K mark keep their clicks. */
+  /** A click on the tile itself opens its tag menu, by pressing the menu's
+      own button so the menu hangs off the same place either way; the tile's
+      buttons, the rename field and the T3K mark keep their clicks. */
   function clickTile(e: MouseEvent) {
     if (renaming || (e.target as Element | null)?.closest('button, input, a')) return;
-    onSelect?.();
+    tileEl?.querySelector<HTMLElement>('[data-tag-menu]')?.click();
   }
 
   function openRename() {
@@ -261,8 +261,8 @@
   }
 </script>
 
-<!-- The click selects the tile for the drawer's tag strip; the Tags button in
-     its hover cluster is the keyboard's way to the same place. -->
+<!-- The click opens the tile's tag menu; the Tags button in its title bar is
+     the keyboard's way to the same place. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div
   class={[
@@ -274,7 +274,6 @@
     shown.styleVariant === 'outline' && 'variant-outline',
     pluginId === undefined && 'cursor-default opacity-45 grayscale-[.5]',
     revealed && 'animate-reveal-pulse',
-    selected && 'tile-selected',
   ]}
   style={shown.color ? `--module-color:${shown.color}` : undefined}
   style:max-width={media ? `${media.cap + 2}px` : undefined}
@@ -287,7 +286,6 @@
   ondragend={() => onDragEnd?.()}
   onclick={clickTile}
   role="listitem"
-  aria-current={selected || undefined}
   {@attach tooltip(
     pluginId === undefined
       ? `${patch.pluginName} is not installed`
@@ -327,10 +325,13 @@
         class="min-w-0 flex-1 truncate text-[length:var(--drawer-font-title,.8rem)] font-semibold tracking-[.2px] text-ink"
         >{title}</span
       >
-      <!-- The star sits in the title bar's corner on every tile: shown on
-           hover or focus, and stays lit while the patch is a favourite. In
-           the flow, so the floating controls below start left of it and never
-           cover it. -->
+      <!-- The tag button and the star sit in the title bar's corner on every
+           tile, a pack's included: shown on hover or focus, the star lit while
+           the patch is a favourite. In the flow, so the floating controls
+           below start left of them and never cover them. -->
+      {@render tagMenu?.(
+        'relative z-10 flex flex-none cursor-pointer items-center rounded p-0.5 text-muted opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-ink/10 hover:text-accent focus-visible:opacity-100 aria-expanded:opacity-100',
+      )}
       {#if onToggleFavorite}
         <button
           type="button"
@@ -361,7 +362,7 @@
                that answers. -->
           <button
             type="button"
-            class="absolute inset-y-0.5 right-7 flex cursor-pointer items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px] hover:text-accent focus-visible:opacity-100 focus-visible:backdrop-blur-[2px]"
+            class="absolute inset-y-0.5 right-12 flex cursor-pointer items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px] hover:text-accent focus-visible:opacity-100 focus-visible:backdrop-blur-[2px]"
             onclick={(e) => {
               // The tile is a drag source and, in the plugin list, a click
               // target of its own; neither should fire because the badge was
@@ -375,7 +376,7 @@
           >
         {:else}
           <span
-            class="absolute inset-y-0.5 right-7 flex items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-hover:opacity-100 group-hover:backdrop-blur-[2px]"
+            class="absolute inset-y-0.5 right-12 flex items-center rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 text-[length:var(--drawer-font-label,.7rem)] text-muted opacity-0 transition-[opacity,backdrop-filter] group-hover:opacity-100 group-hover:backdrop-blur-[2px]"
             {@attach tooltip('Installed with a package')}>Pack</span
           >
         {/if}
@@ -398,7 +399,7 @@
              while the tuner's needle moved. -->
         <span
           class={[
-            'absolute inset-y-0 right-7 flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px]',
+            'absolute inset-y-0 right-12 flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] px-1 opacity-0 transition-[opacity,backdrop-filter] group-focus-within:opacity-100 group-focus-within:backdrop-blur-[2px] group-hover:opacity-100 group-hover:backdrop-blur-[2px]',
             lookOpen && 'opacity-100 backdrop-blur-[2px]',
           ]}
         >
@@ -410,15 +411,6 @@
             {@attach tooltip('Rename patch')}
           >
             <PencilSimpleIcon size={15} />
-          </button>
-          <button
-            type="button"
-            class="cursor-pointer rounded p-1 text-muted hover:bg-ink/10 hover:text-accent"
-            onclick={() => onSelect?.()}
-            aria-label="Tags for patch {patch.name}"
-            {@attach tooltip('Tags')}
-          >
-            <TagIcon size={15} />
           </button>
           {#if onSetLook}
             <!-- The look, edited in place like the name: a
@@ -560,10 +552,11 @@
   .patch-tile {
     transform: translate(0, 0);
   }
-  /* Selected for the tag editor: the accent ring, outside the border so the
-     tint and style variants keep theirs. The drawer's accent, not this
-     tile's: a tinted tile re-points --color-accent at its own colour. */
-  .tile-selected {
+  /* Its tag menu is open: the accent ring, outside the border so the tint
+     and style variants keep theirs, saying which card the menu is for. The
+     drawer's accent, not this tile's: a tinted tile re-points --color-accent
+     at its own colour. */
+  .patch-tile:has(:global([data-tag-menu][aria-expanded='true'])) {
     box-shadow:
       0 0 0 2px var(--drawer-accent, var(--color-accent)),
       0 0 0 4px color-mix(in srgb, var(--drawer-accent, var(--color-accent)) 25%, transparent);
