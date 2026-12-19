@@ -68,6 +68,7 @@
     type DrawerFormatFilter,
   } from './drawerTree';
   import { onRevealRequest, type RevealRequest } from './reveal';
+  import { estimateSectionHeight, type SectionMeasure } from './sectionHeights';
   import { DrawerResize } from './drawerResize.svelte';
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import DrawerShelf from './DrawerShelf.svelte';
@@ -502,6 +503,44 @@
 
   /** Restores a bar body's scroll offset as it mounts and records it as it
       changes. */
+  // Each section's last measured height, for the ones `content-visibility`
+  // skips: outlives the tab panel's remount, so a restored offset lands where
+  // it was left (see sectionHeights.ts). A plain Map on purpose: it is read
+  // only when a section mounts, and a reactive one would re-render every
+  // section each time one is measured.
+  const sectionHeights = new Map<string, SectionMeasure>();
+
+  function sectionKey(bar: DrawerBarKey, groupKey: string): string {
+    return `${bar}:${pluginSize}:${groupKey}`;
+  }
+
+  function sectionSize(bar: DrawerBarKey, groupKey: string, count: number): string {
+    return `auto ${estimateSectionHeight(sectionHeights, sectionKey(bar, groupKey), count)}px`;
+  }
+
+  /** Records the height of the section around this list whenever the list
+      resizes. A skipped section's list is not laid out and reports nothing, so
+      only real heights are kept, never the estimate the section stands in at. */
+  function measureSection(
+    bar: DrawerBarKey,
+    groupKey: string,
+    count: number,
+  ): Attachment<HTMLElement> {
+    return (list) => {
+      const section = list.parentElement;
+      if (!section) return;
+      const key = sectionKey(bar, groupKey);
+      const observer = new ResizeObserver(() => {
+        const style = getComputedStyle(section);
+        const height =
+          section.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        if (height > 0) sectionHeights.set(key, { height, count });
+      });
+      observer.observe(list);
+      return () => observer.disconnect();
+    };
+  }
+
   function keepScroll(key: DrawerBarKey): Attachment<HTMLElement> {
     return (el) => {
       el.scrollTop = barScroll[key];
@@ -1073,24 +1112,36 @@
     <!-- The open tab's list. Remounted per tab so each keeps its own scroll
          offset (keepScroll). -->
     {#key storedOpen}
+      <!-- Opaque, so the browser can scroll it on the compositor: at a device
+           pixel ratio of 1, Chromium repaints a scroller with a translucent
+           background on every frame to keep its text subpixel-antialiased. -->
       <div
-        class="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
+        class="min-h-0 flex-1 overflow-y-auto bg-chrome-solid px-3 pb-3"
         role="tabpanel"
         aria-label={storedOpen === 'patches' ? 'Patches' : 'Plugins'}
         {@attach keepScroll(storedOpen)}
       >
         {#if storedOpen === 'patches'}
           {#each tree.patches.headings as group, i (group.key)}
-            {@render heading(
-              group.label,
-              group.items.length,
-              group.detail,
-              group.kind === 'tone3000',
-            )}
-            <div class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']} role="list">
-              {#if i === 0}{@render tone3000Card()}{/if}
-              {@render patchEntries(group.items)}
-            </div>
+            <section
+              class="drawer-section"
+              style:contain-intrinsic-size={sectionSize('patches', group.key, group.items.length)}
+            >
+              {@render heading(
+                group.label,
+                group.items.length,
+                group.detail,
+                group.kind === 'tone3000',
+              )}
+              <div
+                class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
+                role="list"
+                {@attach measureSection('patches', group.key, group.items.length)}
+              >
+                {#if i === 0}{@render tone3000Card()}{/if}
+                {@render patchEntries(group.items)}
+              </div>
+            </section>
           {:else}
             <div class="flex flex-wrap items-start gap-2 pt-1 pb-2">{@render tone3000Card()}</div>
             {@render emptyBar(
@@ -1100,18 +1151,27 @@
           {/each}
         {:else}
           {#each tree.plugins.headings as group (group.key)}
-            {@render heading(group.label, group.items.length)}
-            <div class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']} role="list">
-              {#each group.items as plugin (plugin.id)}
-                {@const picture = thumbnailFor(thumbnails, plugin)}
-                {@const size = thumbnailSizeFor(thumbnails, plugin)}
-                {#if pluginSize === 'small'}
-                  {@render pluginChip(plugin, picture, size)}
-                {:else}
-                  {@render pluginTile(plugin, picture, size)}
-                {/if}
-              {/each}
-            </div>
+            <section
+              class="drawer-section"
+              style:contain-intrinsic-size={sectionSize('plugins', group.key, group.items.length)}
+            >
+              {@render heading(group.label, group.items.length)}
+              <div
+                class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
+                role="list"
+                {@attach measureSection('plugins', group.key, group.items.length)}
+              >
+                {#each group.items as plugin (plugin.id)}
+                  {@const picture = thumbnailFor(thumbnails, plugin)}
+                  {@const size = thumbnailSizeFor(thumbnails, plugin)}
+                  {#if pluginSize === 'small'}
+                    {@render pluginChip(plugin, picture, size)}
+                  {:else}
+                    {@render pluginTile(plugin, picture, size)}
+                  {/if}
+                {/each}
+              </div>
+            </section>
           {:else}
             {#if plugins.length === 0}
               <!-- The one state where scanning is the drawer's first step, so
@@ -1200,6 +1260,21 @@
      the chip its own paint layer and the ghost keeps its transparency. */
   .plugin-chip {
     transform: translate(0, 0);
+  }
+
+  /* Only the sections near the viewport are styled, laid out and painted; the
+     rest stand in at their last height (sectionSize). With 300 plugins that is
+     most of the drawer, and what it saves is per frame while scrolling.
+     content-visibility also clips paint at the section's edge, so the section
+     reaches into the panel's side padding and below its last row, where a
+     revealed or menu-open tile's ring spills, and gives the space back with
+     negative margins. Not above: the heading is that room. */
+  .drawer-section {
+    content-visibility: auto;
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    margin-bottom: -0.75rem;
+    padding-bottom: 0.75rem;
   }
 
   /* Its tag menu is open: the same ring PatchTile draws round a patch whose
