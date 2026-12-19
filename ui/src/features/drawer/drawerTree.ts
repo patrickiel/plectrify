@@ -289,6 +289,59 @@ export function buildDrawerTree(input: {
   return { patches, plugins, flat };
 }
 
+/** How many of a bar's items the drawer draws before it has been scrolled:
+    a few rows past the tallest drawer's first screen of tiles. */
+export const FIRST_DRAWN_ITEMS = 60;
+
+/** One heading as drawn: `items` is the part of `heading.items` inside the
+    limit, so the heading still counts everything filed under it. */
+export interface DrawnHeading<T> {
+  heading: DrawerHeading<T>;
+  items: T[];
+}
+
+/**
+ * The first `limit` items of a bar, in the order it lists them, with the
+ * headings they fall under — what the drawer draws of a long list.
+ *
+ * A tile costs about half a millisecond to create and as much to keep
+ * painted, so a library of 600 patches and 500 plugins held the page for a
+ * third of a second each time the drawer opened, a tab was chosen or a search
+ * flattened the list, and slowed every frame drawn while it was there. The
+ * drawer draws this much and asks for more as its end comes near (see
+ * `ModuleDrawer`'s `drawMore`).
+ */
+export function drawnHeadings<T>(
+  headings: readonly DrawerHeading<T>[],
+  limit: number,
+): { headings: DrawnHeading<T>[]; more: boolean } {
+  const drawn: DrawnHeading<T>[] = [];
+  let left = limit;
+  for (const heading of headings) {
+    if (left <= 0) return { headings: drawn, more: true };
+    const items = heading.items.length <= left ? heading.items : heading.items.slice(0, left);
+    drawn.push({ heading, items });
+    left -= heading.items.length;
+  }
+  return { headings: drawn, more: left < 0 };
+}
+
+/** How many of a bar's items have to be drawn for every one of `ids` to be
+    among them, or 0 when it holds none — how far a reveal has to draw. */
+export function drawnThrough<T extends { id: string }>(
+  headings: readonly DrawerHeading<T>[],
+  ids: ReadonlySet<string>,
+): number {
+  let index = 0;
+  let through = 0;
+  for (const heading of headings)
+    for (const item of heading.items) {
+      index++;
+      if (ids.has(item.id)) through = index;
+    }
+  return through;
+}
+
 /** Which bar shows open — always one. The stored choice
     (`AppSettings.drawerOpenBar`) when there is one; before the user has
     chosen, Patches when there are any and Plugins otherwise. */

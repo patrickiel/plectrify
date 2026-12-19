@@ -61,6 +61,9 @@
   import {
     barWith,
     buildDrawerTree,
+    drawnHeadings,
+    drawnThrough,
+    FIRST_DRAWN_ITEMS,
     hasBothFormats,
     patchTitle,
     resolveOpenBar,
@@ -316,6 +319,37 @@
     }),
   );
 
+  /** How many of each tab's items are drawn: the first few rows, and more as
+      the end of them comes near the view (`drawMore`). A change of filter is
+      a new list and starts again; a change of tab is not, so the list a tab
+      comes back to is as long as the one it left. See `drawnHeadings` for
+      what this saves. */
+  const filterKey = $derived(JSON.stringify([query.trim(), format, favoritesOnly, chosenTags]));
+  let drawnLimit = $derived.by((): Record<DrawerBarKey, number> => {
+    void filterKey;
+    return { patches: FIRST_DRAWN_ITEMS, plugins: FIRST_DRAWN_ITEMS };
+  });
+  const drawnPatches = $derived(drawnHeadings(tree.patches.headings, drawnLimit.patches));
+  const drawnPlugins = $derived(drawnHeadings(tree.plugins.headings, drawnLimit.plugins));
+
+  /** On the mark that ends a tab's drawn items (a strip over its last few
+      rows): draws the next batch whenever any of it shows. Judged against the
+      window, not the list: a section the browser is skipping stands in at a
+      guessed height, so while the drawer is still rising from below the
+      window the end of the list looks near however much is drawn. The mark is
+      remade at each step (it is keyed by the limit), which is what makes the
+      observer report again when one batch was not enough to fill the view. */
+  function drawMore(key: DrawerBarKey): Attachment<HTMLElement> {
+    return (mark) => {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting))
+          drawnLimit = { ...drawnLimit, [key]: drawnLimit[key] + FIRST_DRAWN_ITEMS };
+      });
+      observer.observe(mark);
+      return () => observer.disconnect();
+    };
+  }
+
   /** The tags in use, per kind: patches and plugins keep separate tags, so
       each card's tag menu offers its own kind's, and Edit tags lists the open
       tab's. */
@@ -341,7 +375,16 @@
     // A tab is also the way back into a collapsed drawer: pressing one asks to
     // see that list.
     if (collapsed) onSetCollapsed(false);
-    if (key !== storedOpen) onSetOpenBar(key);
+    if (key === storedOpen) return;
+    // The tab being left keeps what its scroll offset needs and no more, so
+    // coming back to it costs what is in view rather than everything that was
+    // ever scrolled past.
+    const drawn = Math.min(drawnLimit[storedOpen], openTree.count);
+    drawnLimit = {
+      ...drawnLimit,
+      [storedOpen]: Math.ceil(drawn * barReach[storedOpen]) + FIRST_DRAWN_ITEMS,
+    };
+    onSetOpenBar(key);
   }
 
   /** The other tab's matches, shown on it while a search is typed. */
@@ -500,6 +543,9 @@
       so the offset has to live out here; it is plain data, not state —
       nothing draws from it, the list only reads it once as it mounts. */
   const barScroll: Record<DrawerBarKey, number> = { patches: 0, plugins: 0 };
+  /** How far down each tab's drawn list the view reaches, as a share of the
+      list's height: what `selectBar` keeps of a tab it leaves. */
+  const barReach: Record<DrawerBarKey, number> = { patches: 0, plugins: 0 };
 
   /** Restores a bar body's scroll offset as it mounts and records it as it
       changes. */
@@ -544,7 +590,10 @@
   function keepScroll(key: DrawerBarKey): Attachment<HTMLElement> {
     return (el) => {
       el.scrollTop = barScroll[key];
-      const save = () => (barScroll[key] = el.scrollTop);
+      const save = () => {
+        barScroll[key] = el.scrollTop;
+        barReach[key] = (el.scrollTop + el.clientHeight) / el.scrollHeight;
+      };
       el.addEventListener('scroll', save, { passive: true });
       return () => el.removeEventListener('scroll', save);
     };
@@ -584,6 +633,17 @@
       const wanted = new Set(ids);
       const bar = barWith(tree, wanted);
       if (bar && storedOpen !== bar) onSetOpenBar(bar);
+      // The tile may sit past what its tab has drawn so far.
+      if (bar) {
+        const through =
+          bar === 'patches'
+            ? drawnThrough(tree.patches.headings, wanted)
+            : drawnThrough(tree.plugins.headings, wanted);
+        drawnLimit = {
+          ...drawnLimit,
+          [bar]: Math.max(drawnLimit[bar], through + FIRST_DRAWN_ITEMS),
+        };
+      }
       revealedIds = wanted;
 
       // A tab that was not open mounts its list on this tick, and a drawer
@@ -1122,10 +1182,10 @@
         {@attach keepScroll(storedOpen)}
       >
         {#if storedOpen === 'patches'}
-          {#each tree.patches.headings as group, i (group.key)}
+          {#each drawnPatches.headings as { heading: group, items }, i (group.key)}
             <section
               class="drawer-section"
-              style:contain-intrinsic-size={sectionSize('patches', group.key, group.items.length)}
+              style:contain-intrinsic-size={sectionSize('patches', group.key, items.length)}
             >
               {@render heading(
                 group.label,
@@ -1136,10 +1196,10 @@
               <div
                 class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
                 role="list"
-                {@attach measureSection('patches', group.key, group.items.length)}
+                {@attach measureSection('patches', group.key, items.length)}
               >
                 {#if i === 0}{@render tone3000Card()}{/if}
-                {@render patchEntries(group.items)}
+                {@render patchEntries(items)}
               </div>
             </section>
           {:else}
@@ -1150,18 +1210,18 @@
             )}
           {/each}
         {:else}
-          {#each tree.plugins.headings as group (group.key)}
+          {#each drawnPlugins.headings as { heading: group, items } (group.key)}
             <section
               class="drawer-section"
-              style:contain-intrinsic-size={sectionSize('plugins', group.key, group.items.length)}
+              style:contain-intrinsic-size={sectionSize('plugins', group.key, items.length)}
             >
               {@render heading(group.label, group.items.length)}
               <div
                 class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
                 role="list"
-                {@attach measureSection('plugins', group.key, group.items.length)}
+                {@attach measureSection('plugins', group.key, items.length)}
               >
-                {#each group.items as plugin (plugin.id)}
+                {#each items as plugin (plugin.id)}
                   {@const picture = thumbnailFor(thumbnails, plugin)}
                   {@const size = thumbnailSizeFor(thumbnails, plugin)}
                   {#if pluginSize === 'small'}
@@ -1196,6 +1256,16 @@
               )}
             {/if}
           {/each}
+        {/if}
+        {#if (storedOpen === 'patches' ? drawnPatches : drawnPlugins).more}
+          <!-- Where the drawn part of a long list ends; see drawMore. -->
+          {#key drawnLimit[storedOpen]}
+            <div
+              class="pointer-events-none -mt-[25rem] h-[25rem]"
+              aria-hidden="true"
+              {@attach drawMore(storedOpen)}
+            ></div>
+          {/key}
         {/if}
         {#if searching && otherTree.count > 0}
           <!-- A search reads one tab at a time; this is the way across when
