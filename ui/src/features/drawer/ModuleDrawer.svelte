@@ -1237,9 +1237,13 @@
     {#key storedOpen}
       <!-- Opaque, so the browser can scroll it on the compositor: at a device
            pixel ratio of 1, Chromium repaints a scroller with a translucent
-           background on every frame to keep its text subpixel-antialiased. -->
+           background on every frame to keep its text subpixel-antialiased.
+           And its own stacking context (`isolate`): without one, WebKitGTK
+           draws the scrollbar's thumb a header's height too low, or not at
+           all, for the one frame in which a tile under the pointer starts or
+           ends its hover fade, which while scrolling is most frames. -->
       <div
-        class="min-h-0 flex-1 overflow-y-auto bg-chrome-solid px-3 pb-3"
+        class="isolate min-h-0 flex-1 overflow-y-auto bg-chrome-solid px-3 pb-3"
         role="tabpanel"
         aria-label={storedOpen === 'patches' ? 'Patches' : 'Plugins'}
         {@attach keepScroll(storedOpen)}
