@@ -350,12 +350,14 @@
   }
 
   /* Modern: a flat face. The inward shading (dark's dish, light's lit cap)
-     goes; the shadow under the knob stays, and is the same hovered as at
+     goes; a small shadow under the knob stays, and is the same hovered as at
      rest, so the accent edge alone answers the pointer. */
   :global(:root[data-style='modern'][data-theme='dark']) .knob,
   :global(:root[data-style='modern'][data-theme='dark']) .knob-container:hover .knob,
   :global(:root[data-style='modern'][data-theme='dark']) .knob-container:focus-visible .knob {
-    box-shadow: 0 5px 15px color-mix(in srgb, var(--color-void) 70%, transparent);
+    /* Short and light: a flat face only needs lifting off the card, and the
+       classic dish's long 70% shadow read as a dark halo around each knob. */
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--color-void) 38%, transparent);
   }
   :global(:root[data-style='modern'][data-theme='light']) .knob,
   :global(:root[data-style='modern'][data-theme='light']) .knob-container:hover .knob,
