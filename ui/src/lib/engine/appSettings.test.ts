@@ -56,6 +56,21 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({ storedTextRepaired: true }).storedTextRepaired).toBe(true);
   });
 
+  it('hides the drawer’s tag row unless it was asked for', () => {
+    expect(normalizeAppSettings({}).drawerTagRow).toBe(false);
+    expect(normalizeAppSettings({ drawerTagRow: true }).drawerTagRow).toBe(true);
+    expect(normalizeAppSettings({ drawerTagRow: 'yes' }).drawerTagRow).toBe(false);
+  });
+
+  it('orders favourites A–Z unless another order was chosen', () => {
+    expect(normalizeAppSettings({}).favoritesSort).toBe('name');
+    expect(normalizeAppSettings({ favoritesSort: 'custom' }).favoritesSort).toBe('custom');
+    expect(normalizeAppSettings({ favoritesSort: 'random' }).favoritesSort).toBe('name');
+    expect(
+      normalizeAppSettings({ favoriteOrder: ['patch:a', 3, 'patch:a'] }).favoriteOrder,
+    ).toEqual(['patch:a']);
+  });
+
   it('clamps zoom into the supported range', () => {
     expect(normalizeAppSettings({ rackZoom: 0.01 }).rackZoom).toBe(MIN_RACK_ZOOM);
     expect(normalizeAppSettings({ rackZoom: 99 }).rackZoom).toBe(MAX_RACK_ZOOM);
@@ -90,6 +105,7 @@ describe('normalizeAppSettings', () => {
 
   it('keeps the open drawer bar, reading anything else as not chosen', () => {
     expect(normalizeAppSettings({ drawerOpenBar: 'plugins' }).drawerOpenBar).toBe('plugins');
+    expect(normalizeAppSettings({ drawerOpenBar: 'favorites' }).drawerOpenBar).toBe('favorites');
     expect(normalizeAppSettings({ drawerOpenBar: 'none' }).drawerOpenBar).toBeNull();
     expect(normalizeAppSettings({ drawerOpenBar: 'tags' }).drawerOpenBar).toBeNull();
     expect(normalizeAppSettings({}).drawerOpenBar).toBeNull();

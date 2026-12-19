@@ -14,7 +14,7 @@ import {
 } from './drawerTree';
 import { EMPTY_TAG_STATE, type DrawerTagState } from '../../lib/engine/drawerTags';
 import type { CataloguePackage } from '../../lib/engine/catalogue';
-import type { Patch, PluginInfo } from '../../lib/engine/types';
+import type { FavoritesSort, Patch, PluginInfo } from '../../lib/engine/types';
 
 const patch = (over: Partial<Patch> & { id: string }): Patch => ({
   name: over.id,
@@ -61,6 +61,7 @@ const build = (input: {
   plugins?: PluginInfo[];
   packages?: CataloguePackage[];
   tags?: Partial<DrawerTagState>;
+  favoritesSort?: FavoritesSort;
   /** `tags` are the Patches tab's chosen tags, `pluginTags` the Plugins tab's. */
   filter?: Partial<Omit<DrawerFilter, 'tags'>> & { tags?: string[]; pluginTags?: string[] };
 }): DrawerTree =>
@@ -75,6 +76,7 @@ const build = (input: {
       tags: { patches: input.filter?.tags ?? [], plugins: input.filter?.pluginTags ?? [] },
     },
     legacyExtension: '.so',
+    favoritesSort: input.favoritesSort,
   });
 
 const labels = (bar: DrawerBar<unknown>) => bar.headings.map((h) => h.label);
@@ -154,20 +156,9 @@ describe('buildDrawerTree — tags and favourites', () => {
     expect(ids(both.patches)).toEqual(['lead', 'studio']);
   });
 
-  it('narrows to favourites, alone or with a tag', () => {
-    expect(ids(build({ patches, tags, filter: { favorites: true } }).patches)).toEqual([
-      'crunch',
-      'lead',
-    ]);
-    expect(
-      ids(build({ patches, tags, filter: { favorites: true, tags: ['Live'] } }).patches),
-    ).toEqual(['lead']);
-  });
-
-  it('offers chips with what each would leave, Favourites first', () => {
+  it('offers chips with what each would leave', () => {
     const chips = build({ patches, tags }).patches.chips;
     expect(chips).toEqual([
-      { tag: null, count: 2, selected: false },
       { tag: 'Live', count: 2, selected: false },
       { tag: 'Solo', count: 1, selected: false },
     ]);
@@ -176,38 +167,79 @@ describe('buildDrawerTree — tags and favourites', () => {
   it('hides no chip when one is chosen: a tag counts what carries it', () => {
     const chips = build({ patches, tags, filter: { tags: ['Solo'] } }).patches.chips;
     expect(chips).toEqual([
-      { tag: null, count: 1, selected: false },
       { tag: 'Live', count: 2, selected: false },
       { tag: 'Solo', count: 1, selected: true },
     ]);
   });
 
-  it('counts tags within Favourites, and Favourites within the chosen tags', () => {
-    const chips = build({ patches, tags, filter: { favorites: true, tags: ['Live'] } }).patches
-      .chips;
-    expect(chips).toEqual([
-      { tag: null, count: 1, selected: true },
-      { tag: 'Live', count: 1, selected: true },
-      { tag: 'Solo', count: 1, selected: false },
-    ]);
-  });
-
-  it('keeps Favourites on the row when no favourite carries the chosen tag', () => {
-    const chips = build({ patches, tags, filter: { tags: ['Live'] } }).patches.chips;
-    expect(chips[0]).toEqual({ tag: null, count: 1, selected: false });
-    const none = build({
-      patches,
-      tags: { ...tags, favoritePatches: ['crunch'] },
-      filter: { tags: ['Live'] },
-    });
-    expect(none.patches.chips[0]).toEqual({ tag: null, count: 0, selected: false });
-  });
-
   it('keeps a chosen chip nothing carries, so it can be unchosen', () => {
     const none = build({ patches: [patch({ id: 'x' })], filter: { tags: ['Gone'] } });
     expect(none.patches.chips).toEqual([]);
-    const kept = build({ patches, tags, filter: { favorites: true, tags: ['Live'] } });
+    const kept = build({ patches, tags, filter: { tags: ['Live'] } });
     expect(kept.patches.chips.find((c) => c.tag === 'Live')?.selected).toBe(true);
+  });
+
+  it('gathers the starred patches and plugins into one A–Z list', () => {
+    const tree = build({
+      patches,
+      plugins: [
+        { id: 'p', name: 'Comp' },
+        { id: 'q', name: 'Verb' },
+      ],
+      tags: { ...tags, favoritePlugins: ['vst3/Comp'] },
+    });
+    expect(tree.favorites.items.map((i) => `${i.kind}:${i.id}`)).toEqual([
+      'plugin:p',
+      'patch:crunch',
+      'patch:lead',
+    ]);
+    expect(tree.favorites.total).toBe(3);
+  });
+
+  it('orders Favourites as chosen, before the search narrows them', () => {
+    const input = {
+      patches,
+      plugins: [{ id: 'p', name: 'Comp' }],
+      tags: {
+        ...tags,
+        favoritePlugins: ['vst3/Comp'],
+        favoriteOrder: ['patch:lead', 'plugin:vst3/Comp', 'patch:crunch'],
+      },
+    };
+    const recent = build({ ...input, favoritesSort: 'starred' });
+    expect(recent.favorites.items.map((i) => i.id)).toEqual(['crunch', 'p', 'lead']);
+    const searched = build({ ...input, favoritesSort: 'starred', filter: { query: 'comp' } });
+    expect(searched.favorites.items.map((i) => i.id)).toEqual(['p']);
+    expect(searched.favorites.keys).toEqual(['patch:crunch', 'plugin:vst3/Comp', 'patch:lead']);
+  });
+
+  it('lists two copies of one plugin once', () => {
+    const tree = build({
+      plugins: [
+        { id: 'p1', name: 'Comp' },
+        { id: 'p2', name: 'Comp' },
+      ],
+      tags: { favoritePlugins: ['vst3/Comp'] },
+    });
+    expect(tree.favorites.items.map((i) => i.id)).toEqual(['p1']);
+  });
+
+  it('narrows Favourites by the search and format, never by a tab’s chosen tags', () => {
+    const tree = build({
+      patches,
+      plugins: [{ id: 'p', name: 'Lead box', format: 'legacy' }],
+      tags: { ...tags, favoritePlugins: ['legacy/Lead box'] },
+      filter: { query: 'lead', tags: ['Live'] },
+    });
+    expect(tree.favorites.items.map((i) => i.id)).toEqual(['lead', 'p']);
+    expect(tree.favorites.total).toBe(3);
+    const vst3 = build({
+      patches,
+      plugins: [{ id: 'p', name: 'Lead box', format: 'legacy' }],
+      tags: { ...tags, favoritePlugins: ['legacy/Lead box'] },
+      filter: { format: 'vst3' },
+    });
+    expect(vst3.favorites.items.map((i) => i.id)).toEqual(['crunch', 'lead']);
   });
 
   it('keeps each tab’s chosen tags to itself', () => {
@@ -232,7 +264,7 @@ describe('buildDrawerTree — tags and favourites', () => {
       tags: { ...tags, pluginTags: { 'vst3/Verb': ['Ambient'] } },
     });
     expect(tree.plugins.chips.map((c) => c.tag)).toEqual(['Ambient']);
-    expect(tree.patches.chips.map((c) => c.tag)).toEqual([null, 'Live', 'Solo']);
+    expect(tree.patches.chips.map((c) => c.tag)).toEqual(['Live', 'Solo']);
   });
 });
 
@@ -375,6 +407,13 @@ describe('the open bar', () => {
   it('keeps what the user chose', () => {
     const tree = build({ patches: [patch({ id: 'a' })] });
     expect(resolveOpenBar('plugins', tree)).toBe('plugins');
+  });
+
+  it('opens Favourites only while something is starred', () => {
+    const starred = build({ patches: [patch({ id: 'a' })], tags: { favoritePatches: ['a'] } });
+    expect(resolveOpenBar('favorites', starred)).toBe('favorites');
+    const none = build({ patches: [patch({ id: 'a' })] });
+    expect(resolveOpenBar('favorites', none)).toBe('patches');
   });
 
   it('finds the bar holding an id, for a reveal', () => {

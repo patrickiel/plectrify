@@ -10,9 +10,10 @@ import type { HTMLAttributes } from 'svelte/elements';
  * again about which one they meant. So the shelf is a hover target for the
  * whole of that drag, and the drawer rises to meet it. Leaving it lowers it
  * again. Visual and local, like `lowered` itself: nothing is persisted and it
- * dies with the drag. A drop in here places nothing — the drawer has no order
- * of its own to change (its headings are automatic), so letting go over it is
- * simply putting the tile back.
+ * dies with the drag. A drop in here places nothing — its headings are
+ * automatic, so letting go over it is simply putting the tile back — except on
+ * the Favourites tab in its custom order, where a drop between two tiles
+ * moves one (ModuleDrawer).
  *
  * Markup contract: spread `{...drag.rootAttrs}` on the drawer root.
  */
@@ -20,9 +21,12 @@ export class DrawerDrag {
   dragBack = $state(false);
 
   #lowered: () => boolean;
+  #onLeave: (() => void) | undefined;
 
-  constructor(lowered: () => boolean) {
+  /** `onLeave` hears a drag leave the drawer for somewhere outside it. */
+  constructor(lowered: () => boolean, onLeave?: () => void) {
     this.#lowered = lowered;
+    this.#onLeave = onLeave;
   }
 
   get rootAttrs(): HTMLAttributes<HTMLDivElement> {
@@ -45,6 +49,7 @@ export class DrawerDrag {
     const to = e.relatedTarget as Node | null;
     if (to && (e.currentTarget as HTMLElement).contains(to)) return;
     this.dragBack = false;
+    this.#onLeave?.();
   };
 
   #clearBack = (): void => {

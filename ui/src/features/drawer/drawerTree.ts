@@ -5,21 +5,30 @@ import {
   type PatchHeadingKind,
 } from '../../lib/engine/drawerGroups';
 import {
+  favoriteKey,
   isFavoritePatch,
   isFavoritePlugin,
+  orderFavorites,
   patchTags,
   pluginTags,
   tagNames,
   type DrawerTagState,
 } from '../../lib/engine/drawerTags';
 import type { CataloguePackage } from '../../lib/engine/catalogue';
-import type { DrawerBarKey, Patch, PluginInfo } from '../../lib/engine/types';
+import type {
+  DrawerBarKey,
+  DrawerTabKey,
+  FavoritesSort,
+  Patch,
+  PluginInfo,
+} from '../../lib/engine/types';
 import { pluginFormatOf } from '../../lib/engine/legacyPlugins';
 import { patchTitleOverride } from '../../lib/engine/patches';
 
 /**
  * The shape the module drawer draws: two bars, Patches and Plugins, each with
- * its automatic headings and the tag chips that filter it.
+ * its automatic headings and the tag chips that filter it, and Favourites,
+ * the starred ones of both mixed in one A–Z grid.
  *
  * Pure over the lists the drawer already holds — the same doctrine
  * `drawerGroups.ts` states for the grouping it composes: the component stays
@@ -36,30 +45,27 @@ import { patchTitleOverride } from '../../lib/engine/patches';
 export type DrawerFormatFilter = 'all' | 'vst3' | 'legacy';
 
 /** Everything that narrows the drawer: the search, the format switch, and the
-    chips — Favourites, and any number of tags, of which one must hold (OR).
-    Patches and plugins keep separate tags, so each tab has its own chosen
-    ones; Favourites, the search and the format are one choice for both. */
+    tag chips, any number of which may be chosen and one of which must hold
+    (OR). Patches and plugins keep separate tags, so each tab has its own
+    chosen ones; the search and the format are one choice for every tab. */
 export interface DrawerFilter {
   query: string;
   format: DrawerFormatFilter;
-  favorites: boolean;
   tags: Readonly<Record<DrawerBarKey, readonly string[]>>;
 }
 
 export const NO_FILTER: DrawerFilter = {
   query: '',
   format: 'all',
-  favorites: false,
   tags: { patches: [], plugins: [] },
 };
 
-/** One filter chip in a bar: `tag` null is Favourites. `count` is how many of
-    the bar's items carry it within the rest of the filter: for a tag, the
-    search, format and Favourites; for Favourites, the chosen tags too. `auto`
-    marks a plugin maker's chip, which nobody added and nobody can rename or
-    delete (see `buildDrawerTree`). */
+/** One filter chip in a bar. `count` is how many of the bar's items carry
+    its tag within the search and format. `auto` marks a plugin maker's chip,
+    which nobody added and nobody can rename or delete (see
+    `buildDrawerTree`). */
 export interface TagChip {
-  tag: string | null;
+  tag: string;
   count: number;
   selected: boolean;
   auto?: true;
@@ -86,7 +92,27 @@ export interface DrawerBar<T> {
   chips: TagChip[];
 }
 
+/** One card on the Favourites tab: a patch or a plugin, mixed. */
+export type FavoriteItem = { key: string } & (
+  { kind: 'patch'; id: string; patch: Patch } | { kind: 'plugin'; id: string; plugin: PluginInfo }
+);
+
+/** The Favourites tab: everything starred, patches and plugins in one grid
+    in the order chosen, with no headings and no chips — tags belong to one kind, and this
+    tab is both. `total` is what is starred; the tab shows only while it is
+    more than none. */
+export interface FavoritesBar {
+  key: 'favorites';
+  count: number;
+  total: number;
+  items: FavoriteItem[];
+  /** Every favourite's key (`favoriteKey`) in the order shown, the search
+      and format aside: what a drag into a custom order rearranges. */
+  keys: string[];
+}
+
 export interface DrawerTree {
+  favorites: FavoritesBar;
   patches: DrawerBar<Patch>;
   plugins: DrawerBar<PluginInfo>;
   /** Whether the bars are flattened (see the module comment). */
@@ -147,7 +173,6 @@ interface BarItems<T> {
   /** Search and format: what the chips count within. */
   base: (item: T) => boolean;
   tags: (item: T) => string[];
-  favorite: (item: T) => boolean;
   title: (item: T) => string;
   headings: (items: T[]) => DrawerHeading<T>[];
 }
@@ -165,31 +190,27 @@ function buildBar<T>(
   const chosenTags = filter.tags[key];
   const base = source.items.filter(source.base);
   // Chosen tags combine with OR — "Clean or Crunch", "this company or that
-  // one" — and Favourites narrows whatever they leave. So a tag's chip counts
-  // what carries it within Favourites alone, and choosing one hides no other:
-  // every chip still says what adding it would bring in.
-  const favoriteOk = (item: T) => !filter.favorites || source.favorite(item);
+  // one" — so a chip counts what carries it within the search and format
+  // alone, and choosing one hides no other: every chip still says what adding
+  // it would bring in.
   const tagOk = (item: T) => {
     if (chosenTags.length === 0) return true;
     const tags = source.tags(item);
     return chosenTags.some((t) => tags.includes(t));
   };
-  const shown = base.filter((item) => favoriteOk(item) && tagOk(item));
-  const carries = (item: T, tag: string | null) =>
-    tag === null ? source.favorite(item) : source.tags(item).includes(tag);
-  const chipFor = (tag: string | null): TagChip => ({
+  const shown = base.filter(tagOk);
+  const carries = (item: T, tag: string) => source.tags(item).includes(tag);
+  const chipFor = (tag: string): TagChip => ({
     tag,
-    count: base.filter(
-      (item) => carries(item, tag) && (tag === null ? tagOk(item) : favoriteOk(item)),
-    ).length,
-    selected: tag === null ? filter.favorites : chosenTags.includes(tag),
+    count: base.filter((item) => carries(item, tag)).length,
+    selected: chosenTags.includes(tag),
   });
   // Shown while anything the search and format leave carries it, whatever
   // else is chosen: a chip that vanished when another was picked could not
   // be added to it.
   const offered = (chip: TagChip) => chip.selected || base.some((item) => carries(item, chip.tag));
   const chips: TagChip[] = [
-    ...[null, ...allTags].map(chipFor),
+    ...allTags.map(chipFor),
     ...autoTags
       .filter((tag) => !allTags.includes(tag))
       .map((tag): TagChip => ({ ...chipFor(tag), auto: true })),
@@ -210,6 +231,12 @@ function buildBar<T>(
   return { key, count: shown.length, total: source.items.length, headings, chips };
 }
 
+/** What the search and format leave of a list. */
+interface Matching<T> {
+  items: readonly T[];
+  base: (item: T) => boolean;
+}
+
 /** The drawer's whole shape for one set of lists and one filter. `plugins` is
     what the drawer offers — hidden plugins already left out. */
 export function buildDrawerTree(input: {
@@ -220,14 +247,12 @@ export function buildDrawerTree(input: {
   filter: DrawerFilter;
   /** The older format's extension on this OS, for the search. */
   legacyExtension?: string;
+  /** How the Favourites tab is ordered; A–Z when absent. */
+  favoritesSort?: FavoritesSort;
 }): DrawerTree {
   const { tagState, filter } = input;
   const q = filter.query.trim().toLowerCase();
-  const flat =
-    q !== '' ||
-    filter.favorites ||
-    filter.tags.patches.length > 0 ||
-    filter.tags.plugins.length > 0;
+  const flat = q !== '' || filter.tags.patches.length > 0 || filter.tags.plugins.length > 0;
 
   // Every plugin also carries its maker as a tag, so a company is a chip like
   // any other: the makers that have a heading (makerTagNames), counted over
@@ -242,13 +267,19 @@ export function buildDrawerTree(input: {
     return maker && makers.has(maker) && !own.includes(maker) ? [...own, maker] : own;
   };
 
+  const patchBase = (p: Patch) => !q || matchPatch(p, q, patchTags(p, tagState));
+  // The format switch narrows the plugins alone: patches are found by what
+  // they sound like, not by the file type of the plugin under them.
+  const pluginBase = (p: PluginInfo) =>
+    (filter.format === 'all' || pluginFormatOf(p.format) === filter.format) &&
+    (!q || matchPlugin(p, q, input.legacyExtension, pluginTags(p, tagState)));
+
   const patches = buildBar<Patch>(
     'patches',
     {
       items: input.patches,
-      base: (p) => !q || matchPatch(p, q, patchTags(p, tagState)),
+      base: patchBase,
       tags: (p) => patchTags(p, tagState),
-      favorite: (p) => isFavoritePatch(p, tagState),
       title: patchTitle,
       headings: (items) =>
         patchGroups(items, input.packages).map(({ patches: groupItems, ...heading }) => ({
@@ -261,17 +292,12 @@ export function buildDrawerTree(input: {
     flat,
   );
 
-  // The format switch narrows the plugins alone: patches are found by what
-  // they sound like, not by the file type of the plugin under them.
   const plugins = buildBar<PluginInfo>(
     'plugins',
     {
       items: input.plugins,
-      base: (p) =>
-        (filter.format === 'all' || pluginFormatOf(p.format) === filter.format) &&
-        (!q || matchPlugin(p, q, input.legacyExtension, pluginTags(p, tagState))),
+      base: pluginBase,
       tags: tagsOfPlugin,
-      favorite: (p) => isFavoritePlugin(p, tagState),
       title: (p) => p.name,
       headings: (items) =>
         groupPluginsByMaker(items).map(([maker, makerPlugins]) => ({
@@ -286,7 +312,63 @@ export function buildDrawerTree(input: {
     makerChips,
   );
 
-  return { patches, plugins, flat };
+  return {
+    favorites: buildFavorites(
+      { items: input.patches.filter((p) => isFavoritePatch(p, tagState)), base: patchBase },
+      { items: input.plugins.filter((p) => isFavoritePlugin(p, tagState)), base: pluginBase },
+      input.favoritesSort ?? 'name',
+      tagState,
+    ),
+    patches,
+    plugins,
+    flat,
+  };
+}
+
+/** The Favourites tab: the starred patches and plugins in one grid, in the
+    order chosen (`orderFavorites`), then narrowed by the search and format.
+    Ordered before narrowing, so a search shows the same favourites in the
+    same order, just fewer of them. */
+function buildFavorites(
+  patches: Matching<Patch>,
+  plugins: Matching<PluginInfo>,
+  sort: FavoritesSort,
+  tagState: DrawerTagState,
+): FavoritesBar {
+  type Entry = { item: FavoriteItem; title: string; shown: boolean };
+  const listed: Entry[] = [
+    ...patches.items.map((patch): Entry => ({
+      item: { kind: 'patch', id: patch.id, patch, key: favoriteKey({ kind: 'patch', patch }) },
+      title: patchTitle(patch),
+      shown: patches.base(patch),
+    })),
+    ...plugins.items.map((plugin): Entry => ({
+      item: {
+        kind: 'plugin',
+        id: plugin.id,
+        plugin,
+        key: favoriteKey({ kind: 'plugin', plugin }),
+      },
+      title: plugin.name,
+      shown: plugins.base(plugin),
+    })),
+  ];
+  // Two copies of one plugin (same name and format, different folders) are
+  // one favourite: the star is on the identity, so the first copy stands in.
+  const seen = new Set<string>();
+  const all = listed.filter((a) => !seen.has(a.item.key) && seen.add(a.item.key));
+  const keys = orderFavorites(
+    all.map((a) => a.item.key),
+    all.map((a) => a.title),
+    sort,
+    tagState,
+  );
+  const byKey = new Map(all.map((a) => [a.item.key, a]));
+  const items = keys
+    .map((k) => byKey.get(k)!)
+    .filter((a) => a.shown)
+    .map((a) => a.item);
+  return { key: 'favorites', count: items.length, total: all.length, items, keys };
 }
 
 /** How many of a bar's items the drawer draws at once: a few rows past the
@@ -345,10 +427,12 @@ export function drawnThrough<T extends { id: string }>(
   return through;
 }
 
-/** Which bar shows open — always one. The stored choice
-    (`AppSettings.drawerOpenBar`) when there is one; before the user has
-    chosen, Patches when there are any and Plugins otherwise. */
-export function resolveOpenBar(stored: DrawerBarKey | null, tree: DrawerTree): DrawerBarKey {
+/** Which tab shows open — always one. The stored choice
+    (`AppSettings.drawerOpenBar`) when there is one, except Favourites with
+    nothing starred, which has no tab; before the user has chosen, Patches
+    when there are any and Plugins otherwise. */
+export function resolveOpenBar(stored: DrawerTabKey | null, tree: DrawerTree): DrawerTabKey {
+  if (stored === 'favorites' && tree.favorites.total === 0) stored = null;
   if (stored !== null) return stored;
   return tree.patches.total > 0 ? 'patches' : 'plugins';
 }

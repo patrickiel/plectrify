@@ -3,11 +3,7 @@
   import Tone3000Logo from './Tone3000Logo.svelte';
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import type { DrawerPluginSize } from '../../lib/engine/types';
-  import {
-    DRAWER_PICTURE_HEIGHTS,
-    PATCH_TILE_MIN_WIDTH_CAP,
-    TONE_PHOTO_ASPECT,
-  } from '../drawer/drawerPicture';
+  import { patchCoverBox } from '../drawer/drawerPicture';
 
   /**
    * The drawer's way into TONE3000.
@@ -41,10 +37,9 @@
     /** Flash the tile — the drawer's reveal, asked for by the empty rack when
         it is clicked. Same pulse a freshly installed package's tile gets. */
     revealed?: boolean;
-    /** The drawer's size. The card is exactly as wide as a TONE3000 patch
-        tile beside it (its photo's width at this size, PatchTile's `media`)
-        and as tall as the row; at small, where tiles are names only, it is a
-        one-line strip. */
+    /** The drawer's size. The card is exactly the size of the patch tiles
+        beside it (`patchCoverBox`); at small, where tiles are names only, it
+        is a one-line strip. */
     size?: DrawerPluginSize;
   }
 
@@ -57,13 +52,8 @@
     size = 'medium',
   }: Props = $props();
 
-  const pictureHeight = $derived(DRAWER_PICTURE_HEIGHTS[size]);
-  const compact = $derived(pictureHeight === undefined);
-  const width = $derived(
-    pictureHeight === undefined
-      ? undefined
-      : Math.max(Math.round(pictureHeight * TONE_PHOTO_ASPECT), PATCH_TILE_MIN_WIDTH_CAP),
-  );
+  const box = $derived(patchCoverBox(size));
+  const compact = $derived(box === undefined);
 
   const draggable = $derived(namPluginId !== undefined);
 
@@ -83,14 +73,15 @@
 <button
   type="button"
   class={[
-    't3k-tile group relative flex min-w-0 flex-none rounded-lg border border-dashed border-ink/25 bg-transparent text-left transition-colors hover:border-solid hover:border-accent/60 hover:bg-control-hover',
+    't3k-tile group relative flex min-w-0 flex-none rounded-xl border border-dashed border-ink/25 bg-transparent text-left transition-colors hover:border-solid hover:border-accent/60 hover:bg-control-hover',
     compact
       ? 'items-center gap-2 py-1 pr-3 pl-1.5'
-      : 'flex-col items-center justify-center gap-2 self-stretch px-3 py-4 text-center',
+      : 'flex-col items-center justify-center gap-2 px-3 py-4 text-center',
     draggable ? 'cursor-grab' : 'cursor-pointer',
     revealed && 'animate-reveal-pulse',
   ]}
-  style:width={width === undefined ? undefined : `${width}px`}
+  style:width={box && `${box.width}px`}
+  style:height={box && `${box.height}px`}
   {draggable}
   ondragstart={startDrag}
   ondragend={onDragEnd}

@@ -31,13 +31,17 @@ export interface TooltipOptions {
   positionFrom?: string;
   /** A picture shown above the text — the drawer's preview of a plugin's
       editor on its chip. A `data:` or same-origin URL; it is laid out in a
-      fixed box so the panel can be placed before it has decoded. */
+      box of its own so the panel can be placed before it has decoded. */
   image?: string;
+  /** The picture's size in pixels, when known: the box then takes its shape
+      rather than letterboxing it in a fixed one. */
+  imageSize?: { width: number; height: number };
 }
 
 export interface ActiveTooltip {
   text: string;
   image?: string;
+  imageSize?: { width: number; height: number };
   /** The hovered element; also the identity behind "is this tooltip mine?". */
   anchor: HTMLElement;
   /** What the panel is placed against — the anchor unless `positionFrom`
@@ -90,6 +94,7 @@ export function tooltip(
     const describe = (): ActiveTooltip => ({
       text: label,
       image: options.image,
+      imageSize: options.imageSize,
       anchor: node,
       positionAnchor:
         (options.positionFrom ? node.closest<HTMLElement>(options.positionFrom) : null) ?? node,

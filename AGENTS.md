@@ -1102,13 +1102,15 @@ between two lanes; no lane can be emptied or born by one. The TS mirror is
 `moveModuleInRack`/`moveSlot`.
 
 **The drawer's headings are automatic; tags are the user's** (`drawerGroups.ts`,
-`ui/src/lib/engine/drawerTags.ts`, `features/drawer/drawerTree.ts`). Two tabs,
-Patches and Plugins, in the drawer's lid (`AppSettings.drawerOpenBar` keeps the
-open one), beside the search and a view menu (`DrawerViewMenu`: size, plugin
-type, rescan, skipped plugins, Edit tags), which wears an amber dot while a
-plugin type is chosen or plugins were skipped. The row under the lid holds the
-chips and, while filtered, how many of the open tab's items show, with Clear filters. A search
-reads one tab at a time, so the other tab carries a count of its matches. The
+`ui/src/lib/engine/drawerTags.ts`, `features/drawer/drawerTree.ts`). Tabs in the
+lid (`AppSettings.drawerOpenBar` keeps the open one): Favourites, starred
+patches and plugins mixed, there only while anything is starred (A–Z, recently
+starred via `favoriteOrder`, or dragged into `favoriteCustomOrder`); Patches;
+Plugins, which carries rescan and skipped. Beside them the search and a view
+menu (`DrawerViewMenu`: size, that order, plugin type, tag chips, Edit tags). The row under the lid
+holds the chips, off by default (`drawerTagRow`), and while filtered how many
+items show, with Clear filters. A search reads one tab at a time, so the others
+carry a count of their matches. The
 TONE3000 card is the first card on the Patches tab in every state, search
 included, because TONE3000 ask for a path to their catalogue wherever their
 tones appear. Patches
@@ -1125,7 +1127,7 @@ once. **Categories became tags without a migration**: a patch with no
 its one tag, and its first tag edit writes an entry, empty included, so the
 category never comes back. Nothing writes `Patch.category` any more. A plugin also carries its maker as an automatic tag (`makerTagNames`: makers with a heading), never stored. A search or
 a chosen chip flattens a tab into one A–Z grid. Ctrl/⌘-clicked tags combine with OR and are kept per tab,
-as are the tags themselves (rename and delete act on one kind); Favourites is shared. The
+as are the tags themselves (rename and delete act on one kind). The
 patch menu on a module card uses the same `patchGroups`, so the two cannot disagree.
 
 **Hiding a plugin** takes it out of the drawer and nothing else
@@ -1160,9 +1162,8 @@ SDK headers, still in the OS, and needing no Screen Recording permission for
 the process's own window) with NSView caching as the fallback. Blank captures
 (`PluginThumbnailStore::looksBlank`) are discarded, and JUCE's generic
 parameter panel is never captured — it looks the same for every plugin. Each
-drawer plugin entry has a picture button (shown on hover/focus, a sibling of the
-draggable entry so pressing it never starts a drag) whose menu captures the
-editor, lets the user choose an image file (the engine's dialog: the page names
+drawer plugin's picture menu (a button on a small chip, Picture… in a tile's ⋯
+menu) captures the editor, lets the user choose an image file (the engine's dialog: the page names
 no path) or removes the picture (issue #84). Those name a *plugin*
 (`pluginId`), not a module, since the plugin need not be in the rack: a capture
 from there is a one-plugin run of the batch below (`ThumbnailBatch::requested`),
@@ -1187,8 +1188,7 @@ at its own size however small it is drawn, which with 300 plugins came to about
 200 MB. The store keeps smaller copies beside each picture
 (`PluginThumbnailStore::copyHeights`, made on store, or on first load for older
 pictures), and each tile is a plain `loading="lazy"` image of the shortest copy
-that covers its device pixels, reserving its width from the size the event
-carried. What the browser keeps decoded after a scroll is a cache it releases
+that covers its device pixels. What the browser keeps decoded after a scroll is a cache it releases
 under memory pressure, so the page does not unload pictures far from view. Two heavier versions were measured first and dropped: copies made in
 the page (held memory, stalled scrolling) and copies sent as data URLs (the page
 held every picture's bytes whether shown or not).
@@ -1211,13 +1211,12 @@ plugin's editor. Whether it shows is Settings → Rack pictures first
 and only at `perModule`, the default, does the card's own choice count —
 `RackModule.picture`, Show or Hide in the module menu, absent = Show and only
 `hide` written, saved with the card's look in rigs, sessions, host state and
-patches, read through `asModulePicture`. **Patch tiles in the drawer show it too** (issue #90),
-and are built like the drawer's plugin tiles: the title, then the picture edge
-to edge, then one line naming the plugin (a TONE3000 tile shows the tone's
-photo and its credit instead). The picture comes from the patch's plugin by
-the same name + format, under the same rule — the patch's own Picture choice,
-overridden by Rack pictures — and with none the tile keeps a placeholder, as a
-plugin tile does. There is no knob preview any more. Every picture in the
+patches, read through `asModulePicture`. **Drawer tiles show it too** (issue #90), patch and
+plugin alike, drawn like a card's cover: the picture fills the tile, the title
+and one line (a patch's plugin; a TONE3000 tone's photo and credit) on its
+scrim, one box per size (`patchCoverBox`), a ⋯ menu and the star in the corner
+(`TileCorner`). A patch's picture is its plugin's by name + format, under the same rule — the patch's own Picture choice,
+overridden by Rack pictures — and with none the tile keeps a placeholder. There is no knob preview any more. Every picture in the
 drawer is one height per size (`DRAWER_PICTURE_HEIGHTS`, `drawerPicture.ts`),
 chosen by the S/M/L/XL switch in the drawer's view menu, beside the
 plugin-type switch; Small is names only on every patch tile. An override leaves those choices

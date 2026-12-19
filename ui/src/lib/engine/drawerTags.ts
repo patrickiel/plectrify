@@ -1,5 +1,7 @@
 import { pluginFormatOf, type PluginFormat } from './legacyPlugins';
-import type { AppSettings, Patch, PluginInfo } from './types';
+import type { AppSettings, FavoritesSort, Patch, PluginInfo } from './types';
+
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 /**
  * Tags and favourites: the drawer's personal layer.
@@ -27,7 +29,12 @@ import type { AppSettings, Patch, PluginInfo } from './types';
 /** The stored half: what `AppSettings` carries. */
 export type DrawerTagState = Pick<
   AppSettings,
-  'patchTags' | 'pluginTags' | 'favoritePatches' | 'favoritePlugins'
+  | 'patchTags'
+  | 'pluginTags'
+  | 'favoritePatches'
+  | 'favoritePlugins'
+  | 'favoriteOrder'
+  | 'favoriteCustomOrder'
 >;
 
 export const EMPTY_TAG_STATE: DrawerTagState = {
@@ -35,6 +42,8 @@ export const EMPTY_TAG_STATE: DrawerTagState = {
   pluginTags: {},
   favoritePatches: [],
   favoritePlugins: [],
+  favoriteOrder: [],
+  favoriteCustomOrder: [],
 };
 
 /** How long a tag may be. A chip, not a description. */
@@ -93,6 +102,15 @@ export function isFavoritePlugin(
 export type TagSubject =
   | { kind: 'patch'; patch: Pick<Patch, 'id' | 'category'> }
   | { kind: 'plugin'; plugin: Pick<PluginInfo, 'name' | 'format'> };
+
+/** A favourite's name in `favoriteOrder` and `favoriteCustomOrder`, which
+    hold patches and plugins in one list: the kind, then the key the kind's
+    own list uses. */
+export function favoriteKey(subject: TagSubject): string {
+  return subject.kind === 'patch'
+    ? `patch:${subject.patch.id}`
+    : `plugin:${pluginTagKey(subject.plugin)}`;
+}
 
 export function tagsOf(subject: TagSubject, state: DrawerTagState): string[] {
   return subject.kind === 'patch'
@@ -164,9 +182,72 @@ export function setFavorite(
 ): Partial<DrawerTagState> {
   const toggle = (list: string[], key: string) =>
     on ? (list.includes(key) ? list : [...list, key]) : list.filter((k) => k !== key);
+  const key = favoriteKey(subject);
+  // Starring appends to the one list both kinds share, which is what
+  // "Recently starred" reads; the custom order only ever loses a key here —
+  // something starred later joins it at the end (see `orderFavorites`).
+  const order = {
+    favoriteOrder: toggle(state.favoriteOrder, key),
+    favoriteCustomOrder: on
+      ? state.favoriteCustomOrder
+      : state.favoriteCustomOrder.filter((k) => k !== key),
+  };
   return subject.kind === 'patch'
-    ? { favoritePatches: toggle(state.favoritePatches, subject.patch.id) }
-    : { favoritePlugins: toggle(state.favoritePlugins, pluginTagKey(subject.plugin)) };
+    ? { favoritePatches: toggle(state.favoritePatches, subject.patch.id), ...order }
+    : { favoritePlugins: toggle(state.favoritePlugins, pluginTagKey(subject.plugin)), ...order };
+}
+
+/** Favourites in the chosen order. `keys` are the items' `favoriteKey`s and
+    `names` their titles, both in the same (any) order; what comes back is
+    those keys reordered.
+
+    - `name`: A–Z, the default — what plugin browsers do, and how the other
+      two tabs read.
+    - `starred`: most recently starred first, by `favoriteOrder`. Anything
+      starred before that list existed counts as oldest, A–Z among itself.
+    - `custom`: the user's dragged order; whatever it does not name yet
+      (starred since, or never dragged) follows it in the order starred, so
+      a new favourite lands at the end, where a bookmark bar puts one. */
+export function orderFavorites(
+  keys: readonly string[],
+  names: readonly string[],
+  sort: FavoritesSort,
+  state: Pick<DrawerTagState, 'favoriteOrder' | 'favoriteCustomOrder'>,
+): string[] {
+  const nameOf = new Map(keys.map((k, i) => [k, names[i]]));
+  const byName = (a: string, b: string) => nameCollator.compare(nameOf.get(a)!, nameOf.get(b)!);
+  const starred = new Map(state.favoriteOrder.map((k, i) => [k, i]));
+  const starredAt = (k: string) => starred.get(k) ?? -1;
+  const sorted = [...keys];
+  if (sort === 'name') return sorted.sort(byName);
+  if (sort === 'starred') return sorted.sort((a, b) => starredAt(b) - starredAt(a) || byName(a, b));
+  const placed = new Map(state.favoriteCustomOrder.map((k, i) => [k, i]));
+  return sorted.sort((a, b) => {
+    const pa = placed.get(a);
+    const pb = placed.get(b);
+    if (pa !== undefined && pb !== undefined) return pa - pb;
+    if (pa !== undefined) return -1;
+    if (pb !== undefined) return 1;
+    return starredAt(a) - starredAt(b) || byName(a, b);
+  });
+}
+
+/** The custom order after dropping `key` beside `target` (before it, or
+    after when `after`), in `keys` — every favourite in the order shown, not
+    just the ones a search left on screen, so a drop while searching moves
+    one item and leaves the rest where they were. */
+export function moveFavorite(
+  keys: readonly string[],
+  key: string,
+  target: string,
+  after: boolean,
+): string[] {
+  if (key === target) return [...keys];
+  const rest = keys.filter((k) => k !== key);
+  const at = rest.indexOf(target);
+  if (at < 0) return [...keys];
+  rest.splice(after ? at + 1 : at, 0, key);
+  return rest;
 }
 
 /** How many of the drawer's items carry each tag in use. */

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { ArrowClockwiseIcon, SlidersHorizontalIcon, TagIcon, WarningIcon } from 'phosphor-svelte';
-  import type { BlacklistedPlugin, DrawerPluginSize } from '../../lib/engine/types';
+  import { SlidersHorizontalIcon, TagIcon } from 'phosphor-svelte';
+  import type { DrawerPluginSize, FavoritesSort } from '../../lib/engine/types';
   import Popover from '../../lib/components/Popover.svelte';
+  import MenuCheckbox from '../../lib/components/MenuCheckbox.svelte';
   import RowButton from '../../lib/components/RowButton.svelte';
   import SegmentedControl from '../../lib/components/SegmentedControl.svelte';
   import { tooltip } from '../../lib/components/tooltip.svelte';
@@ -9,14 +10,16 @@
 
   /**
    * The drawer's view menu: everything about how the drawer looks and what it
-   * knows that is set once and then left alone — card size, plugin type, a
-   * rescan, the plugins the last scan skipped, and renaming or deleting tags.
+   * knows that is set once and then left alone — card size, the Favourites
+   * tab's order (while it is open), plugin type, whether the tag chips show,
+   * and renaming or deleting tags.
    *
    * Behind one button so that the header keeps only what is used every time
-   * the drawer is open (the Patches/Plugins tabs, the search and TONE3000).
-   * Two of these change what the drawer shows without being visible from the
-   * list, so the button wears an amber dot while either is in effect: a
-   * plugin type other than All, and skipped plugins nobody has looked at.
+   * the drawer is open (the tabs and the search). The rescan and the skipped
+   * plugins are not here: they sit in the Plugins tab itself (`DrawerShelf`).
+   * A plugin type other than All changes what the drawer shows without being
+   * visible from the list, so the button wears an amber dot while one is
+   * chosen.
    */
   interface Props {
     size: DrawerPluginSize;
@@ -29,32 +32,19 @@
       legacyExtension: string;
       onSelect: (value: DrawerFormatFilter) => void;
     };
-    blacklisted: BlacklistedPlugin[];
-    onManageBlacklist: () => void;
-    scanLabel: string;
-    scanning: boolean;
-    onScan: () => void;
     /** Undefined while there are no tags to edit. */
     onEditTags?: () => void;
+    /** Whether the drawer shows its row of tag chips. */
+    tagRow: { value: boolean; onChange: (value: boolean) => void };
+    /** The Favourites tab's order, offered while that tab is open. */
+    favoritesOrder?: { value: FavoritesSort; onSelect: (sort: FavoritesSort) => void };
   }
 
-  let {
-    size,
-    onSelectSize,
-    formatToggle,
-    blacklisted,
-    onManageBlacklist,
-    scanLabel,
-    scanning,
-    onScan,
-    onEditTags,
-  }: Props = $props();
+  let { size, onSelectSize, formatToggle, onEditTags, tagRow, favoritesOrder }: Props = $props();
 
   let open = $state(false);
 
-  const flagged = $derived(
-    blacklisted.length > 0 || (formatToggle !== undefined && formatToggle.value !== 'all'),
-  );
+  const flagged = $derived(formatToggle !== undefined && formatToggle.value !== 'all');
 </script>
 
 <Popover bind:open maxHeight={360} gap={6} ariaHasPopup="menu" panelClass="w-64">
@@ -67,7 +57,7 @@
         isOpen && 'bg-[var(--chrome-control-selected-bg)] text-ink',
       ]}
       aria-label={flagged ? 'View options — something needs a look' : 'View options'}
-      {@attach tooltip('Size, plugin type, rescan, tags', { placement: 'bottom' })}
+      {@attach tooltip('Size, order, plugin type, tags', { placement: 'bottom' })}
     >
       <SlidersHorizontalIcon size={15} weight="bold" aria-hidden="true" />
       {#if flagged}
@@ -92,6 +82,22 @@
         ]}
       />
     </div>
+    {#if favoritesOrder}
+      <div class="flex items-center justify-between gap-3 px-1">
+        <span class="text-xs text-muted">Order</span>
+        <SegmentedControl
+          label="Favourites order"
+          value={favoritesOrder.value}
+          onSelect={favoritesOrder.onSelect}
+          tipPlacement="bottom"
+          options={[
+            { value: 'name', label: 'A–Z', tip: 'By name' },
+            { value: 'starred', label: 'Recent', tip: 'Most recently starred first' },
+            { value: 'custom', label: 'Custom', tip: 'Your own order: drag tiles into place' },
+          ]}
+        />
+      </div>
+    {/if}
     {#if formatToggle}
       <div class="flex items-center justify-between gap-3 px-1">
         <span class="text-xs text-muted">Plugins</span>
@@ -113,6 +119,9 @@
       </div>
     {/if}
     <div class="flex flex-col border-t border-[var(--edge-hair)] pt-1.5" role="menu">
+      <!-- Off until the user asks for it: the row is for someone who has
+           started tagging, and a card's own menu is where tags are added. -->
+      <MenuCheckbox checked={tagRow.value} label="Show tag filters" onChange={tagRow.onChange} />
       {#if onEditTags}
         <RowButton
           role="menuitem"
@@ -125,36 +134,6 @@
         >
           <TagIcon size={14} aria-hidden="true" />
           <span class="flex-1 truncate">Edit tags…</span>
-        </RowButton>
-      {/if}
-      <RowButton
-        role="menuitem"
-        dense
-        class="gap-2 text-[.8rem]"
-        disabled={scanning}
-        onclick={() => {
-          open = false;
-          onScan();
-        }}
-      >
-        <ArrowClockwiseIcon size={14} aria-hidden="true" />
-        <span class="flex-1 truncate">{scanning ? 'Scanning…' : scanLabel}</span>
-      </RowButton>
-      {#if blacklisted.length > 0}
-        <RowButton
-          role="menuitem"
-          dense
-          class="gap-2 text-[.8rem] text-hot"
-          onclick={() => {
-            open = false;
-            onManageBlacklist();
-          }}
-        >
-          <WarningIcon size={14} weight="fill" aria-hidden="true" />
-          <span class="flex-1 truncate"
-            >{blacklisted.length}
-            {blacklisted.length === 1 ? 'plugin' : 'plugins'} skipped…</span
-          >
         </RowButton>
       {/if}
     </div>

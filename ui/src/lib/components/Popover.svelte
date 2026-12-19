@@ -59,6 +59,10 @@
     /** Open above the trigger when there's room (a trigger docked over its
         content, where dropping down would cover it); falls back to below. */
     preferUp?: boolean;
+    /** Which of the trigger's edges the panel lines up with: its left
+        (`start`, the default) or its right (`end`, for a trigger in a
+        top-right corner, so the panel hangs back over what it belongs to). */
+    align?: 'start' | 'end';
     /** Extra panel classes (e.g. a fixed width like `w-56`). */
     panelClass?: string;
     ariaHasPopup?: 'listbox' | 'menu' | 'dialog';
@@ -77,6 +81,7 @@
     gap = 0,
     matchTriggerWidth = false,
     preferUp = false,
+    align = 'start',
     panelClass = '',
     ariaHasPopup = 'listbox',
     onOpen,
@@ -95,7 +100,15 @@
   // `maxHeight` is the prop clamped to the space on the chosen side, so a
   // trigger low in the window gets a shorter, scrolling panel instead of one
   // clipped by the window edge.
-  let placement = $state({ left: 0, top: 0, bottom: 0, width: 0, flipUp: false, maxHeight: 0 });
+  let placement = $state({
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: 0,
+    flipUp: false,
+    maxHeight: 0,
+  });
 
   // Move the fixed-position panel to <body>. An ancestor with a transform,
   // filter or backdrop-filter otherwise becomes the containing block for
@@ -116,9 +129,12 @@
   // horizontal counterpart of the flip-up above. The panel's width is only
   // knowable once it exists, hence doing this from the attachment; it runs
   // before the browser paints, so the corrected position is the first one seen.
+  // An end-aligned panel is placed here for the same reason: its left edge is
+  // the trigger's right edge less a width nothing knew before.
   function clampIntoViewport(node: HTMLElement) {
+    const wanted = align === 'end' ? placement.right - node.offsetWidth : placement.left;
     const rightmost = window.innerWidth - node.offsetWidth - VIEWPORT_MARGIN;
-    const left = Math.min(placement.left, Math.max(VIEWPORT_MARGIN, rightmost));
+    const left = Math.max(VIEWPORT_MARGIN, Math.min(wanted, rightmost));
     if (left !== placement.left) placement = { ...placement, left };
   }
 
@@ -132,6 +148,7 @@
     const available = (flipUp ? r.top : spaceBelow) - gap - VIEWPORT_MARGIN;
     placement = {
       left: r.left,
+      right: r.right,
       top: r.bottom + gap,
       bottom: window.innerHeight - r.top + gap,
       width: r.width,
@@ -259,7 +276,8 @@
     class="fixed z-80 flex flex-col overflow-hidden rounded-md border border-ink/20 bg-menu/95 shadow-panel backdrop-blur-xl {panelClass}"
     style:left="0"
     style:translate="{placement.left}px 0"
-    style:transform-origin={placement.flipUp ? 'bottom left' : 'top left'}
+    style:transform-origin="{placement.flipUp ? 'bottom' : 'top'}
+    {align === 'end' ? 'right' : 'left'}"
     style:top={placement.flipUp ? 'auto' : `${placement.top}px`}
     style:bottom={placement.flipUp ? `${placement.bottom}px` : 'auto'}
     style:min-width={matchTriggerWidth ? `${placement.width}px` : undefined}

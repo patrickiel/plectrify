@@ -236,12 +236,28 @@
   let insertDrawerSunk = $state(false);
   let sinkDrawerTimer = 0;
 
-  function startInsertDrag(payload: { pluginId: string; patchId?: string; tone3000?: boolean }) {
+  function startInsertDrag({
+    holdDrawer,
+    ...payload
+  }: {
+    pluginId: string;
+    patchId?: string;
+    tone3000?: boolean;
+    holdDrawer?: boolean;
+  }) {
     rackDrag = { kind: 'insert', ...payload };
     clearTimeout(sinkDrawerTimer);
+    // A drag in the Favourites tab's custom order may only be moving a tile
+    // within it, so the drawer stays until the drag leaves it (releaseDrawer).
+    if (holdDrawer) return;
     sinkDrawerTimer = window.setTimeout(() => {
       if (rackDrag?.kind === 'insert') insertDrawerSunk = true;
     }, 50);
+  }
+
+  /** A held drag (above) has left the drawer for the rack: lower it now. */
+  function releaseDrawer() {
+    if (rackDrag?.kind === 'insert') insertDrawerSunk = true;
   }
 
   /** Each plugin's patches, under the same automatic headings as the drawer
@@ -2367,6 +2383,8 @@
               onSetCollapsed={(c) => onSetAppSettings({ drawerCollapsed: c })}
               openBar={appSettings.drawerOpenBar}
               onSetOpenBar={(bar) => onSetAppSettings({ drawerOpenBar: bar })}
+              tagRow={appSettings.drawerTagRow}
+              onSetTagRow={(shown) => onSetAppSettings({ drawerTagRow: shown })}
               tagState={appSettings}
               onSetTagState={(change) => onSetAppSettings(change)}
               pluginSize={appSettings.drawerPluginSize}
@@ -2376,6 +2394,9 @@
               maxHeight={drawerMaxHeight}
               lowered={insertDrawerSunk}
               onDragStart={startInsertDrag}
+              onReleaseDrawer={releaseDrawer}
+              favoritesSort={appSettings.favoritesSort}
+              onSetFavoritesSort={(sort) => onSetAppSettings({ favoritesSort: sort })}
               onDragEnd={endRackDrag}
               onRenamePatch={(patchId, name) => engine.renamePatch(patchId, name)}
               onSetPatchLook={(patchId, look) => engine.setPatchLook(patchId, look)}

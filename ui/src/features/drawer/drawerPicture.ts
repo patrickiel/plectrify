@@ -53,41 +53,34 @@ export const DRAWER_PICTURE_HEIGHTS: Record<DrawerPluginSize, number | undefined
 /** The patch tiles' picture heights: the drawer's (see above). */
 export const PATCH_PICTURE_HEIGHTS = DRAWER_PICTURE_HEIGHTS;
 
-/** The medium height, what `patchPictureWidth` assumes when given none. */
-export const PATCH_PICTURE_HEIGHT_PX = DRAWER_PICTURE_HEIGHTS.medium!;
-
-/** The narrowest cap on a patch tile's width, in CSS pixels — a plugin
-    tile's widest at medium. A tile may grow to it past its picture's own
-    width so the line under the picture stays whole; the picture then covers
-    the wider box. */
+/** The narrowest a drawer tile is, in CSS pixels. Enough for a title and a TONE3000 credit to read on one line each. */
 export const PATCH_TILE_MIN_WIDTH_CAP = 176;
 
 /** A TONE3000 tile's photo is drawn at this shape: their artwork is a wide
     photograph, and the engine sends no size for it. */
 export const TONE_PHOTO_ASPECT = 16 / 9;
 
-/** How many times its height a patch tile's picture may be wide. A tile is a
-    preview beside a row of others; past this a banner-shaped picture is
-    cropped to its middle rather than making the tile as wide as the drawer. */
-export const PATCH_PICTURE_MAX_ASPECT = 2;
-
-/** The widest a patch tile draws its picture at the medium height. */
-export const PATCH_PICTURE_MAX_WIDTH_PX = PATCH_PICTURE_HEIGHT_PX * PATCH_PICTURE_MAX_ASPECT;
+/** How much taller a patch tile is than the drawer's picture height: the band
+    its caption (title and credit) is laid over. The picture runs behind the
+    caption on a scrim, so what shows above it is as tall as every other
+    picture in the drawer at this size. */
+export const PATCH_COVER_CAPTION_PX = 44;
 
 /**
- * How wide a patch tile draws its plugin's picture at `height`: the picture's
- * own proportions, kept within the range the card and the plugin tiles keep
- * (`minAspect`–`maxAspect`) and never wider than `PATCH_PICTURE_MAX_ASPECT`
- * times the height. A picture whose size the engine did not send is taken for
- * an editor capture's 3:2.
+ * The box a drawer tile — patch or plugin — fills at the drawer's `size`, in
+ * CSS pixels, or undefined at small, which is names only. Every tile is this one size,
+ * whatever picture it shows, so a row of them lines up: as wide as a tone's
+ * photo at the drawer's picture height (and never narrower than
+ * `PATCH_TILE_MIN_WIDTH_CAP`), as tall as that height plus the caption band.
+ * The TONE3000 browse tile beside them takes the same width.
  */
-export function patchPictureWidth(
-  size: PictureSize | undefined,
-  minAspect: number,
-  maxAspect: number,
-  height = PATCH_PICTURE_HEIGHT_PX,
-): number {
-  const aspect = size && size.height > 0 ? size.width / size.height : 3 / 2;
-  const kept = Math.min(maxAspect, PATCH_PICTURE_MAX_ASPECT, Math.max(minAspect, aspect));
-  return Math.round(height * kept);
+export function patchCoverBox(
+  size: DrawerPluginSize,
+): { width: number; height: number } | undefined {
+  const height = PATCH_PICTURE_HEIGHTS[size];
+  if (height === undefined) return undefined;
+  return {
+    width: Math.max(PATCH_TILE_MIN_WIDTH_CAP, Math.round(height * TONE_PHOTO_ASPECT)),
+    height: height + PATCH_COVER_CAPTION_PX,
+  };
 }

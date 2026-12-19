@@ -498,6 +498,12 @@ export type DrawerPluginSize = 'small' | 'medium' | 'large' | 'xlarge';
 
 /** The module drawer's two bars. */
 export type DrawerBarKey = 'patches' | 'plugins';
+/** A tab of the drawer: one of the two bars, or Favourites, which mixes the
+    patches and plugins the user starred and shows only while there are any. */
+export type DrawerTabKey = 'favorites' | DrawerBarKey;
+
+/** How the Favourites tab is ordered (see `orderFavorites`). */
+export type FavoritesSort = 'name' | 'starred' | 'custom';
 
 /** Whether module cards show their picture (issue #84): each card's own
     choice, or every card's picture shown or hidden whatever the card says. */
@@ -521,12 +527,17 @@ export interface AppSettings {
       stays visible so edit mode keeps its way back in; the stored height is
       untouched, so expanding restores the drawer as it was. */
   drawerCollapsed: boolean;
-  /** Which of the drawer's two bars is open — Patches or Plugins, one at a
-      time, and never neither. `null` until the user first chooses, which
-      opens Patches when there are any. Replaces
+  /** Which of the drawer's tabs is open — Favourites, Patches or Plugins, one
+      at a time, and never none. `null` until the user first chooses, which
+      opens Patches when there are any; Favourites stored while nothing is
+      starred any more reads the same way. Replaces
       `drawerOpenSections`, the many-at-once accordion of category headings,
       which is read once into this (see normalizeAppSettings). */
-  drawerOpenBar: DrawerBarKey | null;
+  drawerOpenBar: DrawerTabKey | null;
+  /** Whether the drawer shows its tag row — the chips that filter the open
+      tab by tag. Off by default: tags are found from a card's menu, and the
+      row is for someone who has started using them. */
+  drawerTagRow: boolean;
   /** The user's own tags, per patch id: the drawer's filter chips (see
       drawerTags.ts). A patch with no entry answers with its old `category`
       as its one tag; an empty list means the user removed them all. */
@@ -540,6 +551,16 @@ export interface AppSettings {
   /** Starred plugins, by `pluginTagKey`. Hiding a plugin wins over starring
       it: a hidden plugin is out of the drawer, Favourites included. */
   favoritePlugins: string[];
+  /** Every favourite, patches and plugins in one list (`favoriteKey`), in
+      the order starred: what "Recently starred" reads, since the two lists
+      above cannot say which of a patch and a plugin came first. */
+  favoriteOrder: string[];
+  /** The order the user dragged the Favourites tab into, by the same keys.
+      Empty until they do; a favourite it does not name follows it. */
+  favoriteCustomOrder: string[];
+  /** How the Favourites tab is ordered: A–Z (the default), most recently
+      starred first, or the user's own (`favoriteCustomOrder`). */
+  favoritesSort: FavoritesSort;
   /** How large the drawer draws its plugins: `small` is the text chip (with
       the plugin's picture beside the name when it has one), `medium`,
       `large` and `xlarge` are tiles led by the picture, as wide as it is. `medium` is the default.

@@ -91,10 +91,14 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   drawerHeight: 248,
   drawerCollapsed: false,
   drawerOpenBar: null,
+  drawerTagRow: false,
   patchTags: {},
   pluginTags: {},
   favoritePatches: [],
   favoritePlugins: [],
+  favoriteOrder: [],
+  favoriteCustomOrder: [],
+  favoritesSort: 'name',
   drawerPluginSize: 'medium',
   rackPictures: 'perModule',
   rackBackground: 'none',
@@ -237,7 +241,7 @@ function sceneMap(value: unknown): Record<string, string> {
     chosen. */
 function openBar(candidate: Record<string, unknown> | null): AppSettings['drawerOpenBar'] {
   const stored = candidate?.drawerOpenBar;
-  if (stored === 'patches' || stored === 'plugins') return stored;
+  if (stored === 'favorites' || stored === 'patches' || stored === 'plugins') return stored;
   const legacy = Array.isArray(candidate?.drawerOpenSections)
     ? stringList(candidate.drawerOpenSections)
     : typeof candidate?.drawerOpenSection === 'string' && candidate.drawerOpenSection !== ''
@@ -387,10 +391,17 @@ export function normalizeAppSettings(value: unknown): AppSettings {
       : DEFAULT_APP_SETTINGS.drawerHeight,
     drawerCollapsed: bool(candidate?.drawerCollapsed, DEFAULT_APP_SETTINGS.drawerCollapsed),
     drawerOpenBar: openBar(candidate as Record<string, unknown> | null),
+    drawerTagRow: bool(candidate?.drawerTagRow, DEFAULT_APP_SETTINGS.drawerTagRow),
     patchTags: normalizeTagMap(candidate?.patchTags),
     pluginTags: normalizeTagMap(candidate?.pluginTags),
     favoritePatches: stringList(candidate?.favoritePatches),
     favoritePlugins: stringList(candidate?.favoritePlugins),
+    favoriteOrder: stringList(candidate?.favoriteOrder),
+    favoriteCustomOrder: stringList(candidate?.favoriteCustomOrder),
+    favoritesSort:
+      candidate?.favoritesSort === 'starred' || candidate?.favoritesSort === 'custom'
+        ? candidate.favoritesSort
+        : 'name',
     drawerPluginSize:
       (['small', 'medium', 'large', 'xlarge'] as const).find(
         (size) => size === candidate?.drawerPluginSize,

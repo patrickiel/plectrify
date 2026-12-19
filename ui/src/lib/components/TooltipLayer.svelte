@@ -18,6 +18,19 @@
 
   const active = $derived(activeTooltip());
 
+  /** The largest box a picture is shown in. */
+  const IMAGE_MAX = { width: 240, height: 160 };
+
+  /** The picture's box: its own shape scaled into `IMAGE_MAX` when its size
+      is known, so a wide editor is not floated in empty bands above and
+      below; the whole box otherwise. */
+  const imageBox = $derived.by(() => {
+    const size = active?.imageSize;
+    if (!size || size.width <= 0 || size.height <= 0) return IMAGE_MAX;
+    const scale = Math.min(IMAGE_MAX.width / size.width, IMAGE_MAX.height / size.height);
+    return { width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
+  });
+
   function clamp(value: number, max: number) {
     return Math.min(Math.max(value, EDGE), Math.max(EDGE, max));
   }
@@ -92,13 +105,15 @@
     {@attach place(active)}
   >
     {#if active.image}
-      <!-- A fixed box, contained: `place` measures the panel the moment it
-           mounts, before a data URL has decoded, so the image must not be
-           what gives the panel its size. -->
+      <!-- A box sized up front, contained: `place` measures the panel the
+           moment it mounts, before the image has decoded, so the image must
+           not be what gives the panel its size. -->
       <img
         src={active.image}
         alt=""
-        class="mx-auto mt-[.15rem] mb-[.3rem] block h-40 w-60 rounded-[3px] object-contain"
+        class="mx-auto mt-[.15rem] mb-[.3rem] block rounded-[3px] object-contain"
+        style:width="{imageBox.width}px"
+        style:height="{imageBox.height}px"
       />
     {/if}
     {active.text}

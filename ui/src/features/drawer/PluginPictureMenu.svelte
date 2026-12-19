@@ -93,6 +93,7 @@
         className,
       ]}
       draggable="false"
+      data-picture-menu
       aria-label="Picture of {pluginName}"
       {@attach tooltip('Picture')}
     >
@@ -116,7 +117,7 @@
         </span>
       {/if}
     </div>
-    <div class="flex flex-col" role="menu" aria-label="Picture of {pluginName}">
+    <div class="flex flex-col text-[.8rem]" role="menu" aria-label="Picture of {pluginName}">
       {#if canCapture}
         <RowButton
           role="menuitem"

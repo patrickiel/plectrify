@@ -5,8 +5,11 @@ import {
   cleanTag,
   deleteTag,
   EMPTY_TAG_STATE,
+  favoriteKey,
   isFavorite,
+  moveFavorite,
   normalizeTagMap,
+  orderFavorites,
   patchTags,
   pluginTagKey,
   pluginTags,
@@ -96,6 +99,63 @@ describe('editing one item', () => {
     expect(isFavorite(pluginSubject('Amp'), s)).toBe(false);
     s = apply(s, setFavorite(patchSubject('a'), false, s));
     expect(s.favoritePatches).toEqual([]);
+  });
+});
+
+describe('the order of favourites', () => {
+  it('records the order starred across both kinds, and forgets an unstarred one', () => {
+    let s = state({ favoriteCustomOrder: ['patch:a', 'plugin:vst3/Amp'] });
+    s = apply(s, setFavorite(patchSubject('a'), true, s));
+    s = apply(s, setFavorite(pluginSubject('Amp'), true, s));
+    s = apply(s, setFavorite(patchSubject('b'), true, s));
+    expect(s.favoriteOrder).toEqual(['patch:a', 'plugin:vst3/Amp', 'patch:b']);
+    s = apply(s, setFavorite(pluginSubject('Amp'), false, s));
+    expect(s.favoriteOrder).toEqual(['patch:a', 'patch:b']);
+    expect(s.favoriteCustomOrder).toEqual(['patch:a']);
+    expect(favoriteKey(pluginSubject('Amp', 'legacy'))).toBe('plugin:legacy/Amp');
+  });
+
+  const keys = ['patch:b', 'plugin:vst3/Amp', 'patch:a', 'patch:old'];
+  const names = ['Bright', 'Amp', 'Clean', 'Zed'];
+  const order = {
+    favoriteOrder: ['patch:a', 'plugin:vst3/Amp', 'patch:b'],
+    favoriteCustomOrder: [],
+  };
+
+  it('sorts A–Z by default', () => {
+    expect(orderFavorites(keys, names, 'name', order)).toEqual([
+      'plugin:vst3/Amp',
+      'patch:b',
+      'patch:a',
+      'patch:old',
+    ]);
+  });
+
+  it('puts the most recently starred first, and the unrecorded ones last', () => {
+    expect(orderFavorites(keys, names, 'starred', order)).toEqual([
+      'patch:b',
+      'plugin:vst3/Amp',
+      'patch:a',
+      'patch:old',
+    ]);
+  });
+
+  it('keeps the dragged order and lets the rest follow in the order starred', () => {
+    const custom = { ...order, favoriteCustomOrder: ['patch:b', 'gone', 'patch:old'] };
+    expect(orderFavorites(keys, names, 'custom', custom)).toEqual([
+      'patch:b',
+      'patch:old',
+      'patch:a',
+      'plugin:vst3/Amp',
+    ]);
+  });
+
+  it('moves one key beside another and leaves the rest alone', () => {
+    const all = ['a', 'b', 'c', 'd'];
+    expect(moveFavorite(all, 'd', 'b', false)).toEqual(['a', 'd', 'b', 'c']);
+    expect(moveFavorite(all, 'a', 'c', true)).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveFavorite(all, 'b', 'b', true)).toEqual(all);
+    expect(moveFavorite(all, 'b', 'nowhere', true)).toEqual(all);
   });
 });
 

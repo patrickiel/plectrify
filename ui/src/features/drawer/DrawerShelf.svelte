@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { MagnifyingGlassIcon } from 'phosphor-svelte';
+  import { ArrowClockwiseIcon, MagnifyingGlassIcon, StarIcon, WarningIcon } from 'phosphor-svelte';
   import type { HTMLAttributes } from 'svelte/elements';
-  import type { BlacklistedPlugin, DrawerBarKey, DrawerPluginSize } from '../../lib/engine/types';
+  import type {
+    BlacklistedPlugin,
+    DrawerPluginSize,
+    DrawerTabKey,
+    FavoritesSort,
+  } from '../../lib/engine/types';
   import { MAX_DRAWER_HEIGHT, MIN_DRAWER_HEIGHT } from '../../lib/engine/appSettings';
   import TextField from '../../lib/components/TextField.svelte';
   import type { DrawerFormatFilter } from './drawerTree';
@@ -13,7 +18,8 @@
    * when everything below is collapsed away.
    *
    * One row, the controls worth reaching with the drawer shut: on the left
-   * the Patches and Plugins tabs, which say what the list below is; on the
+   * the tabs, which say what the list below is — Favourites first while
+   * anything is starred, then Patches and Plugins; on the
    * right the search and the view menu, behind which sits everything set once and left alone —
    * size, plugin type, rescan, skipped plugins, tag editing. The tag chips
    * are the list's, not the lid's: they sit on the row under it.
@@ -38,13 +44,14 @@
     /** Only for the separator's aria-valuenow. */
     shownHeight: number;
     /** The open tab, how many items each holds in all, and — while
-        a search is typed — how many the *other* tab found, which is the one
-        thing a search on a single tab would otherwise hide. */
+        a search is typed — how many the *other* tabs found, which is the one
+        thing a search on a single tab would otherwise hide. Favourites has a
+        tab only while its count is more than none. */
     tabs: {
-      open: DrawerBarKey;
-      counts: Record<DrawerBarKey, number>;
-      hits?: Partial<Record<DrawerBarKey, number>>;
-      onSelect: (bar: DrawerBarKey) => void;
+      open: DrawerTabKey;
+      counts: Record<DrawerTabKey, number>;
+      hits?: Partial<Record<DrawerTabKey, number>>;
+      onSelect: (tab: DrawerTabKey) => void;
     };
     filter: string;
     /** The filter field took focus. Typing into a filter whose results sit
@@ -74,6 +81,11 @@
     onScan: () => void;
     /** Undefined while there are no tags to edit. */
     onEditTags?: () => void;
+    /** Whether the tag row shows, a switch in the view menu. */
+    tagRow: { value: boolean; onChange: (value: boolean) => void };
+    /** The Favourites tab's order, a switch in the view menu while that tab
+        is open. */
+    favoritesOrder?: { value: FavoritesSort; onSelect: (sort: FavoritesSort) => void };
   }
 
   let {
@@ -93,7 +105,15 @@
     scanning,
     onScan,
     onEditTags,
+    tagRow,
+    favoritesOrder,
   }: Props = $props();
+
+  const TABS = [
+    ['favorites', 'Favourites'],
+    ['patches', 'Patches'],
+    ['plugins', 'Plugins'],
+  ] as const satisfies readonly (readonly [DrawerTabKey, string])[];
 </script>
 
 <div
@@ -134,32 +154,81 @@
   <header
     class="drawer-head flex flex-none items-end gap-2.5 px-3 [--ctl-pad-x:.6rem] [--ctl-pad-y:.34rem] [--ctl-text-sm:.76rem] [--ctl-text:.76rem]"
   >
-    <!-- What the list below is: two tabs standing on the lid's bottom edge,
+    <!-- What the list below is: the tabs standing on the lid's bottom edge,
          the open one underlined in the accent. A tab is also the way back in
          from a collapsed drawer. -->
     <div class="drawer-tabs flex flex-none items-end gap-1" role="tablist" aria-label="Drawer">
-      {#each [['patches', 'Patches'], ['plugins', 'Plugins']] as const as [key, label] (key)}
+      {#each TABS.filter(([key]) => key !== 'favorites' || tabs.counts.favorites > 0) as [key, label] (key)}
         {@const open = tabs.open === key}
         {@const hits = open ? undefined : tabs.hits?.[key]}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={open}
-          class={['drawer-tab', open && 'is-open']}
-          onclick={() => tabs.onSelect(key)}
-        >
-          {label}
-          <span class="tab-count tabular-nums">{tabs.counts[key]}</span>
-          {#if hits}
-            <!-- The other tab's matches for the search being typed: a search
-                 reads one tab at a time, and this is what says it is worth
-                 looking at the other. -->
-            <span
-              class="tab-hits tabular-nums"
-              {@attach tooltip(`${hits} ${hits === 1 ? 'match' : 'matches'} here`)}>{hits}</span
-            >
+        <!-- The wrapper is the tab as drawn (the underline, the hover wash);
+             the press is the tab as the keyboard and a reader know it. Split
+             so the open Plugins tab can carry buttons of its own beside it. -->
+        <span class={['drawer-tab', open && 'is-open']}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={open}
+            class="tab-press"
+            onclick={() => tabs.onSelect(key)}
+          >
+            {#if key === 'favorites'}
+              <StarIcon size={13} weight="fill" class="-mr-0.5 text-hot" aria-hidden="true" />
+            {/if}
+            {label}
+            <span class="tab-count tabular-nums">{tabs.counts[key]}</span>
+            {#if hits}
+              <!-- The other tab's matches for the search being typed: a search
+                   reads one tab at a time, and this is what says it is worth
+                   looking at the other. -->
+              <span
+                class="tab-hits tabular-nums"
+                {@attach tooltip(`${hits} ${hits === 1 ? 'match' : 'matches'} here`)}>{hits}</span
+              >
+            {/if}
+          </button>
+          {#if key === 'plugins'}
+            <!-- The Plugins tab rescans in place, open or not: the count beside
+                 it is what a scan changes, and a plugin missing from the list
+                 is the moment someone looks for the scan. The skipped plugins
+                 come first in amber, being the usual reason one is missing.
+                 Neither is in the view menu. -->
+            <span class="tab-tools">
+              {#if blacklisted.length > 0}
+                <button
+                  type="button"
+                  class="tab-tool tab-skipped"
+                  onclick={onManageBlacklist}
+                  aria-label="{blacklisted.length} {blacklisted.length === 1
+                    ? 'plugin'
+                    : 'plugins'} skipped"
+                  {@attach tooltip(
+                    `${blacklisted.length} ${blacklisted.length === 1 ? 'plugin' : 'plugins'} skipped by the last scan`,
+                  )}
+                >
+                  <WarningIcon size={12} weight="fill" aria-hidden="true" />{blacklisted.length}
+                </button>
+              {/if}
+              <button
+                type="button"
+                class={['tab-tool tab-scan', scanning && 'is-scanning']}
+                disabled={scanning}
+                onclick={onScan}
+                aria-label={scanning ? 'Scanning' : scanLabel}
+                {@attach tooltip(
+                  scanning ? 'Scanning…' : scanLabel === 'Rescan' ? 'Rescan plugins' : scanLabel,
+                )}
+              >
+                <ArrowClockwiseIcon
+                  size={13}
+                  weight="bold"
+                  class={[scanning && 'animate-spin']}
+                  aria-hidden="true"
+                />
+              </button>
+            </span>
           {/if}
-        </button>
+        </span>
       {/each}
     </div>
     <span class="head-tools ml-auto flex min-w-0 items-center gap-2">
@@ -175,7 +244,7 @@
           size="sm"
           clearable
           class="w-full"
-          placeholder={tabs.open === 'patches' ? 'Search patches' : 'Search plugins'}
+          placeholder={`Search ${TABS.find(([key]) => key === tabs.open)![1].toLowerCase()}`}
           aria-label="Search patches and plugins"
           onfocus={onFilterFocus}
         />
@@ -184,12 +253,9 @@
         size={sizeSwitch.value}
         onSelectSize={sizeSwitch.onSelect}
         {formatToggle}
-        {blacklisted}
-        {onManageBlacklist}
-        {scanLabel}
-        {scanning}
-        {onScan}
         {onEditTags}
+        {tagRow}
+        {favoritesOrder}
       />
     </span>
   </header>
@@ -273,9 +339,7 @@
   .drawer-tab {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
     margin-bottom: -1px;
-    padding: 0.5rem 0.7rem 0.6rem;
     border-bottom: 2px solid transparent;
     border-radius: 0.4rem 0.4rem 0 0;
     font-size: 0.86rem;
@@ -294,9 +358,73 @@
     color: var(--color-ink);
     border-bottom-color: var(--color-accent);
   }
-  .drawer-tab:focus-visible {
+  .tab-press {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.7rem 0.6rem;
+    border-radius: inherit;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .tab-press:focus-visible {
     outline: var(--focus-ring);
     outline-offset: -2px;
+  }
+  /* The open Plugins tab's own buttons: the ↻ faint until the tab is
+     hovered, so the tab still reads as a tab first. */
+  .tab-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.1rem;
+    margin-left: -0.4rem;
+    padding: 0 0.4rem 0.1rem 0;
+  }
+  .tab-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    min-width: 1.4rem;
+    height: 1.4rem;
+    padding: 0 0.25rem;
+    border-radius: 0.35rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--color-muted);
+    cursor: pointer;
+    transition:
+      color 120ms ease,
+      background-color 120ms ease,
+      opacity 120ms ease;
+  }
+  .tab-tool:hover:not(:disabled) {
+    color: var(--color-ink);
+    background: color-mix(in srgb, var(--color-ink) calc(10% * var(--ink-k, 1)), transparent);
+  }
+  .tab-tool:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: -1px;
+  }
+  .tab-scan {
+    opacity: 0.6;
+  }
+  .drawer-tab:hover .tab-scan,
+  .tab-scan:focus-visible,
+  .tab-scan.is-scanning {
+    opacity: 1;
+  }
+  .tab-scan.is-scanning {
+    color: var(--color-accent);
+    cursor: default;
+  }
+  .tab-skipped,
+  .tab-skipped:hover:not(:disabled) {
+    color: var(--color-hot);
+  }
+  .tab-skipped:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-hot) 14%, transparent);
   }
   .tab-count {
     padding: 0.05rem 0.4rem;
