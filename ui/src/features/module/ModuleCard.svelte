@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import {
@@ -324,6 +325,20 @@
   // fixed cell (see knobLayout.ts) so adding/moving one never disturbs the
   // others; new knobs fill top-then-bottom of each column in turn.
   const positioned = $derived(normalizePositions(module.params));
+
+  // The animated knob list iterates ids, not the params themselves. An
+  // animate:flip {#each} measures every item before and after each update
+  // (two forced layouts), and the params array is new on every value change:
+  // a knob drag, and the engine's 15 Hz value stream for as long as a mapped
+  // parameter or a meter moves. So the list's own array changes only with the
+  // layout — which knobs, in which cells — and each cell reads its live values
+  // through `cellParam`.
+  const layoutKey = $derived(positioned.map((p) => `${p.knobId}@${p.pos}`).join(' '));
+  const cellIds = $derived.by(() => {
+    void layoutKey;
+    return untrack(() => positioned.map((p) => p.knobId));
+  });
+  const cellParam = $derived(new Map(positioned.map((p) => [p.knobId, p])));
 
   /** The tone's artwork, and the one flag that turns it off: it is a remote
       image on TONE3000's CDN, so it can simply not arrive — offline, or a tone
@@ -669,7 +684,7 @@
 <div
   {@attach trackRestingSize}
   {@attach tweenSize}
-  class="module-panel flex w-fit shrink-0 flex-col overflow-hidden rounded-2xl border border-ink/20 bg-panel backdrop-blur-2xl"
+  class="module-panel isolate flex w-fit shrink-0 flex-col overflow-hidden rounded-2xl border border-ink/20 bg-panel"
   class:module-editing={editing}
   class:module-expanded={expanded}
   class:module-drag-source={moduleDragging}
@@ -1084,7 +1099,8 @@
                 </div>
               {/each}
 
-              {#each positioned as p (p.knobId)}
+              {#each cellIds as knobId (knobId)}
+                {@const p = cellParam.get(knobId)!}
                 <div
                   class={[
                     'group relative flex flex-col items-center gap-2 hover:z-50',
@@ -1580,10 +1596,6 @@
       0 25px 50px transparent,
       0 0 24px transparent,
       inset 0 1px 0 transparent;
-    /* Drop the frosted blur so the lane behind shows through, instead of being
-       obscured by a full-strength backdrop filter. */
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
   /* Hover must not repaint the border — the tint/lift rules below would
      otherwise light an off module up as if it were running. */
@@ -1956,8 +1968,6 @@
   .module-dock .module-more-btn {
     background: color-mix(in srgb, var(--color-panel) 92%, transparent);
     box-shadow: var(--shadow-panel);
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
   }
   /* An armed MIDI learn is only reported by the pulsing kebab, and the pedal
      being pressed is across the room — so the dock stays out for as long as the
@@ -2150,8 +2160,6 @@
     color: var(--color-ink);
     font-size: 0.7rem;
     box-shadow: var(--shadow-panel);
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
     transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
   }
   .module-panel :global(.knob-param-select:enabled:hover) {
@@ -2172,8 +2180,6 @@
     background: color-mix(in srgb, var(--color-danger) 14%, var(--color-panel));
     color: color-mix(in srgb, var(--color-danger) 85%, var(--color-ink));
     box-shadow: var(--shadow-panel);
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
     cursor: pointer;
     transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
   }

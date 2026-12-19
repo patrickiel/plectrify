@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   barWith,
   buildDrawerTree,
+  drawnHeadings,
+  drawnThrough,
   hasBothFormats,
   NO_FILTER,
   resolveOpenBar,
   type DrawerBar,
   type DrawerFilter,
+  type DrawerHeading,
   type DrawerTree,
 } from './drawerTree';
 import { EMPTY_TAG_STATE, type DrawerTagState } from '../../lib/engine/drawerTags';
@@ -379,5 +382,60 @@ describe('the open bar', () => {
     expect(barWith(tree, new Set(['p']))).toBe('plugins');
     expect(barWith(tree, new Set(['a', 'p']))).toBe('patches');
     expect(barWith(tree, new Set(['zzz']))).toBe(undefined);
+  });
+});
+
+describe('what a long bar draws', () => {
+  const heading = (key: string, count: number): DrawerHeading<string> => ({
+    key,
+    label: key,
+    items: Array.from({ length: count }, (_, i) => `${key}${i}`),
+  });
+  const bar = [heading('a', 3), heading('b', 4), heading('c', 2)];
+
+  it('draws whole headings while they fit, with the same item arrays', () => {
+    const { headings, more } = drawnHeadings(bar, 100);
+    expect(headings.map((h) => h.items)).toEqual(bar.map((h) => h.items));
+    expect(headings[0].items).toBe(bar[0].items);
+    expect(more).toBe(false);
+  });
+
+  it('cuts the heading the limit falls in, and draws none after it', () => {
+    const { headings, more } = drawnHeadings(bar, 5);
+    expect(headings.map((h) => h.items)).toEqual([
+      ['a0', 'a1', 'a2'],
+      ['b0', 'b1'],
+    ]);
+    // The heading still counts what is filed under it.
+    expect(headings[1].heading.items).toHaveLength(4);
+    expect(more).toBe(true);
+  });
+
+  it('says more is left when the limit ends exactly on a heading', () => {
+    expect(drawnHeadings(bar, 7)).toMatchObject({ more: true });
+    expect(drawnHeadings(bar, 7).headings).toHaveLength(2);
+    expect(drawnHeadings(bar, 9)).toMatchObject({ more: false });
+  });
+
+  it('draws nothing of an empty bar', () => {
+    expect(drawnHeadings([], 10)).toEqual({ headings: [], more: false });
+  });
+});
+
+describe('how far a reveal has to draw', () => {
+  const heading = (key: string, ids: string[]): DrawerHeading<{ id: string }> => ({
+    key,
+    label: key,
+    items: ids.map((id) => ({ id })),
+  });
+  const bar = [heading('a', ['a0', 'a1']), heading('b', ['b0', 'b1', 'b2'])];
+
+  it('counts through the last of the ids, across headings', () => {
+    expect(drawnThrough(bar, new Set(['a1']))).toBe(2);
+    expect(drawnThrough(bar, new Set(['a0', 'b1']))).toBe(4);
+  });
+
+  it('is 0 for ids the bar does not hold', () => {
+    expect(drawnThrough(bar, new Set(['zzz']))).toBe(0);
   });
 });

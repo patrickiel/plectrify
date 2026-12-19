@@ -222,9 +222,8 @@
 
      The strip is moved with `transform`, never `background-position`. That is
      load-bearing, not stylistic: background-position is not compositor-animated
-     in Chromium, so it repaints the element every frame — and the status bar
-     carries `backdrop-filter: blur(16px)`, which would then re-run a 16px blur
-     across the whole bar at 60 fps. A transform on a promoted layer costs no
+     in Chromium, so it repaints the element every frame, and with it the
+     status bar around it. A transform on a promoted layer costs no
      layout and no paint, and interpolates at sub-pixel precision.
 
      style: directive rather than a whole style attribute, because the loop writes

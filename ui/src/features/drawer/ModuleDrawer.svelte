@@ -61,6 +61,10 @@
   import {
     barWith,
     buildDrawerTree,
+    drawnHeadings,
+    drawnThrough,
+    FIRST_DRAWN_ITEMS,
+    LATER_DRAWN_ITEMS,
     hasBothFormats,
     patchTitle,
     resolveOpenBar,
@@ -68,6 +72,7 @@
     type DrawerFormatFilter,
   } from './drawerTree';
   import { onRevealRequest, type RevealRequest } from './reveal';
+  import { estimateSectionHeight, type SectionMeasure } from './sectionHeights';
   import { DrawerResize } from './drawerResize.svelte';
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import DrawerShelf from './DrawerShelf.svelte';
@@ -315,6 +320,32 @@
     }),
   );
 
+  /** How many of each tab's items are drawn: the first few rows at once and
+      the rest a slice at a time straight after (the effect below). A change
+      of filter is a new list and starts again. See `drawnHeadings` for what
+      this saves. */
+  const filterKey = $derived(JSON.stringify([query.trim(), format, favoritesOnly, chosenTags]));
+  let drawnLimit = $derived.by((): Record<DrawerBarKey, number> => {
+    void filterKey;
+    return { patches: FIRST_DRAWN_ITEMS, plugins: FIRST_DRAWN_ITEMS };
+  });
+  const drawnPatches = $derived(drawnHeadings(tree.patches.headings, drawnLimit.patches));
+  const drawnPlugins = $derived(drawnHeadings(tree.plugins.headings, drawnLimit.plugins));
+
+  // Effect: the rest of a long tab arrives a slice at a time once its first
+  // rows are up, which is timer work. Not as the list is scrolled: each slice
+  // changes the list's height, and one that lands mid-scroll makes the
+  // scrollbar's thumb jump. Drawn straight away, the list has its real height
+  // within a second of being opened and keeps it.
+  $effect(() => {
+    const key = storedOpen;
+    if (!(key === 'patches' ? drawnPatches : drawnPlugins).more) return;
+    const timer = setTimeout(() => {
+      drawnLimit = { ...drawnLimit, [key]: drawnLimit[key] + LATER_DRAWN_ITEMS };
+    }, 40);
+    return () => clearTimeout(timer);
+  });
+
   /** The tags in use, per kind: patches and plugins keep separate tags, so
       each card's tag menu offers its own kind's, and Edit tags lists the open
       tab's. */
@@ -340,7 +371,16 @@
     // A tab is also the way back into a collapsed drawer: pressing one asks to
     // see that list.
     if (collapsed) onSetCollapsed(false);
-    if (key !== storedOpen) onSetOpenBar(key);
+    if (key === storedOpen) return;
+    // The tab being left keeps what its scroll offset needs and no more, so
+    // coming back to it costs what is in view rather than everything that was
+    // ever scrolled past.
+    const drawn = Math.min(drawnLimit[storedOpen], openTree.count);
+    drawnLimit = {
+      ...drawnLimit,
+      [storedOpen]: Math.ceil(drawn * barReach[storedOpen]) + FIRST_DRAWN_ITEMS,
+    };
+    onSetOpenBar(key);
   }
 
   /** The other tab's matches, shown on it while a search is typed. */
@@ -499,13 +539,124 @@
       so the offset has to live out here; it is plain data, not state —
       nothing draws from it, the list only reads it once as it mounts. */
   const barScroll: Record<DrawerBarKey, number> = { patches: 0, plugins: 0 };
+  /** How far down each tab's drawn list the view reaches, as a share of the
+      list's height: what `selectBar` keeps of a tab it leaves. */
+  const barReach: Record<DrawerBarKey, number> = { patches: 0, plugins: 0 };
 
   /** Restores a bar body's scroll offset as it mounts and records it as it
       changes. */
+  // Each section's measured height, for the ones `content-visibility` skips:
+  // outlives the tab panel's remount, so a restored offset lands where it was
+  // left (see sectionHeights.ts). A plain Map on purpose: it is read only
+  // when a section mounts, and a reactive one would re-render every section
+  // each time one is measured.
+  // One map per tab and tile size, so a section never measured is judged by
+  // its own kind: a patch tile says nothing about a plugin chip's height.
+  const sectionHeights = new Map<string, Map<string, SectionMeasure>>();
+  function heightsOf(bar: DrawerBarKey): Map<string, SectionMeasure> {
+    const scope = `${bar}:${pluginSize}`;
+    let heights = sectionHeights.get(scope);
+    if (!heights) sectionHeights.set(scope, (heights = new Map()));
+    return heights;
+  }
+  // The list of a section still being drawn (see drawnLimit), kept apart so a
+  // part's height never passes for the whole section's: what `sectionFloor`
+  // judges the rest of that section by.
+  const partHeights = new Map<string, SectionMeasure>();
+
+  function sectionKey(bar: DrawerBarKey, groupKey: string): string {
+    return `${bar}:${pluginSize}:${groupKey}`;
+  }
+
+  /** The height a skipped section stands in at. Not `auto`: that is the
+      height the browser last saw the section at, which for one that has just
+      been given its last items is the height it had without them. */
+  function sectionSize(bar: DrawerBarKey, groupKey: string, count: number): string {
+    return `${estimateSectionHeight(heightsOf(bar), groupKey, count)}px`;
+  }
+
+  /** Records the height of the section around this list whenever the list
+      resizes, and only then lets the browser skip the section (`measured`):
+      a section is laid out for real once before it may stand in at a height,
+      so the height it stands in at is its own and the list does not change
+      length as it is scrolled through. A section that mounts with the same
+      items it was last measured with is skippable from the start; one still
+      being drawn (`count` short of `all`) is not skipped at all. A skipped
+      section's list is not laid out and reports nothing. */
+  function measureSection(
+    bar: DrawerBarKey,
+    groupKey: string,
+    count: number,
+    all: number,
+  ): Attachment<HTMLElement> {
+    return (list) => {
+      const section = list.parentElement;
+      if (!section) return;
+      const key = sectionKey(bar, groupKey);
+      const heights = heightsOf(bar);
+      const whole = count === all;
+      section.classList.toggle('measured', whole && heights.get(groupKey)?.count === count);
+      const observer = new ResizeObserver(() => {
+        const style = getComputedStyle(section);
+        const height =
+          section.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        if (height <= 0) return;
+        if (!whole) {
+          partHeights.set(key, { height: list.offsetHeight, count });
+          return;
+        }
+        heights.set(groupKey, { height, count });
+        section.style.containIntrinsicHeight = `${height}px`;
+        section.classList.add('measured');
+      });
+      observer.observe(list);
+      return () => observer.disconnect();
+    };
+  }
+
+  /** The least height of a section only part of whose items are drawn yet:
+      the height it will have with all of them, so the list is its full length
+      from the start and the scrollbar does not move as the rest arrive. Exact
+      for a section measured with these items (a tab come back to); otherwise
+      judged by the part drawn so far and corrected as it grows. */
+  function sectionFloor(
+    bar: DrawerBarKey,
+    groupKey: string,
+    count: number,
+    all: number,
+  ): string | undefined {
+    if (count === all) return undefined;
+    const heights = heightsOf(bar);
+    const part = partHeights.get(sectionKey(bar, groupKey));
+    const height =
+      heights.get(groupKey)?.count !== all && part
+        ? (part.height / part.count) * all
+        : estimateSectionHeight(heights, groupKey, all);
+    // The section's bottom padding is outside what is measured.
+    return `calc(${Math.round(height)}px + 0.75rem)`;
+  }
+
+  /** The same for the sections a tab has not begun to draw: the height of the
+      block that stands in for them. */
+  function undrawnHeight(
+    bar: DrawerBarKey,
+    headings: readonly { key: string; items: readonly unknown[] }[],
+    drawn: number,
+  ): number {
+    const heights = heightsOf(bar);
+    let height = 0;
+    for (const heading of headings.slice(drawn))
+      height += estimateSectionHeight(heights, heading.key, heading.items.length);
+    return height;
+  }
+
   function keepScroll(key: DrawerBarKey): Attachment<HTMLElement> {
     return (el) => {
       el.scrollTop = barScroll[key];
-      const save = () => (barScroll[key] = el.scrollTop);
+      const save = () => {
+        barScroll[key] = el.scrollTop;
+        barReach[key] = (el.scrollTop + el.clientHeight) / el.scrollHeight;
+      };
       el.addEventListener('scroll', save, { passive: true });
       return () => el.removeEventListener('scroll', save);
     };
@@ -545,6 +696,17 @@
       const wanted = new Set(ids);
       const bar = barWith(tree, wanted);
       if (bar && storedOpen !== bar) onSetOpenBar(bar);
+      // The tile may sit past what its tab has drawn so far.
+      if (bar) {
+        const through =
+          bar === 'patches'
+            ? drawnThrough(tree.patches.headings, wanted)
+            : drawnThrough(tree.plugins.headings, wanted);
+        drawnLimit = {
+          ...drawnLimit,
+          [bar]: Math.max(drawnLimit[bar], through + FIRST_DRAWN_ITEMS),
+        };
+      }
       revealedIds = wanted;
 
       // A tab that was not open mounts its list on this tick, and a drawer
@@ -1073,24 +1235,46 @@
     <!-- The open tab's list. Remounted per tab so each keeps its own scroll
          offset (keepScroll). -->
     {#key storedOpen}
+      <!-- Opaque, so the browser can scroll it on the compositor: at a device
+           pixel ratio of 1, Chromium repaints a scroller with a translucent
+           background on every frame to keep its text subpixel-antialiased.
+           And its own stacking context (`isolate`): without one, WebKitGTK
+           draws the scrollbar's thumb a header's height too low, or not at
+           all, for the one frame in which a tile under the pointer starts or
+           ends its hover fade, which while scrolling is most frames. -->
       <div
-        class="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
+        class="isolate min-h-0 flex-1 overflow-y-auto bg-chrome-solid px-3 pb-3"
         role="tabpanel"
         aria-label={storedOpen === 'patches' ? 'Patches' : 'Plugins'}
         {@attach keepScroll(storedOpen)}
       >
         {#if storedOpen === 'patches'}
-          {#each tree.patches.headings as group, i (group.key)}
-            {@render heading(
-              group.label,
-              group.items.length,
-              group.detail,
-              group.kind === 'tone3000',
-            )}
-            <div class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']} role="list">
-              {#if i === 0}{@render tone3000Card()}{/if}
-              {@render patchEntries(group.items)}
-            </div>
+          {#each drawnPatches.headings as { heading: group, items }, i (group.key)}
+            <section
+              class="drawer-section"
+              style:contain-intrinsic-height={sectionSize('patches', group.key, items.length)}
+              style:min-height={sectionFloor(
+                'patches',
+                group.key,
+                items.length,
+                group.items.length,
+              )}
+            >
+              {@render heading(
+                group.label,
+                group.items.length,
+                group.detail,
+                group.kind === 'tone3000',
+              )}
+              <div
+                class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
+                role="list"
+                {@attach measureSection('patches', group.key, items.length, group.items.length)}
+              >
+                {#if i === 0}{@render tone3000Card()}{/if}
+                {@render patchEntries(items)}
+              </div>
+            </section>
           {:else}
             <div class="flex flex-wrap items-start gap-2 pt-1 pb-2">{@render tone3000Card()}</div>
             {@render emptyBar(
@@ -1099,19 +1283,34 @@
             )}
           {/each}
         {:else}
-          {#each tree.plugins.headings as group (group.key)}
-            {@render heading(group.label, group.items.length)}
-            <div class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']} role="list">
-              {#each group.items as plugin (plugin.id)}
-                {@const picture = thumbnailFor(thumbnails, plugin)}
-                {@const size = thumbnailSizeFor(thumbnails, plugin)}
-                {#if pluginSize === 'small'}
-                  {@render pluginChip(plugin, picture, size)}
-                {:else}
-                  {@render pluginTile(plugin, picture, size)}
-                {/if}
-              {/each}
-            </div>
+          {#each drawnPlugins.headings as { heading: group, items } (group.key)}
+            <section
+              class="drawer-section"
+              style:contain-intrinsic-height={sectionSize('plugins', group.key, items.length)}
+              style:min-height={sectionFloor(
+                'plugins',
+                group.key,
+                items.length,
+                group.items.length,
+              )}
+            >
+              {@render heading(group.label, group.items.length)}
+              <div
+                class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
+                role="list"
+                {@attach measureSection('plugins', group.key, items.length, group.items.length)}
+              >
+                {#each items as plugin (plugin.id)}
+                  {@const picture = thumbnailFor(thumbnails, plugin)}
+                  {@const size = thumbnailSizeFor(thumbnails, plugin)}
+                  {#if pluginSize === 'small'}
+                    {@render pluginChip(plugin, picture, size)}
+                  {:else}
+                    {@render pluginTile(plugin, picture, size)}
+                  {/if}
+                {/each}
+              </div>
+            </section>
           {:else}
             {#if plugins.length === 0}
               <!-- The one state where scanning is the drawer's first step, so
@@ -1137,6 +1336,16 @@
             {/if}
           {/each}
         {/if}
+        {#if (storedOpen === 'patches' ? drawnPatches : drawnPlugins).more}
+          <!-- Stands in for the sections still to be drawn, so the list is its
+               full length, and the scrollbar the right size, from the start. -->
+          <div
+            aria-hidden="true"
+            style:height="{storedOpen === 'patches'
+              ? undrawnHeight('patches', tree.patches.headings, drawnPatches.headings.length)
+              : undrawnHeight('plugins', tree.plugins.headings, drawnPlugins.headings.length)}px"
+          ></div>
+        {/if}
         {#if searching && otherTree.count > 0}
           <!-- A search reads one tab at a time; this is the way across when
                the other one found something too. -->
@@ -1159,7 +1368,7 @@
 
 <style>
   /* Same chrome family as the toolbar and status bar: a hairline frame over
-     a blurred panel wash, rounded at the top like a sheet rising from the
+     the chrome wash, rounded at the top like a sheet rising from the
      status bar, so the drawer reads as app furniture rather than as part of
      the rack canvas it borders.
 
@@ -1168,8 +1377,9 @@
      computed value is always 1. */
   .drawer-root {
     border-color: var(--edge-hair);
-    background: var(--drawer-surface, var(--color-chrome));
-    backdrop-filter: var(--drawer-backdrop, blur(24px));
+    background: var(--color-chrome-solid);
+    /* Its own stacking context, so the tiles' z-indexed buttons stay inside it. */
+    isolation: isolate;
     /* The drawer's whole type scale, four rungs, inherited by the tiles and
        badges rendered inside (PatchTile, Tone3000Badge, BrowseTone3000Tile).
        Each consumer carries a fallback for its life outside this root —
@@ -1199,6 +1409,24 @@
      the chip its own paint layer and the ghost keeps its transparency. */
   .plugin-chip {
     transform: translate(0, 0);
+  }
+
+  /* Only the sections near the viewport are styled, laid out and painted; the
+     rest stand in at their measured height, which is why a section is only
+     skipped once it has one (measureSection). With 300 plugins that is most of
+     the drawer, and what it saves is per frame while scrolling.
+     content-visibility also clips paint at the section's edge, so the section
+     reaches into the panel's side padding and below its last row, where a
+     revealed or menu-open tile's ring spills, and gives the space back with
+     negative margins. Not above: the heading is that room. */
+  .drawer-section:global(.measured) {
+    content-visibility: auto;
+  }
+  .drawer-section {
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    margin-bottom: -0.75rem;
+    padding-bottom: 0.75rem;
   }
 
   /* Its tag menu is open: the same ring PatchTile draws round a patch whose

@@ -187,9 +187,8 @@
 {/snippet}
 
 {#if anyPanelOpen}
-  <!-- A sibling of the bar, not a child: the bar's backdrop-filter would make
-       it the containing block for a fixed child, collapsing the veil to the
-       bar's own 40px. Out here it covers the window; the bar paints over it
+  <!-- A sibling of the bar, not a child: the bar's z-index makes it a stacking
+       context, which would trap the veil's z-index inside the bar. Out here it covers the window; the bar paints over it
        (z-70), so the pills stay as bright as the panel they belong to, and the
        standby overlay (z-65) still wins. -->
   <div
@@ -200,7 +199,7 @@
 {/if}
 
 <footer
-  class="relative z-70 grid h-10 w-full flex-none [zoom:var(--ui-scale,1)] grid-cols-[1fr_minmax(11rem,21rem)_1fr] items-center bg-chrome backdrop-blur-2xl [--footer-font-size:.75rem] before:absolute before:top-[-1px] before:right-(--tool-rail-w) before:left-0 before:h-px before:bg-[color-mix(in_srgb,var(--color-ink)_calc(10%*var(--ink-k)),transparent)] before:content-[''] max-[1100px]:grid-cols-[1fr_minmax(10rem,15rem)_1fr] max-[860px]:grid-cols-[1fr_minmax(9rem,12rem)_1fr] max-[620px]:grid-cols-[1fr_minmax(7rem,9rem)_1fr]"
+  class="relative z-70 grid h-10 w-full flex-none [zoom:var(--ui-scale,1)] grid-cols-[1fr_minmax(11rem,21rem)_1fr] items-center bg-chrome [--footer-font-size:.75rem] before:absolute before:top-[-1px] before:right-(--tool-rail-w) before:left-0 before:h-px before:bg-[color-mix(in_srgb,var(--color-ink)_calc(10%*var(--ink-k)),transparent)] before:content-[''] max-[1100px]:grid-cols-[1fr_minmax(10rem,15rem)_1fr] max-[860px]:grid-cols-[1fr_minmax(9rem,12rem)_1fr] max-[620px]:grid-cols-[1fr_minmax(7rem,9rem)_1fr]"
   aria-label="Input, tuner, and output status"
   onpointerenter={() => (barHovered = true)}
   onpointerleave={() => {

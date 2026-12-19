@@ -97,9 +97,10 @@
   // clipped by the window edge.
   let placement = $state({ left: 0, top: 0, bottom: 0, width: 0, flipUp: false, maxHeight: 0 });
 
-  // Move the fixed-position panel to <body>. An ancestor with backdrop-filter
-  // (e.g. a module card) otherwise becomes the containing block for
-  // position:fixed, offsetting the panel by that ancestor's box.
+  // Move the fixed-position panel to <body>. An ancestor with a transform,
+  // filter or backdrop-filter otherwise becomes the containing block for
+  // position:fixed, offsetting the panel by that ancestor's box, and an
+  // ancestor's stacking context would cap the panel's z-index.
   function portal(node: HTMLElement) {
     document.body.appendChild(node);
     panelEl = node;
@@ -159,10 +160,18 @@
 
   // Effect: `open` is bindable, so a host can close the panel without passing
   // through this component; the module-level stack follows the flag itself.
+  // The window listeners live here too, held only while the panel is open: a
+  // drawer of patches mounts two popovers a tile, and a pair of listeners on
+  // each closed one was a third of what a tile cost to create and destroy.
   $effect(() => {
     if (!open) return;
     openStack.push(stackEntry);
+    // Capture before rack panning can stop the event on background clicks.
+    window.addEventListener('pointerdown', onWindowPointerDown, true);
+    window.addEventListener('keydown', onWindowKeydown);
     return () => {
+      window.removeEventListener('pointerdown', onWindowPointerDown, true);
+      window.removeEventListener('keydown', onWindowKeydown);
       const index = openStack.indexOf(stackEntry);
       if (index >= 0) openStack.splice(index, 1);
     };
@@ -171,7 +180,7 @@
   function onWindowPointerDown(e: PointerEvent) {
     // Every open popover has this listener, but the sweep is global — so only
     // the innermost one runs it, and the stack is walked once per click.
-    if (!open || openStack[openStack.length - 1] !== stackEntry) return;
+    if (openStack[openStack.length - 1] !== stackEntry) return;
     dismissOutside(e.target as Node);
   }
 
@@ -184,7 +193,7 @@
    */
   function onWindowKeydown(e: KeyboardEvent) {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
-    if (!open || openStack[openStack.length - 1] !== stackEntry) return;
+    if (openStack[openStack.length - 1] !== stackEntry) return;
     e.preventDefault();
     close();
     // The panel may hold the focus (a menu can autofocus a filter or rename
@@ -226,9 +235,6 @@
     },
   });
 </script>
-
-<!-- Capture before rack panning can stop the event on background clicks. -->
-<svelte:window onpointerdowncapture={onWindowPointerDown} onkeydown={onWindowKeydown} />
 
 {@render trigger(triggerProps, open)}
 

@@ -35,11 +35,17 @@
   type DetectedReading = Extract<TunerReading, { detected: true }>;
   let heldReading = $state.raw<DetectedReading | undefined>();
   let readingVisible = $state(false);
-  let displayedCents = $state(0);
-  let targetCents = 0;
+  /** Where the needle is headed, in cents. The easing toward it is a CSS
+      transition on the needle (see `.tuner-indicator.eased`), not a loop here:
+      a transform set from script moves the needle just as well, but the
+      browser re-sorts every layer on the page for each one, sixty times a
+      second for as long as a note sounds — a quarter of everything the page
+      did meanwhile on a small rack and two thirds on a large one. A transition
+      is interpolated by the compositor and costs the page nothing between
+      readings. */
+  let targetCents = $state(0);
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
   let resetTimer: ReturnType<typeof setTimeout> | undefined;
-  let animationFrame: number | undefined;
 
   const strobeMode = $derived(display === 'strobe' && !reduceMotion);
   const strobeRows = $derived(strobeMultipliers(strobePrecision));
@@ -76,7 +82,6 @@
       readingVisible = false;
       heldReading = undefined;
       targetCents = 0;
-      displayedCents = 0;
       return;
     }
 
@@ -87,55 +92,14 @@
         heldReading = undefined;
         targetCents = 0;
         resetTimer = undefined;
-        easeToTarget();
       }, 150);
     }, 300);
   }
 
-  // The needle's easing loop runs only while there is somewhere to ease to: a
-  // new target wakes it and it stops once the needle has arrived. Left running,
-  // it asked the browser for a frame sixty times a second for as long as the
-  // status bar was on screen, tuner on or off.
-  let previousTime = 0;
-  function animate(time: number) {
-    const elapsed = Math.max(0, Math.min(50, time - previousTime));
-    previousTime = time;
-    const difference = targetCents - displayedCents;
-
-    // StrobeDisplay owns its compositor loop, and wakes itself. The needle
-    // either follows the reading directly for reduced motion or eases just
-    // enough to reject DSP scatter without lagging behind a player's adjustment.
-    if (strobeMode) {
-      animationFrame = undefined;
-      return;
-    }
-    if (reduceMotion) {
-      if (displayedCents !== targetCents) displayedCents = targetCents;
-    } else if (Math.abs(difference) > 0.25) {
-      const alpha = 1 - Math.exp(-elapsed / 85);
-      displayedCents += difference * alpha;
-    } else if (displayedCents !== targetCents) {
-      displayedCents = targetCents;
-    }
-
-    animationFrame = displayedCents === targetCents ? undefined : requestAnimationFrame(animate);
-  }
-
-  // Reads nothing reactive, so calling it from the reading effect below adds
-  // no dependency: a needle already on target costs one empty frame.
-  function easeToTarget() {
-    if (animationFrame !== undefined) return;
-    previousTime = performance.now();
-    animationFrame = requestAnimationFrame(animate);
-  }
-
-  onDestroy(() => {
-    clearTimers();
-    if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
-  });
+  onDestroy(clearTimers);
 
   // Effect: readings are a stream with no event of its own; holding and fading
-  // them out, and waking the needle's easing loop, is timer work.
+  // them out is timer work.
   $effect(() => {
     const current = reading;
     if (!active) {
@@ -145,7 +109,6 @@
       heldReading = current;
       targetCents = Math.max(-50, Math.min(50, current.cents));
       readingVisible = true;
-      easeToTarget();
     } else if (heldReading !== undefined && fadeTimer === undefined && resetTimer === undefined) {
       hideReading(false);
     }
@@ -180,9 +143,8 @@
       />
     </span>
   {:else}
-    <!-- The needle eases in cents (the rAF loop above) and is warped into scale
-         position only here, so the smoothing constant keeps one meaning at
-         every magnification. -->
+    <!-- The needle is placed in scale position and eased there by its
+         transition, whose duration is the same at every magnification. -->
     <span
       class={['tuner-scale', { close: tuner.close }]}
       role="img"
@@ -192,10 +154,11 @@
     >
       <span
         class={[
-          'tuner-indicator absolute inset-0 z-1 opacity-100 transition-opacity duration-150 [will-change:transform]',
+          'tuner-indicator absolute inset-0 z-1 opacity-100',
+          !reduceMotion && 'eased',
           !readingVisible && 'opacity-0',
         ]}
-        style={`transform:translateX(${needleOffset(displayedCents, needlePrecision)}%)`}
+        style:transform="translateX({needleOffset(targetCents, needlePrecision)}%)"
       >
         <span class="tuner-needle"></span>
       </span>
@@ -276,6 +239,22 @@
   .tuner-scale::after {
     top: calc(100% + 0.09rem);
   }
+  /* The needle's travel. Each reading retargets the transition from wherever
+     the needle has got to, so it chases the pitch the way the exponential
+     filter it replaces did (time constant 85 ms): the curve is that filter's
+     step response over its first 300 ms — fast at first, enough to follow a
+     player's adjustment, and slow at the end, which is what rejects the
+     detector's scatter. Without `eased` (reduced motion) the needle follows
+     the reading directly. */
+  .tuner-indicator {
+    will-change: transform;
+    transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .tuner-indicator.eased {
+    transition:
+      opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+      transform 300ms cubic-bezier(0.2, 0.73, 0.5, 0.95);
+  }
   .tuner-needle {
     position: absolute;
     top: 50%;
@@ -348,7 +327,8 @@
     .tuner-scale::after,
     .tuner-needle,
     .tuner-cents,
-    .tuner-indicator {
+    .tuner-indicator,
+    .tuner-indicator.eased {
       transition: none;
     }
   }

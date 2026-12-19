@@ -281,7 +281,6 @@
               tone="accent"
               size={large ? 'lg' : 'md'}
               class="mt-[.2rem]"
-              tip="Save the loaded rig and scene as a song"
               onclick={() => {
                 namingFirstSong = true;
                 firstSongName = '';
