@@ -204,6 +204,18 @@
   /* Text on an active (accent) segment. Classic keeps the well and rings it,
      so the label is the accent; modern fills the segment solid instead. */
   --chrome-control-active-text: var(--color-accent);
+  /* The rig and scene switchers in edit mode (SwitcherGroup). Classic wears
+     the active skin there too, so the whole toolbar says "editing"; modern
+     re-points these at the neutral selected skin, leaving the Edit segment
+     the one mint fill on the bar. --switcher-edit-mark is the switcher's
+     edit-mode text colour: the ellipsis on hover, and the active item in
+     the overflow list. */
+  --switcher-edit-bg: var(--chrome-control-active-bg);
+  --switcher-edit-border: var(--chrome-control-active-border);
+  --switcher-edit-text: var(--chrome-control-active-text);
+  --switcher-edit-caret: var(--color-accent);
+  --switcher-edit-caret-hover-bg: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --switcher-edit-mark: var(--color-accent);
   --chrome-control-text: color-mix(in srgb, var(--color-muted) 82%, var(--color-ink));
   --chrome-control-tag-text: color-mix(in srgb, var(--color-muted) 72%, var(--chrome-control-bg));
   --chrome-control-shadow:
@@ -432,6 +444,16 @@
   --chrome-control-active-border: var(--color-accent);
   --chrome-control-active-text: var(--color-accent-ink);
 
+  /* ...and only Edit. The rig and scene beside it select neutrally in both
+     modes: three mint fills in a row read as one loud block, and the mode is
+     already said once, by the toggle. */
+  --switcher-edit-bg: var(--chrome-control-selected-bg);
+  --switcher-edit-border: var(--chrome-control-selected-border);
+  --switcher-edit-text: var(--color-ink);
+  --switcher-edit-caret: var(--chrome-control-text);
+  --switcher-edit-caret-hover-bg: var(--chrome-control-hover-bg);
+  --switcher-edit-mark: var(--color-ink);
+
   /* The title band on dialogs (DialogShell): the logo's own two colours in
      both themes, mint and near-black. */
   --band-bg: #00ffcc;
@@ -439,20 +461,29 @@
 }
 
 /* Modern dark: neutral near-black rather than classic's blue-black, every
-   surface opaque, and the logo's mint as the one hue. */
+   surface opaque, and the logo's mint as the one hue.
+
+   The surfaces are one ladder in OKLCH, a single cool grey (hue 258, chroma
+   rising slightly with lightness) stepped by even lightness: page 14.5,
+   chrome 19, card 23, menu 27, knob face 33, and wells 12.5, below the page.
+   The steps are even on purpose. With flat colour and no glows, lightness is
+   the only thing that tells a card from the drawer it sits in, or a menu from
+   the card under it, and the earlier values (+4.7, then +2.6, +2.6) made the
+   card read as the chrome and the menu read as the card. Re-derive the set
+   rather than nudging one value. */
 :root[data-style='modern'][data-theme='dark'] {
-  --color-space: #08090b;
-  --color-chrome: #111317;
-  --color-chrome-solid: #111317;
-  --color-panel: #16191e;
-  --color-panel-solid: #16191e;
-  --color-menu: #1b1f25;
-  --color-knob: #252a32;
-  --color-well: #0b0d10;
-  --color-field: #0b0d10;
+  --color-space: #090a0d;
+  --color-chrome: #111418;
+  --color-chrome-solid: #111418;
+  --color-panel: #1a1d22;
+  --color-panel-solid: #1a1d22;
+  --color-menu: #23272c;
+  --color-knob: #31363d;
+  --color-well: #050709;
+  --color-field: #050709;
   --color-scrim: rgb(4 5 6 / 0.78);
 
-  --color-muted: #9aa1ab; /* 6.8:1 on a card */
+  --color-muted: #a5abb5; /* 7.3:1 on a card, 6.5:1 on a menu */
 
   --color-accent: #00ffcc; /* the logo's mint, exactly */
   --color-danger: #ff3b5c;
