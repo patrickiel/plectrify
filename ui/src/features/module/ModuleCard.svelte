@@ -14,13 +14,19 @@
     SlidersHorizontalIcon,
     PaletteIcon,
     TrayIcon,
+    ImageIcon,
     CaretRightIcon,
     CaretLeftIcon,
     DotsThreeVerticalIcon,
     WarningIcon,
   } from 'phosphor-svelte';
   import type { RackModule, RackPictures } from '../../lib/engine/types';
-  import { pictureCopyFor, type PluginPicture } from '../../lib/engine/pluginThumbnails';
+  import {
+    pictureCopyFor,
+    type PluginPicture,
+    type ThumbnailStatus,
+  } from '../../lib/engine/pluginThumbnails';
+  import PluginPicturePanel from '../drawer/PluginPicturePanel.svelte';
   import { drawnPictureHeight } from '../drawer/drawerPicture';
   import {
     ASSUMED_PICTURE_SIZE,
@@ -141,6 +147,17 @@
         or one hidden from the drawer in Settings); the tile is greyed and says
         so. Unset when the drawer can show it. */
     showInDrawerBlocked?: string;
+    /** What can be done about the plugin's picture from this card's menu —
+        capture, choose, remove — the same the drawer offers (issue #84).
+        Absent when the module hosts no installed plugin to picture. */
+    pictureActions?: {
+      status?: ThumbnailStatus;
+      canCapture: boolean;
+      captureBusy: boolean;
+      onCapture: () => void;
+      onChoose: () => void;
+      onRemove: () => void;
+    };
     /** The drawer's picture of the plugin this module hosts, if it has one
         (pluginThumbnails.ts). Shared by every module hosting that plugin, and
         managed from the drawer, not from here (issue #84). */
@@ -205,6 +222,7 @@
     onShowInDrawer,
     showInDrawerBlocked,
     pluginPicture,
+    pictureActions,
     rackPictures = 'perModule',
     pictureScale = 1,
     onRemove,
@@ -254,11 +272,12 @@
   });
   /** Which page of the options menu is showing. The look pickers (colour,
       style, icon, texture) are a page of their own reached from the Appearance
-      row and left by a back button, rather than a fold that pushed the panel
+      row, as is the plugin's picture from the Picture row, each left by a
+      back button, rather than a fold that pushed the panel
       past its own height — see the markup. Reset to the list when the menu
       closes: a page is somewhere you navigated to, and the kebab should always
       open on the same thing. */
-  let menuPage = $derived.by((): 'main' | 'appearance' => {
+  let menuPage = $derived.by((): 'main' | 'appearance' | 'picture' => {
     void menuOpen;
     return 'main';
   });
@@ -376,6 +395,13 @@
   /** Whether there is any picture the card could show, shown or not — what
       offers the Picture choice in the menu. */
   const hasPicture = $derived(!!module.tone3000?.imageUrl || !!pluginPicture);
+
+  /** The Picture page's preview: the plugin's picture (not a tone's photo —
+      that is the tone's, and nothing here changes it), at the copy that covers
+      the panel's 3:2 box (about 150 px tall) at this scale. */
+  const picturePreview = $derived(
+    pluginPicture ? pictureCopyFor(pluginPicture, Math.ceil(150 * pictureScale)) : undefined,
+  );
 
   /** The card's own picture choice: on unless it is stored as `hide`. On is
       never written, like the `subtle` style. */
@@ -1436,6 +1462,26 @@
                   </span>
                 </button>
               </div>
+              <!-- Where this module came from: the drawer tile it would be
+                   dragged out of again (its tone's patch, on a TONE3000
+                   module), scrolled to and pulsed. A slim full-width bar
+                   under the tiles: as visible as they are without being a
+                   fourth, and apart from Remove at the foot. Disabled, with
+                   the reason as its tooltip, when the drawer has no such
+                   tile; aria-disabled so the tooltip still shows. -->
+              <button
+                class="menu-find"
+                aria-disabled={!!showInDrawerBlocked}
+                onclick={() => {
+                  if (showInDrawerBlocked) return;
+                  menuOpen = false;
+                  onShowInDrawer();
+                }}
+                {@attach tooltip(showInDrawerBlocked)}
+              >
+                <TrayIcon size={14} weight="regular" aria-hidden="true" />
+                Show in drawer
+              </button>
               <div class={menu.settings}>
                 <!-- Clear-first, like every learn control: Learn while
                      unbound, Cancel while listening, Clear once bound. The
@@ -1490,58 +1536,59 @@
                     <span class={menu.switch} aria-hidden="true"></span>
                   </button>
                 {/if}
-                {#if hasPicture}
-                  <!-- Whether this card shows its picture (#84). Counts while
-                       Settings → Rack pictures is Per module; Show all and
-                       Hide all there override it, so the row is disabled,
-                       says so, and keeps its own state for when Settings goes
-                       back. aria-disabled rather than disabled, so the
-                       tooltip saying why still shows. -->
-                  <button
-                    class={menu.setting}
-                    role="switch"
-                    aria-checked={pictureOn}
-                    aria-disabled={pictureOverride !== null}
-                    onclick={() => {
-                      if (pictureOverride === null)
-                        onSetStyle({ picture: pictureOn ? 'hide' : null });
-                    }}
-                    {@attach tooltip(pictureOverride)}
-                  >
+                {#if hasPicture || pictureActions}
+                  <!-- Whether this card shows its picture (#84), and the way to
+                       the plugin's picture itself: a button opening the
+                       Picture page (capture, choose, remove), beside the
+                       switch. The switch counts while Settings → Rack pictures
+                       is Per module; Show all and Hide all there override it,
+                       so it is disabled, says so, and keeps its own state for
+                       when Settings goes back. aria-disabled rather than
+                       disabled, so the tooltip saying why still shows. -->
+                  <div class={[menu.setting, 'menu-picture-row']}>
                     <span class={menu.settingText}>
                       <span class={menu.settingLabel}>Picture</span>
                       <span class={menu.settingDesc}
-                        >{rackPictures === 'showAll'
-                          ? 'Shown by Settings'
-                          : rackPictures === 'hideAll'
-                            ? 'Hidden by Settings'
-                            : pictureOn
-                              ? 'Shown on the card'
-                              : 'Hidden'}</span
+                        >{!hasPicture
+                          ? 'None yet'
+                          : rackPictures === 'showAll'
+                            ? 'Shown by Settings'
+                            : rackPictures === 'hideAll'
+                              ? 'Hidden by Settings'
+                              : pictureOn
+                                ? 'Shown on the card'
+                                : 'Hidden'}</span
                       >
                     </span>
-                    <span class={menu.switch} aria-hidden="true"></span>
-                  </button>
+                    {#if pictureActions}
+                      <button
+                        class={[menu.settingBtn, menu.settingIconBtn]}
+                        aria-label="Change the picture of {module.name}"
+                        onclick={() => (menuPage = 'picture')}
+                        {@attach tooltip('Capture, choose or remove')}
+                      >
+                        <ImageIcon size={14} weight="regular" aria-hidden="true" />
+                      </button>
+                    {/if}
+                    {#if hasPicture}
+                      <button
+                        class="menu-picture-switch"
+                        role="switch"
+                        aria-label="Show the picture on the card"
+                        aria-checked={pictureOn}
+                        aria-disabled={pictureOverride !== null}
+                        onclick={() => {
+                          if (pictureOverride === null)
+                            onSetStyle({ picture: pictureOn ? 'hide' : null });
+                        }}
+                        {@attach tooltip(pictureOverride)}
+                      >
+                        <span class={menu.switch} aria-hidden="true"></span>
+                      </button>
+                    {/if}
+                  </div>
                 {/if}
               </div>
-              <!-- Where this module came from: the drawer tile it would be
-                   dragged out of again, scrolled to and pulsed. A quiet row
-                   with Remove rather than a tile, since it acts on the drawer,
-                   not the module; greyed with the reason when the drawer has
-                   no such tile. aria-disabled, so the reason still shows. -->
-              <button
-                class={[menu.remove, 'menu-action']}
-                aria-disabled={!!showInDrawerBlocked}
-                onclick={() => {
-                  if (showInDrawerBlocked) return;
-                  menuOpen = false;
-                  onShowInDrawer();
-                }}
-                {@attach tooltip(showInDrawerBlocked)}
-              >
-                <TrayIcon size={14} weight="regular" aria-hidden="true" />
-                Show in drawer
-              </button>
               <!-- Remove, last and apart: the menu counterpart of dragging
                    the card onto the Remove pill, quiet at rest and red on
                    hover the way a patch tile's delete is. -->
@@ -1555,6 +1602,28 @@
                 <TrashIcon size={14} weight="regular" aria-hidden="true" />
                 Remove module
               </button>
+            {:else if menuPage === 'picture' && pictureActions}
+              <button class="menu-back" onclick={() => (menuPage = 'main')}>
+                <CaretLeftIcon size={13} weight="bold" aria-hidden="true" />
+                <span>Picture</span>
+              </button>
+              <!-- The same panel the drawer's picture menu shows. -->
+              <PluginPicturePanel
+                pluginName={module.name}
+                preview={picturePreview}
+                status={pictureActions.status}
+                canCapture={pictureActions.canCapture}
+                captureBusy={pictureActions.captureBusy}
+                onCapture={pictureActions.onCapture}
+                onChoose={pictureActions.onChoose}
+                onRemove={pictureActions.onRemove}
+              />
+              {#if module.tone3000?.imageUrl}
+                <p class="menu-picture-note">
+                  This card shows the tone's photo. This picture is {module.name}'s, shown on its
+                  modules without one.
+                </p>
+              {/if}
             {:else}
               <!-- The back button carries the page's title rather than
                    sitting beside one: the whole strip is the way out, so
@@ -2442,18 +2511,73 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
     color: var(--color-accent);
   }
-  /* Show in drawer: Remove's quiet row, without its red. */
-  .menu-action:hover {
+  /* Show in drawer: a slim outlined bar under the tiles. */
+  .menu-find {
+    display: flex;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 0;
+    border-radius: var(--ctl-r-sm);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--edge);
+    color: var(--ink-body);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      var(--ctl-transition),
+      box-shadow var(--ctl-dur) ease;
+  }
+  .menu-find :global(svg) {
+    color: var(--ink-quiet);
+    transition: color var(--ctl-dur) ease;
+  }
+  .menu-find:not([aria-disabled='true']):hover {
     background: var(--fill-hover);
+    box-shadow: inset 0 0 0 1px var(--edge-hover);
     color: var(--color-ink);
   }
-  .menu-action[aria-disabled='true'] {
+  .menu-find:not([aria-disabled='true']):hover :global(svg) {
+    color: var(--ink-body);
+  }
+  .menu-find:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-in);
+  }
+  .menu-find[aria-disabled='true'] {
     opacity: 0.45;
     cursor: default;
   }
-  .menu-action[aria-disabled='true']:hover {
+  /* The Picture row holds two controls, so it is not itself the switch: the
+     switch is its own button, the same one the other rows draw. */
+  .menu-picture-row {
+    cursor: default;
+  }
+  .menu-picture-switch {
+    display: flex;
+    flex: none;
+    padding: 0;
+    border: 0;
     background: transparent;
+    cursor: pointer;
+  }
+  .menu-picture-switch[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .menu-picture-switch:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-out);
+    border-radius: 999px;
+  }
+  .menu-picture-note {
+    margin: 0;
+    padding: 0 8px 2px;
     color: var(--color-muted);
+    font-size: 11px;
+    line-height: 1.4;
   }
   .menu-tile-sub {
     display: flex;

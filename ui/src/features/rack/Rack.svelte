@@ -92,7 +92,11 @@
   import TopToolbar from './TopToolbar.svelte';
   import { isNamPlugin } from '../../lib/engine/tone3000';
   import { matchesToneTemplate } from '../../lib/engine/toneTemplate';
-  import { pluginPictureFor, type PluginThumbnailState } from '../../lib/engine/pluginThumbnails';
+  import {
+    pluginPictureFor,
+    thumbnailStatusFor,
+    type PluginThumbnailState,
+  } from '../../lib/engine/pluginThumbnails';
 
   interface Props {
     engine: EngineBridge;
@@ -308,6 +312,29 @@
 
   const blockedReason = (target: ReturnType<typeof drawerTarget>) =>
     'blocked' in target ? target.blocked : undefined;
+
+  /** The installed plugin a module hosts, by identity (name + format): what a
+      picture is captured from or chosen for. None for a missing plugin. */
+  const pluginsByIdentity = $derived(
+    new Map(plugins.map((p) => [pluginIdentityKey(p.name, p.format), p])),
+  );
+
+  /** What the module menu's Picture page can do (issue #84) — the drawer's
+      picture menu, for the plugin this module hosts. */
+  function pictureActions(m: RackModule) {
+    const plugin = m.missing
+      ? undefined
+      : pluginsByIdentity.get(pluginIdentityKey(m.name, m.format));
+    if (!plugin) return undefined;
+    return {
+      status: thumbnailStatusFor(pluginThumbnails, plugin),
+      canCapture: pictureCapture,
+      captureBusy: pluginThumbnails.batch.running,
+      onCapture: () => engine.capturePluginThumbnail(plugin.id),
+      onChoose: () => engine.choosePluginThumbnail(plugin.id),
+      onRemove: () => engine.removePluginThumbnail(plugin),
+    };
+  }
 
   /** Asked from the module menu, which exists only in edit mode — so the
       drawer is always there to answer. It opens the right tab, clears a
@@ -1841,6 +1868,7 @@
                 onShowInDrawer={() => showModuleInDrawer(m)}
                 showInDrawerBlocked={blockedReason(drawerTarget(m))}
                 pluginPicture={pluginPictureFor(pluginThumbnails, m)}
+                pictureActions={pictureActions(m)}
                 rackPictures={appSettings.rackPictures}
                 pictureScale={cardPictureScale}
                 onRemove={() => engine.removeModule(m.id)}
