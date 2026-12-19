@@ -1,5 +1,6 @@
 import {
   groupPluginsByMaker,
+  makerTagNames,
   patchGroups,
   type PatchHeadingKind,
 } from '../../lib/engine/drawerGroups';
@@ -35,22 +36,33 @@ import { patchTitleOverride } from '../../lib/engine/patches';
 export type DrawerFormatFilter = 'all' | 'vst3' | 'legacy';
 
 /** Everything that narrows the drawer: the search, the format switch, and the
-    chips — Favourites and any number of tags, which must all hold (AND). */
+    chips — Favourites, and any number of tags, of which one must hold (OR).
+    Patches and plugins keep separate tags, so each tab has its own chosen
+    ones; Favourites, the search and the format are one choice for both. */
 export interface DrawerFilter {
   query: string;
   format: DrawerFormatFilter;
   favorites: boolean;
-  tags: readonly string[];
+  tags: Readonly<Record<DrawerBarKey, readonly string[]>>;
 }
 
-export const NO_FILTER: DrawerFilter = { query: '', format: 'all', favorites: false, tags: [] };
+export const NO_FILTER: DrawerFilter = {
+  query: '',
+  format: 'all',
+  favorites: false,
+  tags: { patches: [], plugins: [] },
+};
 
 /** One filter chip in a bar: `tag` null is Favourites. `count` is how many of
-    the bar's items it would leave if added to what is already chosen. */
+    the bar's items carry it within the rest of the filter: for a tag, the
+    search, format and Favourites; for Favourites, the chosen tags too. `auto`
+    marks a plugin maker's chip, which nobody added and nobody can rename or
+    delete (see `buildDrawerTree`). */
 export interface TagChip {
   tag: string | null;
   count: number;
   selected: boolean;
+  auto?: true;
 }
 
 export interface DrawerHeading<T> {
@@ -146,24 +158,42 @@ function buildBar<T>(
   filter: DrawerFilter,
   allTags: readonly string[],
   flat: boolean,
+  /** Tags the bar's items carry without anyone adding them, chipped after
+      the user's own; one a user tag already names is that chip. */
+  autoTags: readonly string[] = [],
 ): DrawerBar<T> {
+  const chosenTags = filter.tags[key];
   const base = source.items.filter(source.base);
-  const chosen = (item: T, extraTag?: string | null) => {
+  // Chosen tags combine with OR — "Clean or Crunch", "this company or that
+  // one" — and Favourites narrows whatever they leave. So a tag's chip counts
+  // what carries it within Favourites alone, and choosing one hides no other:
+  // every chip still says what adding it would bring in.
+  const favoriteOk = (item: T) => !filter.favorites || source.favorite(item);
+  const tagOk = (item: T) => {
+    if (chosenTags.length === 0) return true;
     const tags = source.tags(item);
-    return (
-      (!(filter.favorites || extraTag === null) || source.favorite(item)) &&
-      filter.tags.every((t) => tags.includes(t)) &&
-      (typeof extraTag !== 'string' || tags.includes(extraTag))
-    );
+    return chosenTags.some((t) => tags.includes(t));
   };
-  const shown = base.filter((item) => chosen(item));
-  const chips: TagChip[] = [null, ...allTags]
-    .map((tag) => ({
-      tag,
-      count: base.filter((item) => chosen(item, tag)).length,
-      selected: tag === null ? filter.favorites : filter.tags.includes(tag),
-    }))
-    .filter((chip) => chip.count > 0 || chip.selected);
+  const shown = base.filter((item) => favoriteOk(item) && tagOk(item));
+  const carries = (item: T, tag: string | null) =>
+    tag === null ? source.favorite(item) : source.tags(item).includes(tag);
+  const chipFor = (tag: string | null): TagChip => ({
+    tag,
+    count: base.filter(
+      (item) => carries(item, tag) && (tag === null ? tagOk(item) : favoriteOk(item)),
+    ).length,
+    selected: tag === null ? filter.favorites : chosenTags.includes(tag),
+  });
+  // Shown while anything the search and format leave carries it, whatever
+  // else is chosen: a chip that vanished when another was picked could not
+  // be added to it.
+  const offered = (chip: TagChip) => chip.selected || base.some((item) => carries(item, chip.tag));
+  const chips: TagChip[] = [
+    ...[null, ...allTags].map(chipFor),
+    ...autoTags
+      .filter((tag) => !allTags.includes(tag))
+      .map((tag): TagChip => ({ ...chipFor(tag), auto: true })),
+  ].filter(offered);
   const headings = flat
     ? shown.length > 0
       ? [
@@ -193,8 +223,24 @@ export function buildDrawerTree(input: {
 }): DrawerTree {
   const { tagState, filter } = input;
   const q = filter.query.trim().toLowerCase();
-  const flat = q !== '' || filter.favorites || filter.tags.length > 0;
-  const allTags = tagNames(input.patches, input.plugins, tagState);
+  const flat =
+    q !== '' ||
+    filter.favorites ||
+    filter.tags.patches.length > 0 ||
+    filter.tags.plugins.length > 0;
+
+  // Every plugin also carries its maker as a tag, so a company is a chip like
+  // any other: the makers that have a heading (makerTagNames), counted over
+  // the whole list so the chips do not come and go with the filter. Not
+  // stored and not on patches — a patch is found by its sound, and the maker
+  // of the plugin under it is the Plugins tab's question.
+  const makers = makerTagNames(input.plugins);
+  const makerChips = [...makers].sort((a, b) => nameCollator.compare(a, b));
+  const tagsOfPlugin = (p: PluginInfo) => {
+    const own = pluginTags(p, tagState);
+    const maker = p.manufacturer?.trim();
+    return maker && makers.has(maker) && !own.includes(maker) ? [...own, maker] : own;
+  };
 
   const patches = buildBar<Patch>(
     'patches',
@@ -211,7 +257,7 @@ export function buildDrawerTree(input: {
         })),
     },
     filter,
-    allTags,
+    tagNames(input.patches, [], tagState),
     flat,
   );
 
@@ -224,7 +270,7 @@ export function buildDrawerTree(input: {
       base: (p) =>
         (filter.format === 'all' || pluginFormatOf(p.format) === filter.format) &&
         (!q || matchPlugin(p, q, input.legacyExtension, pluginTags(p, tagState))),
-      tags: (p) => pluginTags(p, tagState),
+      tags: tagsOfPlugin,
       favorite: (p) => isFavoritePlugin(p, tagState),
       title: (p) => p.name,
       headings: (items) =>
@@ -235,8 +281,9 @@ export function buildDrawerTree(input: {
         })),
     },
     filter,
-    allTags,
+    tagNames([], input.plugins, tagState),
     flat,
+    makerChips,
   );
 
   return { patches, plugins, flat };

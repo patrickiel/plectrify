@@ -379,6 +379,10 @@ private:
     void handleListFiles (const juce::var& payload);
     void handleDeleteFile (const juce::var& payload);
     juce::File appDataDir() const;
+    /** One of the page's stored theme keys from settings.json, if it holds one
+        of `allowed`; empty otherwise. Read for the web view's initialisation
+        data, so the first frame is painted in the stored theme. */
+    juce::String storedThemeSetting (const char* key, std::initializer_list<const char*> allowed) const;
     // Resolves a UI-supplied relative path under appDataDir(); returns false if
     // it escapes that directory (defends against the webview writing anywhere).
     bool resolveAppFile (const juce::String& rel, juce::File& out) const;

@@ -33,7 +33,8 @@
       // persisted settings arrive asynchronously — a file read over the JUCE
       // bridge — so a light-theme user would otherwise stare at the dark canvas
       // for several frames and then watch it flip. App.svelte mirrors the
-      // resolved theme into these keys on every change; this is their only reader.
+      // resolved theme into these keys on every change; this and bootTheme()
+      // are their only readers.
       // Key and colours match src/lib/theme.ts and the palette in src/app.css.
       (() => {
         let theme = 'dark';
@@ -44,6 +45,14 @@
         } catch {
           // Storage unavailable — classic dark is the safe first paint.
         }
+        // The engine reads settings.json itself and bakes the stored theme in
+        // (PlectrifyEngine::registerEventListeners), which beats the mirror: a
+        // plugin's web view on Linux starts with empty storage every launch.
+        const baked = window.__JUCE__?.initialisationData;
+        const bakedTheme = baked?.theme?.[0];
+        const bakedStyle = baked?.themeStyle?.[0];
+        if (bakedTheme === 'dark' || bakedTheme === 'light') theme = bakedTheme;
+        if (bakedStyle === 'classic' || bakedStyle === 'modern') style = bakedStyle;
         const root = document.documentElement;
         root.dataset.theme = theme;
         root.dataset.style = style;

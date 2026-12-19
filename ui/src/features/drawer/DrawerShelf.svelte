@@ -1,23 +1,22 @@
 <script lang="ts">
-  import { ArrowClockwiseIcon, MagnifyingGlassIcon, WarningIcon } from 'phosphor-svelte';
+  import { MagnifyingGlassIcon } from 'phosphor-svelte';
   import type { HTMLAttributes } from 'svelte/elements';
-  import type { BlacklistedPlugin, DrawerPluginSize } from '../../lib/engine/types';
+  import type { BlacklistedPlugin, DrawerBarKey, DrawerPluginSize } from '../../lib/engine/types';
   import { MAX_DRAWER_HEIGHT, MIN_DRAWER_HEIGHT } from '../../lib/engine/appSettings';
-  import Button from '../../lib/components/Button.svelte';
   import TextField from '../../lib/components/TextField.svelte';
   import type { DrawerFormatFilter } from './drawerTree';
   import { tooltip } from '../../lib/components/tooltip.svelte';
-  import BrowseTone3000Tile from '../tone3000/BrowseTone3000Tile.svelte';
-  import SegmentedControl from '../../lib/components/SegmentedControl.svelte';
+  import DrawerViewMenu from './DrawerViewMenu.svelte';
 
   /**
    * The drawer's lid: the grab bar and the header row, the part that stays
    * when everything below is collapsed away.
    *
-   * It holds the controls worth reaching with the drawer shut — the route to
-   * TONE3000 (which they require be reachable from anywhere their tones are
-   * shown), the filter, the plugin-type and size switches, and the rescan
-   * that decides what reopening will show.
+   * One row, the controls worth reaching with the drawer shut: on the left
+   * the Patches and Plugins tabs, which say what the list below is; on the
+   * right the search and the view menu, behind which sits everything set once and left alone —
+   * size, plugin type, rescan, skipped plugins, tag editing. The tag chips
+   * are the list's, not the lid's: they sit on the row under it.
    *
    * The whole band is the resize control, not just the grip: a 16px strip is a
    * hard thing to hit, and the shelf already reads as the drawer's movable
@@ -38,40 +37,43 @@
     collapsed: boolean;
     /** Only for the separator's aria-valuenow. */
     shownHeight: number;
+    /** The open tab, how many items each holds in all, and — while
+        a search is typed — how many the *other* tab found, which is the one
+        thing a search on a single tab would otherwise hide. */
+    tabs: {
+      open: DrawerBarKey;
+      counts: Record<DrawerBarKey, number>;
+      hits?: Partial<Record<DrawerBarKey, number>>;
+      onSelect: (bar: DrawerBarKey) => void;
+    };
     filter: string;
     /** The filter field took focus. Typing into a filter whose results sit
         behind a collapsed drawer would narrow a list nobody can see, so the
         drawer opens on the way in (issue #58). */
     onFilterFocus: () => void;
-    /** The plugins section's type filter, a switch in the header, or
-        undefined when there is only one format to show. The older format is labelled by its extension and
-        never by name (legacyPlugins.ts). */
+    /** The Plugins tab's type filter, a switch in the view menu, or
+        undefined when there is only one format to show. The older format is
+        labelled by its extension and never by name (legacyPlugins.ts). */
     formatToggle?: {
       value: DrawerFormatFilter;
       legacyExtension: string;
       onSelect: (value: DrawerFormatFilter) => void;
     };
     /** The drawer's size (`AppSettings.drawerPluginSize`), a switch in the
-        header: how large it draws its pictures, the Plugins section's and
-        the patch tiles' alike. */
+        view menu: how large it draws its pictures, the plugin tiles' and the
+        patch tiles' alike. */
     sizeSwitch: {
       value: DrawerPluginSize;
       onSelect: (size: DrawerPluginSize) => void;
     };
     blacklisted: BlacklistedPlugin[];
     onManageBlacklist: () => void;
-    /** The scan button's own words and its aria-label — the narrow header
-        shows only the latter. */
+    /** The rescan item's words. */
     scanLabel: string;
-    /** Whether any plugin is known: with none, Rescan keeps its words. */
-    hasPlugins: boolean;
     scanning: boolean;
     onScan: () => void;
-    onBrowseTone3000: () => void;
-    namPluginId?: string;
-    onDragStart: (payload: { pluginId: string; patchId?: string; tone3000?: boolean }) => void;
-    onDragEnd: () => void;
-    browseRevealed: boolean;
+    /** Undefined while there are no tags to edit. */
+    onEditTags?: () => void;
   }
 
   let {
@@ -80,6 +82,7 @@
     onMeasure,
     collapsed,
     shownHeight,
+    tabs,
     filter = $bindable(),
     onFilterFocus,
     formatToggle,
@@ -87,14 +90,9 @@
     blacklisted,
     onManageBlacklist,
     scanLabel,
-    hasPlugins,
     scanning,
     onScan,
-    onBrowseTone3000,
-    namPluginId,
-    onDragStart,
-    onDragEnd,
-    browseRevealed,
+    onEditTags,
   }: Props = $props();
 </script>
 
@@ -134,97 +132,65 @@
        hairline. Custom properties cross the component boundary; classes would
        not. -->
   <header
-    class="drawer-head flex flex-none items-center gap-3 px-3 pb-2.5 [--ctl-pad-x:.6rem] [--ctl-pad-y:.34rem] [--ctl-text-sm:.76rem] [--ctl-text:.76rem]"
+    class="drawer-head flex flex-none items-end gap-2.5 px-3 [--ctl-pad-x:.6rem] [--ctl-pad-y:.34rem] [--ctl-text-sm:.76rem] [--ctl-text:.76rem]"
   >
-    <!-- The T2 header, left to right: the search, which is what the drawer
-         is for; then what it is showing (plugin type, card size); then the
-         ways to get more (TONE3000, a rescan). -->
-    <div class="filter-field relative flex-none">
-      <MagnifyingGlassIcon
-        size={13}
-        weight="bold"
-        aria-hidden="true"
-        class="pointer-events-none absolute top-1/2 left-2.5 z-10 -translate-y-1/2 text-muted"
-      />
-      <TextField
-        bind:value={filter}
-        size="sm"
-        clearable
-        class="w-full"
-        placeholder="Search patches and plugins"
-        aria-label="Search patches and plugins"
-        onfocus={onFilterFocus}
-      />
+    <!-- What the list below is: two tabs standing on the lid's bottom edge,
+         the open one underlined in the accent. A tab is also the way back in
+         from a collapsed drawer. -->
+    <div class="drawer-tabs flex flex-none items-end gap-1" role="tablist" aria-label="Drawer">
+      {#each [['patches', 'Patches'], ['plugins', 'Plugins']] as const as [key, label] (key)}
+        {@const open = tabs.open === key}
+        {@const hits = open ? undefined : tabs.hits?.[key]}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={open}
+          class={['drawer-tab', open && 'is-open']}
+          onclick={() => tabs.onSelect(key)}
+        >
+          {label}
+          <span class="tab-count tabular-nums">{tabs.counts[key]}</span>
+          {#if hits}
+            <!-- The other tab's matches for the search being typed: a search
+                 reads one tab at a time, and this is what says it is worth
+                 looking at the other. -->
+            <span
+              class="tab-hits tabular-nums"
+              {@attach tooltip(`${hits} ${hits === 1 ? 'match' : 'matches'} here`)}>{hits}</span
+            >
+          {/if}
+        </button>
+      {/each}
     </div>
-    {#if blacklisted.length > 0}
-      <button
-        type="button"
-        class="flex flex-none cursor-pointer items-center gap-1 text-[.74rem] text-warn hover:underline"
-        onclick={onManageBlacklist}
-      >
-        <WarningIcon size={13} weight="fill" aria-hidden="true" />
-        {blacklisted.length}
-        <span class="skip-label">{blacklisted.length === 1 ? 'plugin' : 'plugins'} skipped</span>
-      </button>
-    {/if}
-    <span class="ml-auto flex flex-none items-center gap-2.5">
-      <!-- Both switches in plain sight: what the drawer is showing reads
-           without opening anything. -->
-      {#if formatToggle}
-        <SegmentedControl
-          label="Plugin type"
-          class="format-switch"
-          value={formatToggle.value}
-          onSelect={formatToggle.onSelect}
-          tipPlacement="bottom"
-          options={[
-            { value: 'all', label: 'All', tip: 'Every plugin' },
-            { value: 'vst3', label: 'VST3', tip: 'VST3 plugins only' },
-            {
-              value: 'legacy',
-              label: formatToggle.legacyExtension,
-              tip: `${formatToggle.legacyExtension} plugins only`,
-            },
-          ]}
+    <span class="head-tools ml-auto flex min-w-0 items-center gap-2">
+      <div class="filter-field relative min-w-0">
+        <MagnifyingGlassIcon
+          size={13}
+          weight="bold"
+          aria-hidden="true"
+          class="pointer-events-none absolute top-1/2 left-2.5 z-10 -translate-y-1/2 text-muted"
         />
-      {/if}
-      <SegmentedControl
-        label="Card size"
-        value={sizeSwitch.value}
-        onSelect={sizeSwitch.onSelect}
-        tipPlacement="bottom"
-        options={[
-          { value: 'small', label: 'S', ariaLabel: 'Small', tip: 'Small: names only' },
-          { value: 'medium', label: 'M', ariaLabel: 'Medium', tip: 'Medium' },
-          { value: 'large', label: 'L', ariaLabel: 'Large', tip: 'Large' },
-          { value: 'xlarge', label: 'XL', ariaLabel: 'Extra large', tip: 'Extra large' },
-        ]}
+        <TextField
+          bind:value={filter}
+          size="sm"
+          clearable
+          class="w-full"
+          placeholder={tabs.open === 'patches' ? 'Search patches' : 'Search plugins'}
+          aria-label="Search patches and plugins"
+          onfocus={onFilterFocus}
+        />
+      </div>
+      <DrawerViewMenu
+        size={sizeSwitch.value}
+        onSelectSize={sizeSwitch.onSelect}
+        {formatToggle}
+        {blacklisted}
+        {onManageBlacklist}
+        {scanLabel}
+        {scanning}
+        {onScan}
+        {onEditTags}
       />
-      <BrowseTone3000Tile
-        onOpen={onBrowseTone3000}
-        {namPluginId}
-        {onDragStart}
-        {onDragEnd}
-        revealed={browseRevealed}
-      />
-      <!-- A square icon button once there are plugins to rescan; with none,
-           the words, since "Scan for plugins" is then the drawer's first
-           step and an arrow alone would not say so. The aria-label and
-           tooltip carry the words either way. -->
-      <Button
-        size="sm"
-        class={['scan-btn gap-1.5', hasPlugins && 'scan-icon-only']}
-        onclick={onScan}
-        disabled={scanning}
-        aria-label={scanLabel}
-        tip={scanLabel}
-        tipPlacement="bottom"
-      >
-        <span class="ctl-icon">
-          <ArrowClockwiseIcon size={13} weight="bold" aria-hidden="true" />
-        </span>
-        {#if !hasPlugins}<span class="scan-label">{scanLabel}</span>{/if}
-      </Button>
     </span>
   </header>
 </div>
@@ -294,13 +260,69 @@
 
   /* The header degrades against its own width, not the viewport's: it is a
      container query because the drawer sits inside a chrome-scale zoom, so a
-     media query would be answering about the wrong pixels. The filter gives
-     way continuously (see .filter-field), the words on Scan and on the
-     skipped-plugins warning at one step (the icons still read), and the type
-     switch below that, the one control a player rarely needs on a narrow
-     drawer. */
+     media query would be answering about the wrong pixels. The search gives
+     way continuously (see .filter-field); the tabs and the view menu never
+     do. */
   .drawer-head {
     container-type: inline-size;
+    --head-control-h: 1.95rem;
+  }
+
+  /* The tabs stand on the lid's bottom hairline: the open one's underline is
+     drawn over it (the negative margin), so tab and edge read as one line. */
+  .drawer-tab {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: -1px;
+    padding: 0.5rem 0.7rem 0.6rem;
+    border-bottom: 2px solid transparent;
+    border-radius: 0.4rem 0.4rem 0 0;
+    font-size: 0.86rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: color-mix(in srgb, var(--color-ink) 50%, transparent);
+    transition:
+      color 120ms ease,
+      background-color 120ms ease;
+  }
+  .drawer-tab:hover {
+    color: color-mix(in srgb, var(--color-ink) 82%, transparent);
+    background: color-mix(in srgb, var(--color-ink) calc(3.5% * var(--ink-k, 1)), transparent);
+  }
+  .drawer-tab.is-open {
+    color: var(--color-ink);
+    border-bottom-color: var(--color-accent);
+  }
+  .drawer-tab:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: -2px;
+  }
+  .tab-count {
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--color-muted);
+    background: color-mix(in srgb, var(--color-ink) calc(8% * var(--ink-k, 1)), transparent);
+  }
+  .drawer-tab.is-open .tab-count {
+    color: var(--color-ink);
+    background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+  .tab-hits {
+    margin-left: -0.15rem;
+    padding: 0.05rem 0.35rem;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--color-accent-ink);
+    background: var(--color-accent);
+  }
+
+  /* The tools sit centred in the band above the hairline the tabs stand on. */
+  .head-tools {
+    padding-bottom: 0.5rem;
   }
 
   /* A share of the header rather than a ladder of fixed widths: the field is
@@ -315,73 +337,18 @@
     padding-left: 1.85rem;
   }
 
-  /* On a narrow header the TONE3000 tile gives up its caption and keeps the
-     wordmark, which is the half that says what it opens — so the filter
-     keeps its room at every width. */
-  @container (max-width: 40rem) {
-    /* Collapsed rather than removed: the caption's line box is what sets the
-       tile's height (the wordmark is shorter), so it stays in flow at zero
-       width and only the gap before it is taken back. */
-    .drawer-head :global(.t3k-label) {
-      max-width: 0;
-      margin-left: -0.5rem;
-    }
-    .drawer-head :global(.t3k-tile) {
-      padding-right: 0.6rem;
-    }
-  }
-
-  /* One height for every control in the row — field, switches, the TONE3000
-     tile and Rescan — so the header reads as a single band rather than as
-     controls of four different families. Set here rather than as classes:
-     a clearable TextField spends its `class` on the wrapper, and the
-     switches and the tile own their own sizing. */
-  .drawer-head {
-    --head-control-h: 1.95rem;
-  }
+  /* One height for the field and the view button. Set here rather than as
+     classes: a clearable TextField spends its `class` on the wrapper. */
   .filter-field :global(input),
-  .drawer-head :global([role='group']),
-  .drawer-head :global(.t3k-tile),
-  .drawer-head :global(.scan-btn) {
+  .drawer-head :global(.view-btn) {
     box-sizing: border-box;
     height: var(--head-control-h);
   }
   .filter-field :global(input) {
     padding-block: 0;
   }
-  /* Rescan alone is square. */
-  .drawer-head :global(.scan-icon-only) {
+  .drawer-head :global(.view-btn) {
     width: var(--head-control-h);
-    padding-inline: 0;
-    justify-content: center;
-  }
-
-  /* An icon boxed to the text's own line height: the button is then exactly
-     as tall with the label as without it, and equal padding on all four
-     sides makes the labelless state square with no measured height to keep
-     in step with the type scale. */
-  .ctl-icon {
-    display: grid;
-    place-items: center;
-    width: 1lh;
-    height: 1lh;
-  }
-
-  @container (max-width: 30rem) {
-    .scan-label,
-    .skip-label {
-      display: none;
-    }
-    /* Both paddings from the one custom property — square, and it follows
-       the size prop rather than restating its numbers. */
-    .drawer-head :global(.scan-btn) {
-      padding-inline: var(--ctl-pad-y);
-    }
-  }
-  @container (max-width: 26rem) {
-    .drawer-head :global(.format-switch) {
-      display: none;
-    }
   }
 
   /* An in-flow band at the drawer's top, drawn exactly like the module title

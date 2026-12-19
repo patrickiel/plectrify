@@ -2,6 +2,12 @@
   import { DotsSixVerticalIcon } from 'phosphor-svelte';
   import Tone3000Logo from './Tone3000Logo.svelte';
   import { tooltip } from '../../lib/components/tooltip.svelte';
+  import type { DrawerPluginSize } from '../../lib/engine/types';
+  import {
+    DRAWER_PICTURE_HEIGHTS,
+    PATCH_TILE_MIN_WIDTH_CAP,
+    TONE_PHOTO_ASPECT,
+  } from '../drawer/drawerPicture';
 
   /**
    * The drawer's way into TONE3000.
@@ -13,11 +19,12 @@
    * two separate, undoable steps rather than one modal guess. Clicking opens
    * the same window, for when the position does not matter yet.
    *
-   * Pinned in the drawer's header row rather than filed inside a section,
-   * because TONE3000 require a **persistent** path to the full catalogue from
-   * anywhere their tones appear — a heading the user can collapse is not
-   * that. Laid out as one horizontal strip so it shares the row with the
-   * filter and the scan button instead of holding a band of its own.
+   * The first card on the drawer's Patches tab, before every heading and
+   * kept there through a search or a tag filter: TONE3000 require a
+   * **persistent** path to the full catalogue from anywhere their tones
+   * appear, and on the Patches tab is where they appear. A card like the
+   * patch tiles beside it (dashed, since it is a way to get one rather than
+   * one), or at the drawer's small size a strip as tall as a name.
    *
    * It carries the full logo: this is an entry point, and the compact T3K mark
    * is only used once the full one has been seen (see Tone3000Logo).
@@ -34,9 +41,29 @@
     /** Flash the tile — the drawer's reveal, asked for by the empty rack when
         it is clicked. Same pulse a freshly installed package's tile gets. */
     revealed?: boolean;
+    /** The drawer's size. The card is exactly as wide as a TONE3000 patch
+        tile beside it (its photo's width at this size, PatchTile's `media`)
+        and as tall as the row; at small, where tiles are names only, it is a
+        one-line strip. */
+    size?: DrawerPluginSize;
   }
 
-  let { onOpen, namPluginId, onDragStart, onDragEnd, revealed = false }: Props = $props();
+  let {
+    onOpen,
+    namPluginId,
+    onDragStart,
+    onDragEnd,
+    revealed = false,
+    size = 'medium',
+  }: Props = $props();
+
+  const pictureHeight = $derived(DRAWER_PICTURE_HEIGHTS[size]);
+  const compact = $derived(pictureHeight === undefined);
+  const width = $derived(
+    pictureHeight === undefined
+      ? undefined
+      : Math.max(Math.round(pictureHeight * TONE_PHOTO_ASPECT), PATCH_TILE_MIN_WIDTH_CAP),
+  );
 
   const draggable = $derived(namPluginId !== undefined);
 
@@ -56,10 +83,14 @@
 <button
   type="button"
   class={[
-    't3k-tile group flex min-w-0 items-center gap-2 rounded-lg border border-[color:var(--chrome-control-border)] bg-panel py-[.3rem] pr-3 pl-1.5 text-left shadow-[var(--chrome-control-shadow)] transition-colors hover:border-accent/60 hover:bg-control-hover',
+    't3k-tile group relative flex min-w-0 flex-none rounded-lg border border-dashed border-ink/25 bg-transparent text-left transition-colors hover:border-solid hover:border-accent/60 hover:bg-control-hover',
+    compact
+      ? 'items-center gap-2 py-1 pr-3 pl-1.5'
+      : 'flex-col items-center justify-center gap-2 self-stretch px-3 py-4 text-center',
     draggable ? 'cursor-grab' : 'cursor-pointer',
     revealed && 'animate-reveal-pulse',
   ]}
+  style:width={width === undefined ? undefined : `${width}px`}
   {draggable}
   ondragstart={startDrag}
   ondragend={onDragEnd}
@@ -78,25 +109,24 @@
     <DotsSixVerticalIcon
       size={15}
       weight="bold"
-      class="flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100"
+      class={[
+        'flex-none text-muted opacity-60 transition-opacity group-hover:opacity-100',
+        !compact && 'absolute top-1.5 left-1.5',
+      ]}
       aria-hidden="true"
     />
-  {:else}
+  {:else if compact}
     <span class="w-1 flex-none" aria-hidden="true"></span>
   {/if}
-  <Tone3000Logo height={15} />
-  <span class="t3k-label min-w-0 truncate text-[length:var(--drawer-font-title,.8rem)] text-ink/80">
-    Amp captures &amp; IRs
+  <Tone3000Logo height={compact ? 14 : 18} />
+  <span
+    class="t3k-label min-w-0 truncate text-[length:var(--drawer-font-title,.8rem)] text-ink/75 group-hover:text-ink"
+  >
+    {compact ? 'Amp captures & IRs' : 'Browse amp captures & IRs'}
   </span>
 </button>
 
 <style>
-  /* Light: the tile sits white-on-white against the drawer's near-white
-     chrome, so it takes a panel a step below it — same value as the light
-     blocks in PatchTile and the drawer's plugin chips. */
-  :global(:root[data-theme='light']) .t3k-tile {
-    --color-panel: rgb(238 242 247 / 0.94);
-  }
   /* Drag-ghost fix, same as PatchTile: Chromium snapshots a dragged element
      without isolating it from its parent, so the chrome behind the rounded
      corners rides into the ghost as opaque squares. A no-op transform gives

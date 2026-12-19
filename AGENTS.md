@@ -1102,11 +1102,20 @@ between two lanes; no lane can be emptied or born by one. The TS mirror is
 `moveModuleInRack`/`moveSlot`.
 
 **The drawer's headings are automatic; tags are the user's** (`drawerGroups.ts`,
-`ui/src/lib/engine/drawerTags.ts`, `features/drawer/drawerTree.ts`). Two bars,
-Patches and Plugins, one open at a time (`AppSettings.drawerOpenBar`). Patches
+`ui/src/lib/engine/drawerTags.ts`, `features/drawer/drawerTree.ts`). Two tabs,
+Patches and Plugins, in the drawer's lid (`AppSettings.drawerOpenBar` keeps the
+open one), beside the search and a view menu (`DrawerViewMenu`: size, plugin
+type, rescan, skipped plugins, Edit tags), which wears an amber dot while a
+plugin type is chosen or plugins were skipped. The row under the lid holds the
+chips and, while filtered, how many of the open tab's items show, with Clear filters. A search
+reads one tab at a time, so the other tab carries a count of its matches. The
+TONE3000 card is the first card on the Patches tab in every state, search
+included, because TONE3000 ask for a path to their catalogue wherever their
+tones appear. Patches
 sit under My patches, TONE3000 · gear and Pack · package name; plugins under
 their maker. Nobody files anything, and there is no hand order. What the user adds is
-tags, any number per patch or plugin, plus Favourites (issue #89), all kept in
+tags, any number per patch or plugin, ticked in a menu on the card
+(`DrawerTagMenu`), plus Favourites (issue #89), all kept in
 `settings.json` (`patchTags` by patch id, `pluginTags` and `favoritePlugins` by
 `pluginTagKey`, format and name, `favoritePatches` by id). They live there and not
 in patch files because a pack patch is read-only and a plugin has no file of
@@ -1114,8 +1123,9 @@ ours, and one store is what lets Edit tags rename or delete a tag everywhere at
 once. **Categories became tags without a migration**: a patch with no
 `patchTags` entry answers with its old `category` (or a pack `patch.json`'s) as
 its one tag, and its first tag edit writes an entry, empty included, so the
-category never comes back. Nothing writes `Patch.category` any more. A search or
-a chosen chip flattens a bar into one A–Z grid, and chips combine with AND. The
+category never comes back. Nothing writes `Patch.category` any more. A plugin also carries its maker as an automatic tag (`makerTagNames`: makers with a heading), never stored. A search or
+a chosen chip flattens a tab into one A–Z grid. Ctrl/⌘-clicked tags combine with OR and are kept per tab,
+as are the tags themselves (rename and delete act on one kind); Favourites is shared. The
 patch menu on a module card uses the same `patchGroups`, so the two cannot disagree.
 
 **Hiding a plugin** takes it out of the drawer and nothing else
@@ -1209,7 +1219,7 @@ the same name + format, under the same rule — the patch's own Picture choice,
 overridden by Rack pictures — and with none the tile keeps a placeholder, as a
 plugin tile does. There is no knob preview any more. Every picture in the
 drawer is one height per size (`DRAWER_PICTURE_HEIGHTS`, `drawerPicture.ts`),
-chosen by the S/M/L/XL switch in the drawer's header, beside the
+chosen by the S/M/L/XL switch in the drawer's view menu, beside the
 plugin-type switch; Small is names only on every patch tile. An override leaves those choices
 untouched, so going back to Per module restores them.
 

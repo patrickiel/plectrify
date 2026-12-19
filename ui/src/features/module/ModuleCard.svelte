@@ -481,6 +481,15 @@
     return `grid-column:${col + 1};grid-row:${row + 1}`;
   }
 
+  /** Perform mode's title-bar footswitch: a click on the bar turns the module
+      on or off, unless it landed on a control the bar carries (the power
+      switch itself, which already toggles). */
+  function headerToggle(e: MouseEvent) {
+    if (bypassPending) return;
+    if ((e.target as Element).closest('label, button, a, input')) return;
+    onBypass(!module.bypassed);
+  }
+
   function commitName(value: string) {
     onRenameModule(value);
     renamingName = false;
@@ -783,17 +792,25 @@
            The grip line at its top edge is the cue. A click (no movement)
            still reaches the title's rename, so the two gestures share the
            bar. Never draggable while renaming: selecting text in the input
-           is the same gesture as a drag. -->
+           is the same gesture as a drag.
+
+           In perform mode it is the footswitch too, like the cover under it:
+           a click anywhere on the bar that is not a control of its own turns
+           the module on or off, and hovering it lights the power switch. The
+           keyboard's way to the same action is that switch, which is why the
+           bar itself takes no focus. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <div
           class={[
             'module-header relative flex items-center justify-between gap-2 px-3 py-1.5',
             {
-              'module-header-editing': editing,
+              'module-header-power': !editing && !bypassPending,
               'module-header-grab': editing && !renamingName,
               'module-header-renaming': editing && renamingName,
             },
           ]}
           draggable={editing && !renamingName}
+          onclick={editing ? undefined : headerToggle}
           ondragstart={editing ? startModuleDrag : undefined}
           ondragend={editing ? endModuleDrag : undefined}
           role="group"
@@ -1820,6 +1837,19 @@
     box-shadow: inset 0 0 0 2px var(--color-accent);
     outline: none;
   }
+  /* The perform-mode title bar is the same switch: over a cover it rings the
+     cover as hovering the cover does. A card without one is all title bar, so
+     its own border takes the accent instead: a ring inside the bar sat a hair
+     inside that border and drew a second, squarer outline. */
+  .module-header-power {
+    cursor: pointer;
+  }
+  .module-panel:has(.module-header-power:hover) button.cover-power:enabled {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+  .module-panel:has(.module-top:not(.module-cover) .module-header-power:hover) {
+    border-color: var(--color-accent);
+  }
   button.cover-art:hover img {
     opacity: 0.9;
   }
@@ -2629,6 +2659,7 @@
      revealed backing rule above. */
   .module-panel:hover .bypass-wrap:hover input[type='checkbox'],
   .module-panel:has(.cover-power:enabled:hover) .bypass-wrap input[type='checkbox'],
+  .module-panel:has(.module-header-power:hover) .bypass-wrap input[type='checkbox'],
   .module-panel:has(.cover-power:focus-visible) .bypass-wrap input[type='checkbox'],
   .module-panel:has(:focus-visible) .bypass-wrap input[type='checkbox']:focus-visible {
     background-color: color-mix(in srgb, var(--color-accent) 18%, var(--color-panel-solid));
@@ -2638,6 +2669,7 @@
   }
   .module-panel:hover .bypass-wrap:hover .bypass-icon,
   .module-panel:has(.cover-power:enabled:hover) .bypass-icon,
+  .module-panel:has(.module-header-power:hover) .bypass-icon,
   .module-panel:has(.cover-power:focus-visible) .bypass-icon,
   .module-panel:has(:focus-visible)
     .bypass-wrap

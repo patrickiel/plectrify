@@ -294,6 +294,13 @@ juce::WebBrowserComponent::Options PlectrifyEngine::registerEventListeners (juce
         // reads any of it — on Linux alone, since the repair is a heuristic no
         // other platform has a use for.
         .withInitialisationData ("platform", juce::String (platformName()))
+        // And the stored theme, so the first frame is painted in it. The boot
+        // script's own mirror of it is a localStorage key, and a plugin on
+        // Linux gets a fresh web-view profile on every launch, so it booted
+        // in Classic and drew the DAW's session restore — which starts before
+        // settings.json has come back over the bridge — in the wrong style.
+        .withInitialisationData ("theme", storedThemeSetting ("theme", { "dark", "light" }))
+        .withInitialisationData ("themeStyle", storedThemeSetting ("themeStyle", { "classic", "modern" }))
         // Not an activity event (the UI asks on startup), but it must not answer
         // while deep standby holds the rig parked: buildRackState() would report
         // an empty rack, which prunes every knob mapping and lane name and lets
@@ -2813,6 +2820,20 @@ void PlectrifyEngine::applyRigEntries (std::shared_ptr<juce::Array<juce::var>> e
 // Generic, sandboxed file I/O under the app-data dir. The UI drives rig and
 // session persistence with these; every path is confined to Plectrify/.
 // ---------------------------------------------------------------------------
+juce::String PlectrifyEngine::storedThemeSetting (const char* key,
+                                                 std::initializer_list<const char*> allowed) const
+{
+    // The page owns settings.json; this only peeks at one of its keys, and
+    // answers with nothing (the boot script's own fallback) for anything it
+    // does not recognise.
+    const auto settings = juce::JSON::parse (appDataDir().getChildFile ("settings.json"));
+    const auto value = settings.getProperty (key, {}).toString();
+    for (const auto* option : allowed)
+        if (value == option)
+            return value;
+    return {};
+}
+
 juce::File PlectrifyEngine::appDataDir() const
 {
     return plectrify::appDataDir();

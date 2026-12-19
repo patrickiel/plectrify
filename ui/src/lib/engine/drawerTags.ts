@@ -169,6 +169,21 @@ export function setFavorite(
     : { favoritePlugins: toggle(state.favoritePlugins, pluginTagKey(subject.plugin)) };
 }
 
+/** How many of the drawer's items carry each tag in use. */
+export function tagCounts(
+  patches: readonly Pick<Patch, 'id' | 'category'>[],
+  plugins: readonly Pick<PluginInfo, 'name' | 'format'>[],
+  state: DrawerTagState,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  const count = (tags: string[]) => {
+    for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  };
+  for (const patch of patches) count(patchTags(patch, state));
+  for (const plugin of plugins) count(pluginTags(plugin, state));
+  return counts;
+}
+
 /** Every tag in use, most used first, then A–Z: the order the chips are
     offered in. Counted over the items the drawer has, so a tag left only on
     a deleted patch is not offered. */
@@ -177,22 +192,22 @@ export function tagNames(
   plugins: readonly Pick<PluginInfo, 'name' | 'format'>[],
   state: DrawerTagState,
 ): string[] {
-  const counts = new Map<string, number>();
-  const count = (tags: string[]) => {
-    for (const tag of tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-  };
-  for (const patch of patches) count(patchTags(patch, state));
-  for (const plugin of plugins) count(pluginTags(plugin, state));
+  const counts = tagCounts(patches, plugins, state);
   return [...counts.keys()].sort(
     (a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b, undefined, { numeric: true }),
   );
 }
 
-/** Rename a tag everywhere, or with `to` empty delete it everywhere. A patch
-    that only had the tag through its old category gets an entry of its own,
-    since its category is not ours to rewrite. Renaming onto a tag that already
-    exists merges the two. */
+/** Which store a tag lives in. Patches and plugins keep separate tags: a
+    tag is renamed, deleted and offered within its own kind only. */
+export type TagKind = 'patch' | 'plugin';
+
+/** Rename a tag on every card of one kind, or with `to` empty delete it
+    there. A patch that only had the tag through its old category gets an
+    entry of its own, since its category is not ours to rewrite. Renaming onto
+    a tag that already exists merges the two. */
 function rewriteTag(
+  kind: TagKind,
   from: string,
   to: string,
   patches: readonly Pick<Patch, 'id' | 'category'>[],
@@ -202,38 +217,46 @@ function rewriteTag(
     const next = tags.flatMap((t) => (t === from ? (to ? [to] : []) : [t]));
     return [...new Set(next)];
   };
-  const nextPatchTags = { ...state.patchTags };
-  for (const patch of patches) {
-    const tags = patchTags(patch, state);
-    if (tags.includes(from)) nextPatchTags[patch.id] = map(tags);
+  if (kind === 'patch') {
+    const nextPatchTags = { ...state.patchTags };
+    for (const patch of patches) {
+      const tags = patchTags(patch, state);
+      if (tags.includes(from)) nextPatchTags[patch.id] = map(tags);
+    }
+    return { patchTags: nextPatchTags };
   }
   const nextPluginTags: Record<string, string[]> = {};
   for (const [key, tags] of Object.entries(state.pluginTags)) {
     const next = tags.includes(from) ? map(tags) : tags;
     if (next.length > 0) nextPluginTags[key] = next;
   }
-  return { patchTags: nextPatchTags, pluginTags: nextPluginTags };
+  return { pluginTags: nextPluginTags };
 }
 
 export function renameTag(
+  kind: TagKind,
   from: string,
   raw: string,
   patches: readonly Pick<Patch, 'id' | 'category'>[],
   plugins: readonly Pick<PluginInfo, 'name' | 'format'>[],
   state: DrawerTagState,
 ): Partial<DrawerTagState> {
-  const others = tagNames(patches, plugins, state).filter((t) => t !== from);
-  const to = canonicalTag(raw, others);
+  const inUse = kind === 'patch' ? tagNames(patches, [], state) : tagNames([], plugins, state);
+  const to = canonicalTag(
+    raw,
+    inUse.filter((t) => t !== from),
+  );
   if (!to || to === from) return {};
-  return rewriteTag(from, to, patches, state);
+  return rewriteTag(kind, from, to, patches, state);
 }
 
 export function deleteTag(
+  kind: TagKind,
   tag: string,
   patches: readonly Pick<Patch, 'id' | 'category'>[],
   state: DrawerTagState,
 ): Partial<DrawerTagState> {
-  return rewriteTag(tag, '', patches, state);
+  return rewriteTag(kind, tag, '', patches, state);
 }
 
 /** The persisted maps, validated: string → list of distinct cleaned tags.

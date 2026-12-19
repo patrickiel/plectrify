@@ -58,14 +58,19 @@ const build = (input: {
   plugins?: PluginInfo[];
   packages?: CataloguePackage[];
   tags?: Partial<DrawerTagState>;
-  filter?: Partial<DrawerFilter>;
+  /** `tags` are the Patches tab's chosen tags, `pluginTags` the Plugins tab's. */
+  filter?: Partial<Omit<DrawerFilter, 'tags'>> & { tags?: string[]; pluginTags?: string[] };
 }): DrawerTree =>
   buildDrawerTree({
     patches: input.patches ?? [],
     plugins: input.plugins ?? [],
     packages: input.packages ?? [],
     tagState: { ...EMPTY_TAG_STATE, ...input.tags },
-    filter: { ...NO_FILTER, ...input.filter },
+    filter: {
+      ...NO_FILTER,
+      ...input.filter,
+      tags: { patches: input.filter?.tags ?? [], plugins: input.filter?.pluginTags ?? [] },
+    },
     legacyExtension: '.so',
   });
 
@@ -132,15 +137,18 @@ describe('buildDrawerTree — tags and favourites', () => {
     favoritePatches: ['crunch', 'lead'],
   };
 
-  it('narrows to the items carrying every chosen tag, flat and A–Z', () => {
-    const tree = build({ patches, tags, filter: { tags: ['Live'] } });
+  it('narrows to the items carrying any chosen tag, flat and A–Z', () => {
+    const tree = build({ patches, tags, filter: { tags: ['Solo'] } });
     expect(tree.flat).toBe(true);
     expect(tree.patches.headings).toHaveLength(1);
     expect(tree.patches.headings[0].label).toBe('');
-    expect(ids(tree.patches)).toEqual(['clean', 'lead']);
-    expect(ids(build({ patches, tags, filter: { tags: ['Live', 'Solo'] } }).patches)).toEqual([
-      'lead',
-    ]);
+    expect(ids(tree.patches)).toEqual(['lead']);
+    const both = build({
+      patches: [...patches, patch({ id: 'studio', category: 'Studio' })],
+      tags,
+      filter: { tags: ['Solo', 'Studio'] },
+    });
+    expect(ids(both.patches)).toEqual(['lead', 'studio']);
   });
 
   it('narrows to favourites, alone or with a tag', () => {
@@ -162,15 +170,56 @@ describe('buildDrawerTree — tags and favourites', () => {
     ]);
   });
 
-  it('counts chips within what is already chosen, keeping a chosen one at zero', () => {
+  it('hides no chip when one is chosen: a tag counts what carries it', () => {
     const chips = build({ patches, tags, filter: { tags: ['Solo'] } }).patches.chips;
     expect(chips).toEqual([
       { tag: null, count: 1, selected: false },
-      { tag: 'Live', count: 1, selected: false },
+      { tag: 'Live', count: 2, selected: false },
       { tag: 'Solo', count: 1, selected: true },
     ]);
+  });
+
+  it('counts tags within Favourites, and Favourites within the chosen tags', () => {
+    const chips = build({ patches, tags, filter: { favorites: true, tags: ['Live'] } }).patches
+      .chips;
+    expect(chips).toEqual([
+      { tag: null, count: 1, selected: true },
+      { tag: 'Live', count: 1, selected: true },
+      { tag: 'Solo', count: 1, selected: false },
+    ]);
+  });
+
+  it('keeps Favourites on the row when no favourite carries the chosen tag', () => {
+    const chips = build({ patches, tags, filter: { tags: ['Live'] } }).patches.chips;
+    expect(chips[0]).toEqual({ tag: null, count: 1, selected: false });
+    const none = build({
+      patches,
+      tags: { ...tags, favoritePatches: ['crunch'] },
+      filter: { tags: ['Live'] },
+    });
+    expect(none.patches.chips[0]).toEqual({ tag: null, count: 0, selected: false });
+  });
+
+  it('keeps a chosen chip nothing carries, so it can be unchosen', () => {
     const none = build({ patches: [patch({ id: 'x' })], filter: { tags: ['Gone'] } });
     expect(none.patches.chips).toEqual([]);
+    const kept = build({ patches, tags, filter: { favorites: true, tags: ['Live'] } });
+    expect(kept.patches.chips.find((c) => c.tag === 'Live')?.selected).toBe(true);
+  });
+
+  it('keeps each tab’s chosen tags to itself', () => {
+    const tree = build({
+      patches,
+      plugins: [
+        { id: 'p', name: 'Verb' },
+        { id: 'q', name: 'Comp' },
+      ],
+      tags: { ...tags, pluginTags: { 'vst3/Verb': ['Live'] } },
+      filter: { pluginTags: ['Live'] },
+    });
+    expect(ids(tree.plugins)).toEqual(['p']);
+    expect(ids(tree.patches)).toEqual(['clean', 'crunch', 'lead']);
+    expect(tree.patches.chips.find((c) => c.tag === 'Live')?.selected).toBe(false);
   });
 
   it('counts each bar on its own', () => {
@@ -181,6 +230,50 @@ describe('buildDrawerTree — tags and favourites', () => {
     });
     expect(tree.plugins.chips.map((c) => c.tag)).toEqual(['Ambient']);
     expect(tree.patches.chips.map((c) => c.tag)).toEqual([null, 'Live', 'Solo']);
+  });
+});
+
+describe('buildDrawerTree — maker tags', () => {
+  const plugins: PluginInfo[] = [
+    { id: 'n1', name: 'Archetype A', manufacturer: 'Neural DSP' },
+    { id: 'n2', name: 'Archetype B', manufacturer: ' Neural DSP ' },
+    { id: 'a1', name: 'Comp', manufacturer: 'Airwindows' },
+    { id: 'a2', name: 'Verb', manufacturer: 'Airwindows' },
+    { id: 's1', name: 'Solo', manufacturer: 'Lonely Audio' },
+    { id: 'u1', name: 'Nameless' },
+  ];
+
+  it('chips every maker with two plugins or more, A–Z after the user’s tags', () => {
+    const tree = build({ plugins, tags: { pluginTags: { 'vst3/Comp': ['Dynamics'] } } });
+    expect(tree.plugins.chips).toEqual([
+      { tag: 'Dynamics', count: 1, selected: false },
+      { tag: 'Airwindows', count: 2, selected: false, auto: true },
+      { tag: 'Neural DSP', count: 2, selected: false, auto: true },
+    ]);
+  });
+
+  it('narrows to a maker like any tag, and to several makers at once', () => {
+    expect(ids(build({ plugins, filter: { pluginTags: ['Airwindows'] } }).plugins)).toEqual([
+      'a1',
+      'a2',
+    ]);
+    const both = build({ plugins, filter: { pluginTags: ['Airwindows', 'Neural DSP'] } });
+    expect(ids(both.plugins)).toEqual(['n1', 'n2', 'a1', 'a2']);
+    expect(both.plugins.chips.map((c) => [c.tag, c.count, c.selected])).toEqual([
+      ['Airwindows', 2, true],
+      ['Neural DSP', 2, true],
+    ]);
+  });
+
+  it('shows a user tag of the same name once, as the user’s', () => {
+    const tree = build({ plugins, tags: { pluginTags: { 'vst3/Solo': ['Airwindows'] } } });
+    const chips = tree.plugins.chips.filter((c) => c.tag === 'Airwindows');
+    expect(chips).toEqual([{ tag: 'Airwindows', count: 3, selected: false }]);
+  });
+
+  it('puts no maker on a patch', () => {
+    const patches = [patch({ id: 'p' })];
+    expect(build({ patches, plugins }).patches.chips).toEqual([]);
   });
 });
 

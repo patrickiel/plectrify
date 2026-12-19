@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { CaretRightIcon, DotsSixVerticalIcon, PlugIcon, StarIcon } from 'phosphor-svelte';
-  import { slide } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { ArrowClockwiseIcon, DotsSixVerticalIcon, PlugIcon, StarIcon } from 'phosphor-svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { ModuleStyleUpdate, PluginScanState } from '../../lib/engine/EngineBridge';
   import type {
@@ -52,9 +50,11 @@
     removeTag,
     renameTag,
     setFavorite,
+    tagCounts,
     tagNames,
     tagsOf,
     type DrawerTagState,
+    type TagKind,
     type TagSubject,
   } from '../../lib/engine/drawerTags';
   import { DrawerDrag } from './drawerDrag.svelte';
@@ -72,22 +72,25 @@
   import { tooltip } from '../../lib/components/tooltip.svelte';
   import DrawerShelf from './DrawerShelf.svelte';
   import DrawerTagChips from './DrawerTagChips.svelte';
-  import DrawerTagEditor from './DrawerTagEditor.svelte';
+  import DrawerTagMenu from './DrawerTagMenu.svelte';
   import PatchTile from './PatchTile.svelte';
   import PluginPictureMenu from './PluginPictureMenu.svelte';
   import Tone3000Logo from '../tone3000/Tone3000Logo.svelte';
+  import BrowseTone3000Tile from '../tone3000/BrowseTone3000Tile.svelte';
 
   /**
    * The edit-mode module drawer: everything a module can be made from, laid
-   * out to be dragged onto the rack's insert points. Two bars, one open at a
-   * time — Patches (a patch is a ready-made module: knobs, look and tone) and
-   * Plugins — under one search. Headings inside a bar are automatic: the
-   * user's own patches, TONE3000 downloads by gear, each pack by name, and
-   * plugins by maker (drawerGroups.ts). What the user adds is tags and
-   * favourites (drawerTags.ts), offered as chips in the open bar; a search or
-   * a chip flattens the bar into one A–Z grid (drawerTree.ts).
+   * out to be dragged onto the rack's insert points. Two tabs in the lid —
+   * Patches (a patch is a ready-made module: knobs, look and tone) and
+   * Plugins — under one search. Under the lid, one row says how the open tab
+   * is narrowed: Favourites and the tags as chips, and on the right how many
+   * of its items are showing, with the way back to all of them. Headings in
+   * the list are automatic: the user's own patches, TONE3000 downloads by
+   * gear, each pack by name, and plugins by maker (drawerGroups.ts). What the
+   * user adds is tags and favourites (drawerTags.ts); a search or a chip
+   * flattens the list into one A–Z grid (drawerTree.ts).
    *
-   * A click on a card selects it for the tag strip along the bottom; it places
+   * A click on a card opens its tag menu (DrawerTagMenu); it places
    * nothing, since the insert point is the user's to choose, so a card's one
    * way into the rack is the drag.
    *
@@ -240,11 +243,12 @@
   let query = $state('');
   const searching = $derived(query.trim() !== '');
 
-  /** The chips chosen: Favourites, and any number of tags, all of which must
-      hold. Local, like the search: a filter is a question asked now, and a
+  /** The chips chosen: Favourites, shared by both tabs, and any number of
+      tags per tab, of which one must hold — patches and plugins keep separate
+      tags. Local, like the search: a filter is a question asked now, and a
       drawer that reopened already narrowed would look half-empty. */
   let favoritesOnly = $state(false);
-  let chosenTags = $state<string[]>([]);
+  let chosenTags = $state<Record<DrawerBarKey, string[]>>({ patches: [], plugins: [] });
   /** The open bar's chip row is in its rename/delete mode. */
   let editingTags = $state(false);
 
@@ -311,102 +315,108 @@
     }),
   );
 
-  /** Every tag in use, across both bars: the vocabulary offered to the tag
-      editor and listed by Edit tags. */
-  const allTags = $derived(tagNames(patches, shownPlugins, tagState));
+  /** The tags in use, per kind: patches and plugins keep separate tags, so
+      each card's tag menu offers its own kind's, and Edit tags lists the open
+      tab's. */
+  const patchTagNames = $derived(tagNames(patches, [], tagState));
+  const pluginTagNames = $derived(tagNames([], shownPlugins, tagState));
+  /** How many cards of each kind carry each tag, for the tag menu's rows. */
+  const patchTagCounts = $derived(tagCounts(patches, [], tagState));
+  const pluginTagCounts = $derived(tagCounts([], shownPlugins, tagState));
 
   const storedOpen = $derived(resolveOpenBar(openBar, tree));
 
-  /** A search opens every bar it found something in, whichever was open — a
-      match behind a closed bar reads as no match at all. Otherwise the one
-      the user left open. */
-  function isOpen(bar: DrawerBar<unknown>): boolean {
-    if (searching && tree.patches.count + tree.plugins.count > 0) return bar.count > 0;
-    return storedOpen === bar.key;
-  }
+  /** The open tab's tags, for Edit tags. */
+  const openTagNames = $derived(storedOpen === 'patches' ? patchTagNames : pluginTagNames);
+  const openKind = $derived<TagKind>(storedOpen === 'patches' ? 'patch' : 'plugin');
 
-  const patchesOpen = $derived(isOpen(tree.patches));
-  const pluginsOpen = $derived(isOpen(tree.plugins));
+  /** The open tab's bar, and the other one — which a search still reads, so
+      the tab can say how many it found there. */
+  const openTree = $derived(storedOpen === 'patches' ? tree.patches : tree.plugins);
+  const otherTree = $derived(storedOpen === 'patches' ? tree.plugins : tree.patches);
 
-  function toggleBar(bar: DrawerBar<unknown>) {
+  function selectBar(key: DrawerBarKey) {
     editingTags = false;
-    // One bar is always open: pressing the open one switches to the other,
-    // as an accordion of two has nowhere else to go.
-    const other = bar.key === 'patches' ? 'plugins' : 'patches';
-    onSetOpenBar(storedOpen === bar.key && !searching ? other : bar.key);
+    // A tab is also the way back into a collapsed drawer: pressing one asks to
+    // see that list.
+    if (collapsed) onSetCollapsed(false);
+    if (key !== storedOpen) onSetOpenBar(key);
   }
 
-  function toggleChip(tag: string | null) {
-    if (tag === null) favoritesOnly = !favoritesOnly;
-    else
-      chosenTags = chosenTags.includes(tag)
-        ? chosenTags.filter((t) => t !== tag)
-        : [...chosenTags, tag];
+  /** The other tab's matches, shown on it while a search is typed. */
+  const tabHits = $derived(
+    searching && otherTree.count > 0 ? { [otherTree.key]: otherTree.count } : undefined,
+  );
+
+  /** A plain click chooses a tag alone, or with it already the only one,
+      unchooses it; with the multi-select key held (`adding`) it joins or
+      leaves the others. Favourites is a switch of its own either way. */
+  function toggleChip(tag: string | null, adding: boolean) {
+    if (tag === null) {
+      favoritesOnly = !favoritesOnly;
+      return;
+    }
+    const chosen = chosenTags[storedOpen];
+    if (adding)
+      chosenTags[storedOpen] = chosen.includes(tag)
+        ? chosen.filter((t) => t !== tag)
+        : [...chosen, tag];
+    else chosenTags[storedOpen] = chosen.length === 1 && chosen[0] === tag ? [] : [tag];
   }
 
   function renameTagEverywhere(from: string, raw: string) {
-    const change = renameTag(from, raw, patches, shownPlugins, tagState);
+    const change = renameTag(openKind, from, raw, patches, shownPlugins, tagState);
     if (Object.keys(change).length === 0) return;
     // A chosen chip follows its tag, in the spelling the rename wrote, rather
     // than filtering on a word nothing carries any more.
     const to = canonicalTag(
       raw,
-      allTags.filter((t) => t !== from),
+      openTagNames.filter((t) => t !== from),
     );
-    chosenTags = [...new Set(chosenTags.map((t) => (t === from ? to : t)))];
+    chosenTags[storedOpen] = [...new Set(chosenTags[storedOpen].map((t) => (t === from ? to : t)))];
     onSetTagState(change);
   }
 
   function deleteTagEverywhere(tag: string) {
-    chosenTags = chosenTags.filter((t) => t !== tag);
-    onSetTagState(deleteTag(tag, patches, tagState));
+    chosenTags[storedOpen] = chosenTags[storedOpen].filter((t) => t !== tag);
+    onSetTagState(deleteTag(openKind, tag, patches, tagState));
   }
 
-  /** What "Show everything" clears, and what the amber line says is on. */
-  const narrowed = $derived(favoritesOnly || chosenTags.length > 0 || format !== 'all');
-  const narrowedText = $derived(
-    [
-      favoritesOnly || chosenTags.length > 0
-        ? `Tagged ${[...(favoritesOnly ? ['Favourites'] : []), ...chosenTags].join(' + ')}`
-        : '',
-      format !== 'all'
-        ? `Plugins: ${format === 'legacy' ? (legacyExtension ?? '') : 'VST3'} only`
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' · '),
+  /** Whether anything narrows the open tab — the search, a chip, or (on
+      Plugins) the plugin type chosen in the view menu, which is otherwise
+      out of sight. The count on the tag row then reads "n of total" and
+      offers the way back. */
+  const narrowed = $derived(
+    searching ||
+      favoritesOnly ||
+      chosenTags[storedOpen].length > 0 ||
+      (storedOpen === 'plugins' && format !== 'all'),
   );
+
+  const noun = (key: DrawerBarKey, n: number) =>
+    key === 'patches' ? (n === 1 ? 'patch' : 'patches') : n === 1 ? 'plugin' : 'plugins';
+
+  /** Clear filters: the search too, unlike showEverything, which a reveal
+      calls after clearing the search itself. */
+  function clearFilters() {
+    query = '';
+    showEverything();
+  }
 
   function showEverything() {
     favoritesOnly = false;
-    chosenTags = [];
+    chosenTags = { patches: [], plugins: [] };
     formatChoice = 'all';
   }
 
-  // --- Selection and the tag editor -----------------------------------------
+  // --- Tagging ---------------------------------------------------------------
 
-  /** The card selected for the tag strip, by kind and id. Resolved against
-      the props on every read, so a patch deleted or a plugin rescanned away
-      while selected simply ends the selection. */
-  let selected = $state<{ kind: 'patch' | 'plugin'; id: string } | null>(null);
-
-  const selection = $derived.by((): { subject: TagSubject; name: string } | null => {
-    const sel = selected;
-    if (!sel) return null;
-    if (sel.kind === 'patch') {
-      const patch = patches.find((p) => p.id === sel.id);
-      return patch ? { subject: { kind: 'patch', patch }, name: patchTitle(patch) } : null;
-    }
-    const plugin = shownPlugins.find((p) => p.id === sel.id);
-    return plugin ? { subject: { kind: 'plugin', plugin }, name: plugin.name } : null;
-  });
-
-  function select(kind: 'patch' | 'plugin', id: string) {
-    selected = selected?.kind === kind && selected.id === id ? null : { kind, id };
-  }
-
-  function isSelected(kind: 'patch' | 'plugin', id: string): boolean {
-    return selected?.kind === kind && selected.id === id;
+  /** A click on a plugin entry opens its tag menu, by pressing the menu's own
+      button beside it, so the menu hangs off the same place either way. */
+  function openTagMenu(e: MouseEvent) {
+    (e.currentTarget as HTMLElement).parentElement
+      ?.querySelector<HTMLElement>('[data-tag-menu]')
+      ?.click();
   }
 
   function toggleFavorite(subject: TagSubject) {
@@ -430,8 +440,9 @@
   /** Ids drawn with the pulse right now; cleared once it has run its two. */
   let revealedIds = $state<ReadonlySet<string>>(new Set());
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
-  /** The same, for the shelf's TONE3000 tile, which has no id to be in that
-      set: it is one tile in a fixed place rather than one of a list. */
+  /** The same, for the TONE3000 card, which has no id to be in that set: it
+      is one card in a fixed place — first on the Patches tab — rather than
+      one of a list. */
   let browseRevealed = $state(false);
   let browseTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -483,10 +494,10 @@
     }
   }
 
-  /** Where each bar's body was scrolled to, so switching between Patches and
-      Plugins comes back to the same place. A closed bar's body is unmounted,
+  /** Where each tab's list was scrolled to, so switching between Patches and
+      Plugins comes back to the same place. The list is remounted per tab,
       so the offset has to live out here; it is plain data, not state —
-      nothing draws from it, the body only reads it once as it mounts. */
+      nothing draws from it, the list only reads it once as it mounts. */
   const barScroll: Record<DrawerBarKey, number> = { patches: 0, plugins: 0 };
 
   /** Restores a bar body's scroll offset as it mounts and records it as it
@@ -500,20 +511,17 @@
     };
   }
 
-  const barSlide = $derived({
-    duration: prefersReducedMotion.current ? 0 : 130,
-    easing: cubicOut,
-  });
-
   onMount(() => {
     const stop = onRevealRequest(async (request) => {
-      // The TONE3000 tile is in the shelf, not in the list: nothing to resolve,
-      // nothing to scroll to, and no bar to open — raising the drawer is the
-      // whole of it. (The tile survives a collapse, but a request to look at
-      // the drawer that left it shut would be answering a different
-      // question.)
+      // The TONE3000 card is first on the Patches tab, whatever the filter:
+      // nothing to resolve — raising the drawer onto that tab and its top is
+      // the whole of it.
       if (request.kind === 'browse') {
         if (collapsed) onSetCollapsed(false);
+        if (storedOpen !== 'patches') onSetOpenBar('patches');
+        barScroll.patches = 0;
+        await tick();
+        listEl?.querySelector('[role="tabpanel"]')?.scrollTo({ top: 0 });
         browseRevealed = true;
         clearTimeout(browseTimer);
         browseTimer = setTimeout(() => (browseRevealed = false), REVEAL_MS);
@@ -530,7 +538,7 @@
       const wasCollapsed = collapsed;
       if (wasCollapsed) onSetCollapsed(false);
 
-      // The bars are derived from the filter just cleared. The first bar
+      // The bars are derived from the filter just cleared. The first tab
       // holding one of the ids is opened — scrollToFirst lands the eye there,
       // and the pulse marks the rest wherever they sit.
       await tick();
@@ -539,12 +547,12 @@
       if (bar && storedOpen !== bar) onSetOpenBar(bar);
       revealedIds = wanted;
 
-      // A bar that was shut mounts its tiles behind a slide, and a drawer
+      // A tab that was not open mounts its list on this tick, and a drawer
       // that was collapsed is still growing back to its stored height, so
       // where the tile ends up is not known until both have played out.
       await tick();
       const settle = wasCollapsed && !prefersReducedMotion.current ? 220 : 20;
-      setTimeout(() => scrollToFirst(ids), barSlide.duration + settle);
+      setTimeout(() => scrollToFirst(ids), settle);
 
       clearTimeout(revealTimer);
       revealTimer = setTimeout(() => (revealedIds = new Set()), REVEAL_MS);
@@ -676,6 +684,12 @@
     onMeasure={(px) => (resize.shelfHeight = px)}
     {collapsed}
     shownHeight={resize.shownHeight}
+    tabs={{
+      open: storedOpen,
+      counts: { patches: tree.patches.total, plugins: tree.plugins.total },
+      hits: tabHits,
+      onSelect: selectBar,
+    }}
     bind:filter={query}
     onFilterFocus={() => {
       if (collapsed) onSetCollapsed(false);
@@ -687,14 +701,14 @@
     {blacklisted}
     {onManageBlacklist}
     {scanLabel}
-    hasPlugins={plugins.length > 0}
     {scanning}
     {onScan}
-    {onBrowseTone3000}
-    {namPluginId}
-    {onDragStart}
-    {onDragEnd}
-    {browseRevealed}
+    onEditTags={openTagNames.length > 0
+      ? () => {
+          if (collapsed) onSetCollapsed(false);
+          editingTags = true;
+        }
+      : undefined}
   />
 
   <!-- Kept mounted while sunk so the height can animate between the shelf and
@@ -704,71 +718,42 @@
        source's ancestor inert mid-drag aborts the drag outright. It is the
        list alone, never the shelf: the header's controls are the reason the
        shelf stays. -->
-  <!-- The two bars are an accordion that never scrolls away: the list itself
-       does not scroll, the open bar's body does, and takes all the height
-       there is — so a closed bar sits pinned at the drawer's bottom edge and
-       both stay one click away however long the open one runs. A search opens
-       both, and they share the height. -->
+  <!-- Under the lid, two parts: the tag row, which stays put, and the open
+       tab's list, which scrolls beneath it and takes all the height left. -->
   <div class="relative flex min-h-0 flex-1 flex-col" bind:this={listEl} inert={collapsed}>
-    {#if narrowed}
-      <!-- Amber, like every "something is held" signal in the app: a filter
-           that outlives the moment it was chosen is the one way the drawer
-           can look emptier than it is. -->
-      <div
-        class="flex flex-none items-center gap-2 border-b border-[var(--edge-hair)] bg-hot/10 px-3 py-1.5 text-[length:var(--drawer-font-label)] text-hot"
-        role="status"
-      >
-        <span class="min-w-0 truncate">{narrowedText}</span>
-        <button
-          type="button"
-          class="ml-auto flex-none cursor-pointer font-semibold underline-offset-2 hover:underline"
-          onclick={showEverything}>Show everything</button
+    <!-- How the open tab is narrowed: Favourites and the tags as chips on the
+         left (or, in edit mode, the tags to rename and delete), and on the
+         right how many of the tab's items are showing — "n of total" with the
+         way back while anything narrows it, since the plugin type chosen in
+         the view menu does so out of sight. -->
+    <div class="tag-row flex flex-none items-center gap-4 px-3 pt-2.5 pb-1.5">
+      <DrawerTagChips
+        chips={openTree.chips}
+        allTags={openTagNames}
+        editing={editingTags}
+        onDone={() => (editingTags = false)}
+        onToggle={toggleChip}
+        onRename={renameTagEverywhere}
+        onDelete={deleteTagEverywhere}
+      />
+      <!-- Said only while something narrows the tab: the total alone is
+           already on the tab itself. -->
+      {#if !editingTags && narrowed}
+        <p
+          class="flex-none text-[length:var(--drawer-font-label)] whitespace-nowrap text-muted tabular-nums"
+          role="status"
         >
-      </div>
-    {/if}
-
-    {#snippet barHeader(bar: DrawerBar<unknown>, title: string, open: boolean)}
-      <div
-        class={[
-          'flex h-10 flex-none items-center gap-2 pr-3',
-          open ? 'border-b border-[var(--edge-hair)]' : 'bar-closed',
-        ]}
-      >
-        <h4 class="flex-none">
+          <span class="font-semibold text-ink">{openTree.count}</span>
+          of {openTree.total}
+          {noun(openTree.key, openTree.total)}
           <button
             type="button"
-            class={[
-              'flex cursor-pointer items-center gap-2 py-2 pr-1 pl-3 text-left text-[length:var(--drawer-font-heading)] font-semibold tracking-[.06em] text-muted uppercase transition-colors duration-120 hover:text-[color-mix(in_srgb,var(--color-ink)_80%,transparent)]',
-              open && 'text-[color-mix(in_srgb,var(--color-ink)_80%,transparent)]',
-            ]}
-            onclick={() => toggleBar(bar)}
-            aria-expanded={open}
+            class="ml-2 cursor-pointer font-semibold text-accent underline-offset-2 hover:underline"
+            onclick={clearFilters}>Clear filters</button
           >
-            <CaretRightIcon
-              size={11}
-              weight="bold"
-              class={[
-                'flex-none transition-[rotate] duration-130 ease-[cubic-bezier(.25,.8,.25,1)]',
-                open && 'rotate-90',
-              ]}
-            />
-            {title}
-            <span class="font-medium tracking-normal tabular-nums opacity-75">{bar.count}</span>
-          </button>
-        </h4>
-        {#if open}
-          <DrawerTagChips
-            chips={bar.chips}
-            {allTags}
-            editing={editingTags}
-            onToggleEditing={() => (editingTags = !editingTags)}
-            onToggle={toggleChip}
-            onRename={renameTagEverywhere}
-            onDelete={deleteTagEverywhere}
-          />
-        {/if}
-      </div>
-    {/snippet}
+        </p>
+      {/if}
+    </div>
 
     <!-- A heading inside a bar: automatic, so nothing to open or close. A
          flattened bar has one heading with no label, and draws none. -->
@@ -790,6 +775,32 @@
           >
         </h5>
       {/if}
+    {/snippet}
+
+    <!-- A card's tag menu (DrawerTagMenu), its trigger styled by `cls`. -->
+    {#snippet cardTagMenu(subject: TagSubject, name: string, cls: string)}
+      {@const vocabulary = subject.kind === 'patch' ? patchTagNames : pluginTagNames}
+      <DrawerTagMenu
+        {name}
+        tags={tagsOf(subject, tagState)}
+        favorite={isFavorite(subject, tagState)}
+        allTags={vocabulary}
+        counts={subject.kind === 'patch' ? patchTagCounts : pluginTagCounts}
+        onAdd={(raw) => onSetTagState(addTag(subject, raw, tagState, vocabulary))}
+        onRemove={(tag) => onSetTagState(removeTag(subject, tag, tagState))}
+        onToggleFavorite={() => toggleFavorite(subject)}
+        class={cls}
+      />
+    {/snippet}
+
+    <!-- The tag button of a plugin entry, over it by `position` like the star
+         beside it: shown on hover or focus, and while its menu is open. -->
+    {#snippet pluginTagMenu(plugin: PluginInfo, position: string)}
+      {@render cardTagMenu(
+        pluginSubject(plugin),
+        plugin.name,
+        `absolute z-10 flex size-6 cursor-pointer items-center justify-center rounded-md bg-[color-mix(in_srgb,var(--color-panel-solid)_88%,transparent)] text-muted opacity-0 transition-opacity group-focus-within/entry:opacity-100 group-hover/entry:opacity-100 hover:text-accent focus-visible:opacity-100 aria-expanded:opacity-100 ${position}`,
+      )}
     {/snippet}
 
     <!-- The star of a plugin entry, over it by `position`: shown on hover or
@@ -844,16 +855,15 @@
       picture: string | undefined,
       size: PictureSize | undefined,
     )}
-      <span class="group/entry relative flex-none" role="listitem">
-        <!-- The click selects for the tag strip; the keyboard's way there is
-             the picture and star buttons beside it, and the drag is the
+      <span class="plugin-entry group/entry relative flex-none" role="listitem">
+        <!-- The click opens the tag menu; the keyboard's way there is the
+             tag button beside it, and the drag is the
              entry's real gesture. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <span
           class={[
             'plugin-chip group flex cursor-grab items-center gap-1 rounded-lg border border-ink/20 bg-panel py-1 pr-2 pl-1 text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
             revealedIds.has(plugin.id) && 'animate-reveal-pulse',
-            isSelected('plugin', plugin.id) && 'entry-selected',
           ]}
           data-reveal-id={plugin.id}
           role="group"
@@ -861,7 +871,7 @@
           draggable="true"
           ondragstart={(e) => startPluginDrag(e, plugin)}
           ondragend={onDragEnd}
-          onclick={() => select('plugin', plugin.id)}
+          onclick={openTagMenu}
           {@attach tooltip('Drag to add or replace · click to tag', { image: picture })}
         >
           <!-- The same grip every draggable thing in the drawer
@@ -902,6 +912,7 @@
             >
           {/if}
         </span>
+        {@render pluginTagMenu(plugin, 'top-1/2 right-[3.6rem] -translate-y-1/2')}
         {@render pluginStar(plugin, 'top-1/2 right-8 -translate-y-1/2')}
         {@render pictureMenu(plugin, picture, size, 'top-1/2 right-1 -translate-y-1/2')}
       </span>
@@ -924,16 +935,15 @@
            only medium adds the picture large, since large and xlarge already
            show it at that size. A plugin with no picture yet keeps a 3:2 tile
            with a quiet placeholder. -->
-      <span class="group/entry relative inline-flex flex-none" role="listitem">
-        <!-- The click selects for the tag strip; the keyboard's way there is
-             the picture and star buttons beside it, and the drag is the
+      <span class="plugin-entry group/entry relative inline-flex flex-none" role="listitem">
+        <!-- The click opens the tag menu; the keyboard's way there is the
+             tag button beside it, and the drag is the
              entry's real gesture. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <span
           class={[
             'plugin-chip group inline-flex flex-col overflow-hidden rounded-lg border border-ink/20 bg-panel text-[length:var(--drawer-font-title)] text-ink/85 select-none hover:border-accent/60 hover:text-ink',
             revealedIds.has(plugin.id) && 'animate-reveal-pulse',
-            isSelected('plugin', plugin.id) && 'entry-selected',
           ]}
           data-reveal-id={plugin.id}
           role="group"
@@ -941,7 +951,7 @@
           draggable="true"
           ondragstart={(e) => startPluginDrag(e, plugin)}
           ondragend={onDragEnd}
-          onclick={() => select('plugin', plugin.id)}
+          onclick={openTagMenu}
           {@attach tooltip('Drag to add or replace · click to tag', {
             image: pluginSize === 'medium' ? picture : undefined,
           })}
@@ -997,6 +1007,7 @@
         </span>
         <!-- The star in the top-right corner, where every card keeps it; the
              picture button takes the other corner. -->
+        {@render pluginTagMenu(plugin, 'top-1 right-8')}
         {@render pluginStar(plugin, 'top-1 right-1')}
         {@render pictureMenu(plugin, picture, size, 'top-1 left-1')}
       </span>
@@ -1019,8 +1030,6 @@
           tags={tagsOf(subject, tagState)}
           favorite={isFavorite(subject, tagState)}
           onToggleFavorite={() => toggleFavorite(subject)}
-          selected={isSelected('patch', patch.id)}
-          onSelect={() => select('patch', patch.id)}
           onSetLook={(look) => onSetPatchLook(patch.id, look)}
           onDelete={() => onDeletePatch(patch.id)}
           captureMissing={missingCaptures?.has(patch.id) ?? false}
@@ -1029,30 +1038,49 @@
             ? () => onOpenToneUrl(patch.tone3000!.url!)
             : undefined}
           onShowPackage={packageId && onShowPackage ? () => onShowPackage(packageId) : undefined}
-        />
+        >
+          {#snippet tagMenu(cls)}
+            {@render cardTagMenu(subject, patchTitle(patch), cls)}
+          {/snippet}
+        </PatchTile>
       {/each}
     {/snippet}
 
+    <!-- The way to more patches, first on the Patches tab: before every
+         heading and kept through a search, since TONE3000 ask for a path to
+         their catalogue from anywhere their tones are shown. -->
+    {#snippet tone3000Card()}
+      <BrowseTone3000Tile
+        onOpen={onBrowseTone3000}
+        {namPluginId}
+        {onDragStart}
+        {onDragEnd}
+        revealed={browseRevealed}
+        size={pluginSize}
+      />
+    {/snippet}
+
     {#snippet emptyBar(bar: DrawerBar<unknown>, message: string)}
-      <p class="px-3 pt-1 pb-3 text-xs text-muted">
+      <p class="pt-1 pb-3 text-xs text-muted">
         {#if bar.total > 0}
-          Nothing here matches the filter above.
+          Nothing here matches.
         {:else}
           {message}
         {/if}
       </p>
     {/snippet}
 
-    <!-- Patches. -->
-    <section class={['flex min-h-0 flex-col', patchesOpen && 'flex-1']}>
-      {@render barHeader(tree.patches, 'Patches', patchesOpen)}
-      {#if patchesOpen}
-        <div
-          class="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
-          transition:slide={barSlide}
-          {@attach keepScroll('patches')}
-        >
-          {#each tree.patches.headings as group (group.key)}
+    <!-- The open tab's list. Remounted per tab so each keeps its own scroll
+         offset (keepScroll). -->
+    {#key storedOpen}
+      <div
+        class="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
+        role="tabpanel"
+        aria-label={storedOpen === 'patches' ? 'Patches' : 'Plugins'}
+        {@attach keepScroll(storedOpen)}
+      >
+        {#if storedOpen === 'patches'}
+          {#each tree.patches.headings as group, i (group.key)}
             {@render heading(
               group.label,
               group.items.length,
@@ -1060,29 +1088,17 @@
               group.kind === 'tone3000',
             )}
             <div class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']} role="list">
+              {#if i === 0}{@render tone3000Card()}{/if}
               {@render patchEntries(group.items)}
             </div>
           {:else}
+            <div class="flex flex-wrap items-start gap-2 pt-1 pb-2">{@render tone3000Card()}</div>
             {@render emptyBar(
               tree.patches,
-              'No patches yet. Save one from a module’s patch menu, or install one from the Packages panel.',
+              'No patches yet. Save one from a module’s patch menu, get a tone from TONE3000, or install a pack from the Packages panel.',
             )}
           {/each}
-        </div>
-      {/if}
-    </section>
-
-    <!-- Plugins. -->
-    <section
-      class={['flex min-h-0 flex-col border-t border-[var(--edge-hair)]', pluginsOpen && 'flex-1']}
-    >
-      {@render barHeader(tree.plugins, 'Plugins', pluginsOpen)}
-      {#if pluginsOpen}
-        <div
-          class="min-h-0 flex-1 overflow-y-auto px-3 pb-3"
-          transition:slide={barSlide}
-          {@attach keepScroll('plugins')}
-        >
+        {:else}
           {#each tree.plugins.headings as group (group.key)}
             {@render heading(group.label, group.items.length)}
             <div class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']} role="list">
@@ -1097,30 +1113,48 @@
               {/each}
             </div>
           {:else}
-            {@render emptyBar(
-              tree.plugins,
-              plugins.length === 0
-                ? 'No plugins found. Scan for plugins, or install a starter set from the Packages panel.'
-                : 'Every plugin is hidden. Bring them back under Settings → Hidden plugins.',
-            )}
+            {#if plugins.length === 0}
+              <!-- The one state where scanning is the drawer's first step, so
+                   it is a button here rather than an item in the view menu. -->
+              <div class="flex items-center gap-3 pt-1 pb-3 text-xs text-muted">
+                No plugins found yet. Scan for them, or install a starter set from the Packages
+                panel.
+                <button
+                  type="button"
+                  class="flex flex-none cursor-pointer items-center gap-1.5 rounded-md border border-[color:var(--chrome-control-border)] px-2.5 py-1 font-semibold text-ink hover:border-accent/60 disabled:cursor-default disabled:opacity-60"
+                  disabled={scanning}
+                  onclick={onScan}
+                >
+                  <ArrowClockwiseIcon size={13} weight="bold" aria-hidden="true" />
+                  {scanning ? 'Scanning…' : scanLabel}
+                </button>
+              </div>
+            {:else}
+              {@render emptyBar(
+                tree.plugins,
+                'Every plugin is hidden. Bring them back under Settings → Hidden plugins.',
+              )}
+            {/if}
           {/each}
-        </div>
-      {/if}
-    </section>
+        {/if}
+        {#if searching && otherTree.count > 0}
+          <!-- A search reads one tab at a time; this is the way across when
+               the other one found something too. -->
+          <p class="pt-3 text-xs text-muted">
+            {otherTree.count}
+            {noun(otherTree.key, otherTree.count)}
+            {otherTree.count === 1 ? 'matches' : 'match'} too —
+            <button
+              type="button"
+              class="cursor-pointer font-semibold text-accent underline-offset-2 hover:underline"
+              onclick={() => selectBar(otherTree.key)}
+              >show {otherTree.key === 'patches' ? 'Patches' : 'Plugins'}</button
+            >
+          </p>
+        {/if}
+      </div>
+    {/key}
   </div>
-
-  {#if selection}
-    <DrawerTagEditor
-      name={selection.name}
-      tags={tagsOf(selection.subject, tagState)}
-      favorite={isFavorite(selection.subject, tagState)}
-      suggestions={allTags.filter((t) => !tagsOf(selection.subject, tagState).includes(t))}
-      onAdd={(raw) => onSetTagState(addTag(selection.subject, raw, tagState, allTags))}
-      onRemove={(tag) => onSetTagState(removeTag(selection.subject, tag, tagState))}
-      onToggleFavorite={() => toggleFavorite(selection.subject)}
-      onClose={() => (selected = null)}
-    />
-  {/if}
 </div>
 
 <style>
@@ -1146,7 +1180,7 @@
     --drawer-font-label: 0.7rem; /* badges, hints, secondary text */
     --drawer-font-micro: 0.6rem; /* knob labels */
     /* The accent as the drawer has it, resolved here: a tinted patch tile
-       re-points --color-accent at its own colour, and its selection ring must
+       re-points --color-accent at its own colour, and its tag-menu ring must
        still be the app's. */
     --drawer-accent: var(--color-accent);
   }
@@ -1167,15 +1201,9 @@
     transform: translate(0, 0);
   }
 
-  /* A closed bar is a band, a step off the open bar's surface, so the two
-     read as rows of one accordion rather than as headings in a list. */
-  .bar-closed {
-    background: color-mix(in srgb, var(--color-ink) calc(3% * var(--ink-k, 1)), transparent);
-  }
-
-  /* Selected for the tag strip: the same ring PatchTile draws round a
-     selected patch. */
-  .entry-selected {
+  /* Its tag menu is open: the same ring PatchTile draws round a patch whose
+     menu is. */
+  .plugin-entry:has(:global([data-tag-menu][aria-expanded='true'])) .plugin-chip {
     box-shadow:
       0 0 0 2px var(--color-accent),
       0 0 0 4px color-mix(in srgb, var(--color-accent) 25%, transparent);
