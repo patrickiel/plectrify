@@ -119,7 +119,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   activeRigId: '',
   lastSceneByRig: {},
   theme: 'dark',
-  themeStyle: 'classic',
+  themeStyle: 'modern',
   tunerDisplay: 'needle',
   tunerStrobePrecision: 2,
   tunerNeedlePrecision: 2,
@@ -167,10 +167,9 @@ function themeName(value: unknown): ThemeName {
   return value === 'light' || value === 'dark' ? value : DEFAULT_APP_SETTINGS.theme;
 }
 
-/** Guard the style union, same shape as themeName. A settings file from before
-    styles existed has none and reads as classic, the look it was using. */
-function themeStyle(value: unknown): ThemeStyle {
-  return value === 'classic' || value === 'modern' ? value : DEFAULT_APP_SETTINGS.themeStyle;
+/** Guard the style union, same shape as themeName. */
+function themeStyle(value: unknown, fallback: ThemeStyle): ThemeStyle {
+  return value === 'classic' || value === 'modern' ? value : fallback;
 }
 
 /** Guard the tuner-readout union, same shape as themeName. Falls back to the
@@ -449,7 +448,13 @@ export function normalizeAppSettings(value: unknown): AppSettings {
     activeRigId: typeof candidate?.activeRigId === 'string' ? candidate.activeRigId : '',
     lastSceneByRig: sceneMap(candidate?.lastSceneByRig),
     theme: themeName(candidate?.theme),
-    themeStyle: themeStyle(candidate?.themeStyle),
+    // Modern is what a fresh installation starts in, but a settings object
+    // without a style was written before styles existed, and keeps classic,
+    // the look it was using — the starterInstallAttempted reading below.
+    themeStyle: themeStyle(
+      candidate?.themeStyle,
+      isSettingsObject(value) ? 'classic' : DEFAULT_APP_SETTINGS.themeStyle,
+    ),
     tunerDisplay: tunerDisplayMode(candidate?.tunerDisplay),
     tunerStrobePrecision: strobePrecision(candidate?.tunerStrobePrecision),
     tunerNeedlePrecision: needlePrecision(candidate?.tunerNeedlePrecision),

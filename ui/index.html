@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
-    <meta name="theme-color" content="#020305" />
+    <meta name="theme-color" content="#090a0d" />
     <meta name="application-name" content="Plectrify" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -38,12 +38,12 @@
       // Key and colours match src/lib/theme.ts and the palette in src/app.css.
       (() => {
         let theme = 'dark';
-        let style = 'classic';
+        let style = 'modern';
         try {
           if (localStorage.getItem('plectrify.theme') === 'light') theme = 'light';
-          if (localStorage.getItem('plectrify.themeStyle') === 'modern') style = 'modern';
+          if (localStorage.getItem('plectrify.themeStyle') === 'classic') style = 'classic';
         } catch {
-          // Storage unavailable — classic dark is the safe first paint.
+          // Storage unavailable — modern dark, the default, is the first paint.
         }
         // The engine reads settings.json itself and bakes the stored theme in
         // (PlectrifyEngine::registerEventListeners), which beats the mirror: a

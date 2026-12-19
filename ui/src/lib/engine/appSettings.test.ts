@@ -11,12 +11,13 @@ import { uid } from './ids';
 
 describe('normalizeAppSettings', () => {
   it('falls back to defaults for garbage input', () => {
-    // The two fields a stored object changes the default of — see their own
-    // test below — so they are set aside here.
+    // The fields a stored object changes the default of — see their own
+    // tests below — so they are set aside here.
     const settled = {
       ...DEFAULT_APP_SETTINGS,
       starterInstallAttempted: true,
       setupCompleted: true,
+      themeStyle: 'classic',
     };
     expect(normalizeAppSettings(null)).toEqual(DEFAULT_APP_SETTINGS);
     expect(normalizeAppSettings({})).toEqual(settled);
@@ -282,6 +283,9 @@ describe('normalizeAppSettings', () => {
     expect(normalizeAppSettings({ themeStyle: 'flat' }).themeStyle).toBe('classic');
     // A settings file from before styles existed keeps the look it had.
     expect(normalizeAppSettings({ theme: 'light' }).themeStyle).toBe('classic');
+    // A fresh installation starts modern.
+    expect(DEFAULT_APP_SETTINGS.themeStyle).toBe('modern');
+    expect(normalizeAppSettings(null).themeStyle).toBe('modern');
   });
 
   it('keeps a known theme and falls back to dark for anything else', () => {

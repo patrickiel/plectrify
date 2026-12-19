@@ -35,7 +35,7 @@ export function bootTheme(): { theme: ThemeName; themeStyle: ThemeStyle } {
   const root = document.documentElement;
   return {
     theme: root.dataset.theme === 'light' ? 'light' : 'dark',
-    themeStyle: root.dataset.style === 'modern' ? 'modern' : 'classic',
+    themeStyle: root.dataset.style === 'classic' ? 'classic' : 'modern',
   };
 }
 
