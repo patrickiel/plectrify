@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import {
@@ -324,6 +325,20 @@
   // fixed cell (see knobLayout.ts) so adding/moving one never disturbs the
   // others; new knobs fill top-then-bottom of each column in turn.
   const positioned = $derived(normalizePositions(module.params));
+
+  // The animated knob list iterates ids, not the params themselves. An
+  // animate:flip {#each} measures every item before and after each update
+  // (two forced layouts), and the params array is new on every value change:
+  // a knob drag, and the engine's 15 Hz value stream for as long as a mapped
+  // parameter or a meter moves. So the list's own array changes only with the
+  // layout — which knobs, in which cells — and each cell reads its live values
+  // through `cellParam`.
+  const layoutKey = $derived(positioned.map((p) => `${p.knobId}@${p.pos}`).join(' '));
+  const cellIds = $derived.by(() => {
+    void layoutKey;
+    return untrack(() => positioned.map((p) => p.knobId));
+  });
+  const cellParam = $derived(new Map(positioned.map((p) => [p.knobId, p])));
 
   /** The tone's artwork, and the one flag that turns it off: it is a remote
       image on TONE3000's CDN, so it can simply not arrive — offline, or a tone
@@ -1084,7 +1099,8 @@
                 </div>
               {/each}
 
-              {#each positioned as p (p.knobId)}
+              {#each cellIds as knobId (knobId)}
+                {@const p = cellParam.get(knobId)!}
                 <div
                   class={[
                     'group relative flex flex-col items-center gap-2 hover:z-50',
