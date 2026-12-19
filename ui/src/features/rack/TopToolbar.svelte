@@ -111,7 +111,7 @@
 <!-- The toolbar stays outside the rack scroller so its controls remain fixed
      while the signal chain moves below it. -->
 <header
-  class="relative z-40 flex-none [zoom:var(--ui-scale,1)] bg-chrome backdrop-blur-[18px] after:absolute after:right-(--tool-rail-w) after:bottom-0 after:left-0 after:h-px after:bg-[var(--toolbar-divider)] after:shadow-[0_10px_28px_color-mix(in_srgb,var(--color-void)_34%,transparent)] after:content-['']"
+  class="relative z-40 flex-none [zoom:var(--ui-scale,1)] bg-chrome after:absolute after:right-(--tool-rail-w) after:bottom-0 after:left-0 after:h-px after:bg-[var(--toolbar-divider)] after:shadow-[0_10px_28px_color-mix(in_srgb,var(--color-void)_34%,transparent)] after:content-['']"
 >
   <div class="[scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden">
     <nav

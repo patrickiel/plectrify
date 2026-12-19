@@ -1159,7 +1159,7 @@
 
 <style>
   /* Same chrome family as the toolbar and status bar: a hairline frame over
-     a blurred panel wash, rounded at the top like a sheet rising from the
+     the chrome wash, rounded at the top like a sheet rising from the
      status bar, so the drawer reads as app furniture rather than as part of
      the rack canvas it borders.
 
@@ -1168,8 +1168,9 @@
      computed value is always 1. */
   .drawer-root {
     border-color: var(--edge-hair);
-    background: var(--drawer-surface, var(--color-chrome));
-    backdrop-filter: var(--drawer-backdrop, blur(24px));
+    background: var(--color-chrome-solid);
+    /* Its own stacking context, so the tiles' z-indexed buttons stay inside it. */
+    isolation: isolate;
     /* The drawer's whole type scale, four rungs, inherited by the tiles and
        badges rendered inside (PatchTile, Tone3000Badge, BrowseTone3000Tile).
        Each consumer carries a fallback for its life outside this root —

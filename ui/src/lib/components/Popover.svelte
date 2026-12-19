@@ -97,9 +97,10 @@
   // clipped by the window edge.
   let placement = $state({ left: 0, top: 0, bottom: 0, width: 0, flipUp: false, maxHeight: 0 });
 
-  // Move the fixed-position panel to <body>. An ancestor with backdrop-filter
-  // (e.g. a module card) otherwise becomes the containing block for
-  // position:fixed, offsetting the panel by that ancestor's box.
+  // Move the fixed-position panel to <body>. An ancestor with a transform,
+  // filter or backdrop-filter otherwise becomes the containing block for
+  // position:fixed, offsetting the panel by that ancestor's box, and an
+  // ancestor's stacking context would cap the panel's z-index.
   function portal(node: HTMLElement) {
     document.body.appendChild(node);
     panelEl = node;

@@ -354,7 +354,7 @@
   {#if shownTool !== null}
     <div
       class={[
-        'flex min-h-0 w-(--tool-panel-w) flex-none flex-col overflow-hidden bg-chrome backdrop-blur-[18px] transition-[width] duration-150 ease-[cubic-bezier(.33,1,.68,1)]',
+        'flex min-h-0 w-(--tool-panel-w) flex-none flex-col overflow-hidden bg-chrome transition-[width] duration-150 ease-[cubic-bezier(.33,1,.68,1)]',
         stagedTool !== null &&
           'absolute inset-y-0 right-(--tool-rail-w) left-0 z-40 w-auto bg-chrome-solid',
       ]}
@@ -589,7 +589,7 @@
     </div>
   {/if}
   <div
-    class="flex w-(--tool-rail-w) flex-none flex-col items-center gap-[.3rem] border-l border-[color-mix(in_srgb,var(--color-ink)_calc(10%*var(--ink-k)),transparent)] bg-chrome py-[.45rem] backdrop-blur-[18px]"
+    class="flex w-(--tool-rail-w) flex-none flex-col items-center gap-[.3rem] border-l border-[color-mix(in_srgb,var(--color-ink)_calc(10%*var(--ink-k)),transparent)] bg-chrome py-[.45rem]"
   >
     {#snippet railButton(tool: ToolDef)}
       {@const dot = railDot(tool)}

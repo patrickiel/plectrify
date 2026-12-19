@@ -669,7 +669,7 @@
 <div
   {@attach trackRestingSize}
   {@attach tweenSize}
-  class="module-panel flex w-fit shrink-0 flex-col overflow-hidden rounded-2xl border border-ink/20 bg-panel backdrop-blur-2xl"
+  class="module-panel isolate flex w-fit shrink-0 flex-col overflow-hidden rounded-2xl border border-ink/20 bg-panel"
   class:module-editing={editing}
   class:module-expanded={expanded}
   class:module-drag-source={moduleDragging}
@@ -1580,10 +1580,6 @@
       0 25px 50px transparent,
       0 0 24px transparent,
       inset 0 1px 0 transparent;
-    /* Drop the frosted blur so the lane behind shows through, instead of being
-       obscured by a full-strength backdrop filter. */
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
   /* Hover must not repaint the border — the tint/lift rules below would
      otherwise light an off module up as if it were running. */
@@ -1956,8 +1952,6 @@
   .module-dock .module-more-btn {
     background: color-mix(in srgb, var(--color-panel) 92%, transparent);
     box-shadow: var(--shadow-panel);
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
   }
   /* An armed MIDI learn is only reported by the pulsing kebab, and the pedal
      being pressed is across the room — so the dock stays out for as long as the
@@ -2150,8 +2144,6 @@
     color: var(--color-ink);
     font-size: 0.7rem;
     box-shadow: var(--shadow-panel);
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
     transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
   }
   .module-panel :global(.knob-param-select:enabled:hover) {
@@ -2172,8 +2164,6 @@
     background: color-mix(in srgb, var(--color-danger) 14%, var(--color-panel));
     color: color-mix(in srgb, var(--color-danger) 85%, var(--color-ink));
     box-shadow: var(--shadow-panel);
-    -webkit-backdrop-filter: blur(24px);
-    backdrop-filter: blur(24px);
     cursor: pointer;
     transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
   }
