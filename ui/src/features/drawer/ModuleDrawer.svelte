@@ -530,11 +530,11 @@
 
   // --- Reveal ---------------------------------------------------------------
   // "Show me this in the drawer", asked by the Packages panel about a package
-  // it has just installed and by a TONE3000 download about the patch it has
-  // just produced (see reveal.ts). Everything between that request and the tile
-  // being visible is this drawer's problem: a filter may be hiding it, its
-  // bar may be closed, the drawer itself may be collapsed, and the list may be
-  // scrolled somewhere else entirely.
+  // it has just installed, by a TONE3000 download about the patch it has just
+  // produced and by a module card about its plugin (see reveal.ts). Everything
+  // between that request and the tile being visible is this drawer's problem:
+  // a filter may be hiding it, its bar may be closed, the drawer itself may be
+  // collapsed, and the list may be scrolled somewhere else entirely.
 
   /** The scrolling list, so a tile is looked up inside the drawer — Rack's
       drag ghost is a PatchTile too, and it carries the same patch id. */
@@ -575,6 +575,12 @@
   function revealIds(request: Exclude<RevealRequest, { kind: 'browse' }>): string[] {
     if (request.kind === 'patch')
       return patches.some((p) => p.id === request.id) ? [request.id] : [];
+    if (request.kind === 'plugin') {
+      const key = pluginIdentityKey(request.name, request.format);
+      return shownPlugins
+        .filter((p) => pluginIdentityKey(p.name, p.format) === key)
+        .map((p) => p.id);
+    }
     const { patchIds, pluginIds } = packageDrawerItems(request.id, patches, shownPlugins);
     return [...patchIds, ...pluginIds];
   }

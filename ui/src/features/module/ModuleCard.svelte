@@ -13,6 +13,7 @@
     PianoKeysIcon,
     SlidersHorizontalIcon,
     PaletteIcon,
+    TrayIcon,
     CaretRightIcon,
     CaretLeftIcon,
     DotsThreeVerticalIcon,
@@ -133,6 +134,13 @@
         from the template, which is when there is anything to put back. */
     onResetToTone3000Template?: () => void;
     onOpen: () => void;
+    /** Scroll the module drawer to what this module is — its plugin, or the
+        tone a TONE3000 module plays — and pulse it. */
+    onShowInDrawer: () => void;
+    /** Why the drawer has nothing to show for this module (a missing plugin,
+        or one hidden from the drawer in Settings); the tile is greyed and says
+        so. Unset when the drawer can show it. */
+    showInDrawerBlocked?: string;
     /** The drawer's picture of the plugin this module hosts, if it has one
         (pluginThumbnails.ts). Shared by every module hosting that plugin, and
         managed from the drawer, not from here (issue #84). */
@@ -194,6 +202,8 @@
     onSetTone3000Template,
     onResetToTone3000Template,
     onOpen,
+    onShowInDrawer,
+    showInDrawerBlocked,
     pluginPicture,
     rackPictures = 'perModule',
     pictureScale = 1,
@@ -1514,6 +1524,24 @@
                   </button>
                 {/if}
               </div>
+              <!-- Where this module came from: the drawer tile it would be
+                   dragged out of again, scrolled to and pulsed. A quiet row
+                   with Remove rather than a tile, since it acts on the drawer,
+                   not the module; greyed with the reason when the drawer has
+                   no such tile. aria-disabled, so the reason still shows. -->
+              <button
+                class={[menu.remove, 'menu-action']}
+                aria-disabled={!!showInDrawerBlocked}
+                onclick={() => {
+                  if (showInDrawerBlocked) return;
+                  menuOpen = false;
+                  onShowInDrawer();
+                }}
+                {@attach tooltip(showInDrawerBlocked)}
+              >
+                <TrayIcon size={14} weight="regular" aria-hidden="true" />
+                Show in drawer
+              </button>
               <!-- Remove, last and apart: the menu counterpart of dragging
                    the card onto the Remove pill, quiet at rest and red on
                    hover the way a patch tile's delete is. -->
@@ -2413,6 +2441,19 @@
     background: color-mix(in srgb, var(--color-accent) 11%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
     color: var(--color-accent);
+  }
+  /* Show in drawer: Remove's quiet row, without its red. */
+  .menu-action:hover {
+    background: var(--fill-hover);
+    color: var(--color-ink);
+  }
+  .menu-action[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .menu-action[aria-disabled='true']:hover {
+    background: transparent;
+    color: var(--color-muted);
   }
   .menu-tile-sub {
     display: flex;

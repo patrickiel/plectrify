@@ -80,7 +80,11 @@
   import ModuleCard from '../module/ModuleCard.svelte';
   import ModuleDrawer from '../drawer/ModuleDrawer.svelte';
   import { revealPackageInPanel } from '../plugins/reveal';
-  import { revealBrowseInDrawer, revealPatchInDrawer } from '../drawer/reveal';
+  import {
+    revealBrowseInDrawer,
+    revealPatchInDrawer,
+    revealPluginInDrawer,
+  } from '../drawer/reveal';
   import LaneSwitchButton from './LaneSwitchButton.svelte';
   import BlacklistDialog from './BlacklistDialog.svelte';
   import MixStrip from './MixStrip.svelte';
@@ -278,6 +282,42 @@
     for (const [key, list] of byPlugin) out.set(key, patchGroups(list, catalogue.items));
     return out;
   });
+
+  /** What a module's "Drawer" tile points at. A TONE3000 module is its tone
+      — every one of them is the same plugin, so the plugin's tile would say
+      nothing — while the tone's patch is still in the drawer; anything else
+      is its plugin, unless the drawer has no tile for it, which the menu
+      then says rather than scrolling to nothing. */
+  function drawerTarget(
+    m: RackModule,
+  ): { kind: 'patch'; id: string } | { kind: 'plugin' } | { blocked: string } {
+    const toneId = m.tone3000?.toneId;
+    if (toneId !== undefined) {
+      const tone =
+        patches.find(
+          (p) => p.tone3000?.toneId === toneId && p.tone3000.modelId === m.tone3000?.modelId,
+        ) ?? patches.find((p) => p.tone3000?.toneId === toneId);
+      if (tone) return { kind: 'patch', id: tone.id };
+    }
+    if (m.missing) return { blocked: `${m.name} is missing` };
+    const key = pluginIdentityKey(m.name, m.format);
+    if (appSettings.hiddenPlugins.some((h) => pluginIdentityKey(h.name, h.format) === key))
+      return { blocked: `${m.name} is hidden from the drawer` };
+    return { kind: 'plugin' };
+  }
+
+  const blockedReason = (target: ReturnType<typeof drawerTarget>) =>
+    'blocked' in target ? target.blocked : undefined;
+
+  /** Asked from the module menu, which exists only in edit mode — so the
+      drawer is always there to answer. It opens the right tab, clears a
+      filter hiding the tile and expands a collapsed drawer (see reveal.ts). */
+  function showModuleInDrawer(m: RackModule) {
+    const target = drawerTarget(m);
+    if ('blocked' in target) return;
+    if (target.kind === 'patch') revealPatchInDrawer(target.id);
+    else revealPluginInDrawer(m);
+  }
 
   // Trigger-key → knob/module/lane over the live rig. Rig content owns its
   // trigger identities outright: an event whose key is in this table is
@@ -1798,6 +1838,8 @@
                   ? () => engine.resetKnobsToToneTemplate(m.id)
                   : undefined}
                 onOpen={() => engine.openEditor(m.id)}
+                onShowInDrawer={() => showModuleInDrawer(m)}
+                showInDrawerBlocked={blockedReason(drawerTarget(m))}
                 pluginPicture={pluginPictureFor(pluginThumbnails, m)}
                 rackPictures={appSettings.rackPictures}
                 pictureScale={cardPictureScale}

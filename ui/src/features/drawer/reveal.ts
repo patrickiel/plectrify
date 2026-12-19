@@ -1,7 +1,8 @@
 /**
  * "Show me this in the drawer" — the one signal into the module drawer, asked
- * by the Packages panel about a package it has just installed and by a TONE3000
- * download about the patch it has just produced.
+ * by the Packages panel about a package it has just installed, by a TONE3000
+ * download about the patch it has just produced, and by a module card's menu
+ * about the plugin behind it.
  *
  * The asker and the drawer are not related by the component tree (the panel
  * lives in the tools sidebar, a download starts in a window of its own, the
@@ -15,14 +16,22 @@
  * no reason the user could connect to anything.
  */
 
+import type { PluginFormat } from '../../lib/engine/legacyPlugins';
+import type { PluginInfo } from '../../lib/engine/types';
+
 /** What was asked for. A package is resolved to whatever it put in the drawer
     (its plugins, or the patches a pack installed); a patch is already the
     thing itself — a downloaded tone is one patch and nothing else, and it has
-    no package to be looked up through. `browse` names no content at all: it
-    points at the drawer's own TONE3000 tile, which is where someone with an
-    empty rack and nothing in mind is sent. */
+    no package to be looked up through. A plugin is named by its identity
+    (name + format), which is all a module knows of it: `PluginInfo.id`
+    hashes the file's path, and a module never sees it. `browse` names no
+    content at all: it points at the drawer's own TONE3000 tile, which is
+    where someone with an empty rack and nothing in mind is sent. */
 export type RevealRequest =
-  { kind: 'package'; id: string } | { kind: 'patch'; id: string } | { kind: 'browse' };
+  | { kind: 'package'; id: string }
+  | { kind: 'patch'; id: string }
+  | { kind: 'plugin'; name: string; format: PluginFormat | undefined }
+  | { kind: 'browse' };
 
 /** How long an undelivered request survives. Long enough for edit mode to turn
     on and the drawer to mount; far short of a second visit. */
@@ -41,6 +50,11 @@ export function revealPackageInDrawer(packageId: string): void {
 /** The same, for one patch — a tone that has just finished downloading. */
 export function revealPatchInDrawer(patchId: string): void {
   send({ kind: 'patch', id: patchId });
+}
+
+/** The same, for an installed plugin — the one a module card is hosting. */
+export function revealPluginInDrawer(plugin: Pick<PluginInfo, 'name' | 'format'>): void {
+  send({ kind: 'plugin', name: plugin.name, format: plugin.format });
 }
 
 /** Raise the drawer and flag its TONE3000 tile. Asked by the empty rack, whose
