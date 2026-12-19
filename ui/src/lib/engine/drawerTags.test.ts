@@ -7,7 +7,6 @@ import {
   EMPTY_TAG_STATE,
   favoriteKey,
   isFavorite,
-  moveFavorite,
   normalizeTagMap,
   orderFavorites,
   patchTags,
@@ -148,14 +147,6 @@ describe('the order of favourites', () => {
       'patch:a',
       'plugin:vst3/Amp',
     ]);
-  });
-
-  it('moves one key beside another and leaves the rest alone', () => {
-    const all = ['a', 'b', 'c', 'd'];
-    expect(moveFavorite(all, 'd', 'b', false)).toEqual(['a', 'd', 'b', 'c']);
-    expect(moveFavorite(all, 'a', 'c', true)).toEqual(['b', 'c', 'a', 'd']);
-    expect(moveFavorite(all, 'b', 'b', true)).toEqual(all);
-    expect(moveFavorite(all, 'b', 'nowhere', true)).toEqual(all);
   });
 });
 

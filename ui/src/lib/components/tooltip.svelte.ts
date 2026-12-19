@@ -59,6 +59,31 @@ let active = $state.raw<ActiveTooltip | null>(null);
 let showTimer: ReturnType<typeof setTimeout> | undefined;
 let lastHiddenAt = -Infinity;
 
+/** A drag is in flight anywhere in the page. No tooltip opens meanwhile, and
+    one showing goes when it starts: the pointer is carrying something, not
+    asking what a control does, and some engines (WebKitGTK) still report
+    pointerenter as a drag passes over — which left a tile's credit tooltip
+    open under a tile being dragged past it. */
+let dragging = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'dragstart',
+    () => {
+      dragging = true;
+      hideTooltip();
+    },
+    true,
+  );
+  const stop = () => {
+    dragging = false;
+  };
+  window.addEventListener('dragend', stop, true);
+  window.addEventListener('drop', stop, true);
+  // A source removed mid-drag never reports its dragend; the next press is
+  // proof the drag is over.
+  window.addEventListener('pointerdown', stop, true);
+}
+
 /** The tooltip currently showing, if any. Read by `TooltipLayer`. */
 export function activeTooltip(): ActiveTooltip | null {
   return active;
@@ -114,11 +139,12 @@ export function tooltip(
 
     function open() {
       cancelPending();
+      if (dragging) return;
       active = describe();
     }
 
     function scheduleOpen() {
-      if (isMine()) return;
+      if (isMine() || dragging) return;
       cancelPending();
       if (performance.now() - lastHiddenAt < WARM_WINDOW) open();
       else showTimer = setTimeout(open, options.delay ?? SHOW_DELAY);

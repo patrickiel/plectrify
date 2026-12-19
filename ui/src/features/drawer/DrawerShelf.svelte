@@ -1,12 +1,7 @@
 <script lang="ts">
   import { ArrowClockwiseIcon, MagnifyingGlassIcon, StarIcon, WarningIcon } from 'phosphor-svelte';
   import type { HTMLAttributes } from 'svelte/elements';
-  import type {
-    BlacklistedPlugin,
-    DrawerPluginSize,
-    DrawerTabKey,
-    FavoritesSort,
-  } from '../../lib/engine/types';
+  import type { BlacklistedPlugin, DrawerPluginSize, DrawerTabKey } from '../../lib/engine/types';
   import { MAX_DRAWER_HEIGHT, MIN_DRAWER_HEIGHT } from '../../lib/engine/appSettings';
   import TextField from '../../lib/components/TextField.svelte';
   import type { DrawerFormatFilter } from './drawerTree';
@@ -83,9 +78,6 @@
     onEditTags?: () => void;
     /** Whether the tag row shows, a switch in the view menu. */
     tagRow: { value: boolean; onChange: (value: boolean) => void };
-    /** The Favourites tab's order, a switch in the view menu while that tab
-        is open. */
-    favoritesOrder?: { value: FavoritesSort; onSelect: (sort: FavoritesSort) => void };
   }
 
   let {
@@ -106,7 +98,6 @@
     onScan,
     onEditTags,
     tagRow,
-    favoritesOrder,
   }: Props = $props();
 
   const TABS = [
@@ -255,7 +246,6 @@
         {formatToggle}
         {onEditTags}
         {tagRow}
-        {favoritesOrder}
       />
     </span>
   </header>

@@ -232,24 +232,6 @@ export function orderFavorites(
   });
 }
 
-/** The custom order after dropping `key` beside `target` (before it, or
-    after when `after`), in `keys` — every favourite in the order shown, not
-    just the ones a search left on screen, so a drop while searching moves
-    one item and leaves the rest where they were. */
-export function moveFavorite(
-  keys: readonly string[],
-  key: string,
-  target: string,
-  after: boolean,
-): string[] {
-  if (key === target) return [...keys];
-  const rest = keys.filter((k) => k !== key);
-  const at = rest.indexOf(target);
-  if (at < 0) return [...keys];
-  rest.splice(after ? at + 1 : at, 0, key);
-  return rest;
-}
-
 /** How many of the drawer's items carry each tag in use. */
 export function tagCounts(
   patches: readonly Pick<Patch, 'id' | 'category'>[],

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { ArrowClockwiseIcon, DotsSixVerticalIcon, StarIcon } from 'phosphor-svelte';
+  import FavoritesOrderSwitch from './FavoritesOrderSwitch.svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { ModuleStyleUpdate, PluginScanState } from '../../lib/engine/EngineBridge';
   import type {
@@ -41,7 +42,6 @@
     canonicalTag,
     deleteTag,
     isFavorite,
-    moveFavorite,
     removeTag,
     renameTag,
     setFavorite,
@@ -53,6 +53,9 @@
     type TagSubject,
   } from '../../lib/engine/drawerTags';
   import { DrawerDrag } from './drawerDrag.svelte';
+  import { SORT_MS, TileSort } from './tileSort.svelte';
+  import { flip } from 'svelte/animate';
+  import { cubicOut } from 'svelte/easing';
   import {
     barWith,
     buildDrawerTree,
@@ -302,7 +305,7 @@
   const drag = new DrawerDrag(
     () => lowered,
     () => {
-      if (favDrag !== null) onReleaseDrawer?.();
+      if (favSort.dragKey !== null) onReleaseDrawer?.();
     },
   );
 
@@ -862,48 +865,24 @@
       be dragged into place as well as onto the rack. */
   const reordering = $derived(storedOpen === 'favorites' && favoritesSort === 'custom');
 
-  /** The favourite being dragged while `reordering`, and where it would land:
-      beside `key`, after it when `after`. */
-  let favDrag = $state<string | null>(null);
-  let favDrop = $state<{ key: string; after: boolean } | null>(null);
+  const favSort = new TileSort({
+    keys: () => tree.favorites.keys,
+    commit: (keys) => onSetTagState({ favoriteCustomOrder: keys }),
+    reducedMotion: () => prefersReducedMotion.current,
+  });
+  onMount(() => () => favSort.destroy());
+
+  /** The favourites as drawn: in the order a drag in progress shows, or the
+      stored one. */
+  const favItems = $derived.by(() => {
+    const byKey = new Map(tree.favorites.items.map((item) => [item.key, item]));
+    return favSort.order(tree.favorites.keys).flatMap((key) => byKey.get(key) ?? []);
+  });
 
   /** Every tile drag begins here. While reordering, the drawer is held up so
       the grid stays under the tile; leaving the drawer lowers it as usual. */
   function startDrag(payload: { pluginId: string; patchId?: string; tone3000?: boolean }) {
     onDragStart(reordering ? { ...payload, holdDrawer: true } : payload);
-  }
-
-  function endFavoriteDrag() {
-    favDrag = null;
-    favDrop = null;
-  }
-
-  /** Which side of which tile the pointer is on. Over a gap the last answer
-      stands, so the marker does not blink between tiles. */
-  function overFavorites(e: DragEvent) {
-    if (favDrag === null) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-    const slot = (e.target as Element | null)?.closest<HTMLElement>('[data-fav-key]');
-    if (!slot) return;
-    const key = slot.dataset.favKey!;
-    if (key === favDrag) {
-      favDrop = null;
-      return;
-    }
-    const rect = slot.getBoundingClientRect();
-    const after = e.clientX > rect.left + rect.width / 2;
-    if (favDrop?.key !== key || favDrop.after !== after) favDrop = { key, after };
-  }
-
-  function dropOnFavorites(e: DragEvent) {
-    if (favDrag === null) return;
-    e.preventDefault();
-    if (favDrop)
-      onSetTagState({
-        favoriteCustomOrder: moveFavorite(tree.favorites.keys, favDrag, favDrop.key, favDrop.after),
-      });
-    endFavoriteDrag();
   }
 </script>
 
@@ -949,9 +928,6 @@
     {scanning}
     {onScan}
     tagRow={{ value: tagRow, onChange: setTagRow }}
-    favoritesOrder={storedOpen === 'favorites'
-      ? { value: favoritesSort, onSelect: onSetFavoritesSort }
-      : undefined}
     onEditTags={openTagNames.length > 0
       ? () => {
           if (collapsed) onSetCollapsed(false);
@@ -1293,171 +1269,184 @@
     <!-- The open tab's list. Remounted per tab so each keeps its own scroll
          offset (keepScroll). -->
     {#key storedOpen}
-      <!-- Opaque, so the browser can scroll it on the compositor: at a device
-           pixel ratio of 1, Chromium repaints a scroller with a translucent
-           background on every frame to keep its text subpixel-antialiased.
-           And its own stacking context (`isolate`): without one, WebKitGTK
-           draws the scrollbar's thumb a header's height too low, or not at
-           all, for the one frame in which a tile under the pointer starts or
-           ends its hover fade, which while scrolling is most frames. -->
-      <div
-        class="isolate min-h-0 flex-1 overflow-y-auto bg-chrome-solid px-3 pb-3"
-        role="tabpanel"
-        aria-label={TAB_LABELS[storedOpen]}
-        {@attach keepScroll(storedOpen)}
-      >
-        {#if storedOpen === 'favorites'}
-          <!-- Everything starred, patches and plugins mixed in one grid in the
-               order chosen in the view menu: a short list, drawn whole and
-               never skipped. -->
-          {#if tree.favorites.items.length > 0}
-            <div
-              class="flex flex-wrap items-start gap-2 pt-3"
-              role="list"
-              ondragover={overFavorites}
-              ondrop={dropOnFavorites}
-              ondragleave={(e) => {
-                const to = e.relatedTarget as Node | null;
-                if (!to || !(e.currentTarget as HTMLElement).contains(to)) favDrop = null;
-              }}
-            >
-              {#each tree.favorites.items as item (item.key)}
-                <!-- The slot is what a drop in the custom order lands beside:
-                     the bar its marker draws sits in the gap on that side. -->
-                <div
-                  class={[
-                    'fav-slot',
-                    favDrop?.key === item.key && (favDrop.after ? 'drop-after' : 'drop-before'),
-                    favDrag === item.key && 'is-dragged',
-                  ]}
-                  data-fav-key={item.key}
-                  role="presentation"
-                  ondragstart={() => {
-                    if (reordering) favDrag = item.key;
-                  }}
-                  ondragend={endFavoriteDrag}
-                >
-                  {#if item.kind === 'patch'}
-                    {@render patchEntry(item.patch)}
-                  {:else}
-                    {@render pluginEntry(item.plugin)}
-                  {/if}
-                </div>
-              {/each}
-            </div>
-            {#if favoritesSort === 'custom' && tagState.favoriteCustomOrder.length === 0}
-              <p class="pt-3 text-xs text-muted">Drag a tile beside another to put it there.</p>
-            {/if}
-          {:else}
-            <p class="pt-1 pb-3 text-xs text-muted">Nothing here matches.</p>
-          {/if}
-        {:else if storedOpen === 'patches'}
-          {#each drawnPatches.headings as { heading: group, items }, i (group.key)}
-            <section
-              class="drawer-section"
-              style:contain-intrinsic-height={sectionSize('patches', group.key, items.length)}
-              style:min-height={sectionFloor(
-                'patches',
-                group.key,
-                items.length,
-                group.items.length,
-              )}
-            >
-              {@render heading(
-                group.label,
-                group.items.length,
-                group.detail,
-                group.kind === 'tone3000',
-              )}
+      <!-- A frame for the list and what floats over it. -->
+      <div class="relative flex min-h-0 flex-1 flex-col">
+        <!-- Opaque, so the browser can scroll it on the compositor: at a device
+             pixel ratio of 1, Chromium repaints a scroller with a translucent
+             background on every frame to keep its text subpixel-antialiased.
+             And its own stacking context (`isolate`): without one, WebKitGTK
+             draws the scrollbar's thumb a header's height too low, or not at
+             all, for the one frame in which a tile under the pointer starts or
+             ends its hover fade, which while scrolling is most frames. -->
+        <div
+          class="isolate min-h-0 flex-1 overflow-y-auto bg-chrome-solid px-3 pb-3"
+          role="tabpanel"
+          aria-label={TAB_LABELS[storedOpen]}
+          {@attach keepScroll(storedOpen)}
+          {@attach favSort.area}
+        >
+          {#if storedOpen === 'favorites'}
+            <!-- Everything starred, patches and plugins mixed in one grid in the
+                 order chosen in its corner: a short list, drawn whole and
+                 never skipped. -->
+            {#if tree.favorites.items.length > 0}
               <div
-                class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
+                class="relative flex flex-wrap items-start gap-2 pt-3"
                 role="list"
-                {@attach measureSection('patches', group.key, items.length, group.items.length)}
+                {@attach favSort.list}
               >
-                {#if i === 0}{@render tone3000Card()}{/if}
-                {@render patchEntries(items)}
-              </div>
-            </section>
-          {:else}
-            <div class="flex flex-wrap items-start gap-2 pt-1 pb-2">{@render tone3000Card()}</div>
-            {@render emptyBar(
-              tree.patches,
-              'No patches yet. Save one from a module’s patch menu, get a tone from TONE3000, or install a pack from the Packages panel.',
-            )}
-          {/each}
-        {:else}
-          {#each drawnPlugins.headings as { heading: group, items } (group.key)}
-            <section
-              class="drawer-section"
-              style:contain-intrinsic-height={sectionSize('plugins', group.key, items.length)}
-              style:min-height={sectionFloor(
-                'plugins',
-                group.key,
-                items.length,
-                group.items.length,
-              )}
-            >
-              {@render heading(group.label, group.items.length)}
-              <div
-                class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
-                role="list"
-                {@attach measureSection('plugins', group.key, items.length, group.items.length)}
-              >
-                {#each items as plugin (plugin.id)}
-                  {@render pluginEntry(plugin)}
+                {#each favItems as item (item.key)}
+                  <!-- In the custom order the tile in hand is drawn by
+                       TileSort and its slot is the gap it will land in; the
+                       others slide aside to open it. -->
+                  <div
+                    class={['fav-slot', favSort.dragKey === item.key && 'is-gap']}
+                    data-sort-key={item.key}
+                    role="presentation"
+                    animate:flip={{
+                      duration: prefersReducedMotion.current ? 0 : SORT_MS,
+                      easing: cubicOut,
+                    }}
+                    ondragstart={(e) => {
+                      if (reordering) favSort.start(e, item.key, e.currentTarget);
+                    }}
+                    ondragend={(e) => favSort.end(e)}
+                  >
+                    {#if item.kind === 'patch'}
+                      {@render patchEntry(item.patch)}
+                    {:else}
+                      {@render pluginEntry(item.plugin)}
+                    {/if}
+                  </div>
                 {/each}
               </div>
-            </section>
+            {:else}
+              <p class="pt-1 pb-3 text-xs text-muted">Nothing here matches.</p>
+            {/if}
+          {:else if storedOpen === 'patches'}
+            {#each drawnPatches.headings as { heading: group, items }, i (group.key)}
+              <section
+                class="drawer-section"
+                style:contain-intrinsic-height={sectionSize('patches', group.key, items.length)}
+                style:min-height={sectionFloor(
+                  'patches',
+                  group.key,
+                  items.length,
+                  group.items.length,
+                )}
+              >
+                {@render heading(
+                  group.label,
+                  group.items.length,
+                  group.detail,
+                  group.kind === 'tone3000',
+                )}
+                <div
+                  class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
+                  role="list"
+                  {@attach measureSection('patches', group.key, items.length, group.items.length)}
+                >
+                  {#if i === 0}{@render tone3000Card()}{/if}
+                  {@render patchEntries(items)}
+                </div>
+              </section>
+            {:else}
+              <div class="flex flex-wrap items-start gap-2 pt-1 pb-2">{@render tone3000Card()}</div>
+              {@render emptyBar(
+                tree.patches,
+                'No patches yet. Save one from a module’s patch menu, get a tone from TONE3000, or install a pack from the Packages panel.',
+              )}
+            {/each}
           {:else}
-            {#if plugins.length === 0}
-              <!-- The one state where scanning is the drawer's first step, so
-                   it is a button here rather than an item in the view menu. -->
-              <div class="flex items-center gap-3 pt-1 pb-3 text-xs text-muted">
-                No plugins found yet. Scan for them, or install a starter set from the Packages
-                panel.
+            {#each drawnPlugins.headings as { heading: group, items } (group.key)}
+              <section
+                class="drawer-section"
+                style:contain-intrinsic-height={sectionSize('plugins', group.key, items.length)}
+                style:min-height={sectionFloor(
+                  'plugins',
+                  group.key,
+                  items.length,
+                  group.items.length,
+                )}
+              >
+                {@render heading(group.label, group.items.length)}
+                <div
+                  class={['flex flex-wrap items-start gap-2', !group.label && 'pt-1']}
+                  role="list"
+                  {@attach measureSection('plugins', group.key, items.length, group.items.length)}
+                >
+                  {#each items as plugin (plugin.id)}
+                    {@render pluginEntry(plugin)}
+                  {/each}
+                </div>
+              </section>
+            {:else}
+              {#if plugins.length === 0}
+                <!-- The one state where scanning is the drawer's first step, so
+                     it is a button here rather than an item in the view menu. -->
+                <div class="flex items-center gap-3 pt-1 pb-3 text-xs text-muted">
+                  No plugins found yet. Scan for them, or install a starter set from the Packages
+                  panel.
+                  <button
+                    type="button"
+                    class="flex flex-none cursor-pointer items-center gap-1.5 rounded-md border border-[color:var(--chrome-control-border)] px-2.5 py-1 font-semibold text-ink hover:border-accent/60 disabled:cursor-default disabled:opacity-60"
+                    disabled={scanning}
+                    onclick={onScan}
+                  >
+                    <ArrowClockwiseIcon size={13} weight="bold" aria-hidden="true" />
+                    {scanning ? 'Scanning…' : scanLabel}
+                  </button>
+                </div>
+              {:else}
+                {@render emptyBar(
+                  tree.plugins,
+                  'Every plugin is hidden. Bring them back under Settings → Hidden plugins.',
+                )}
+              {/if}
+            {/each}
+          {/if}
+          {#if openBarKey && (openBarKey === 'patches' ? drawnPatches : drawnPlugins).more}
+            <!-- Stands in for the sections still to be drawn, so the list is its
+                 full length, and the scrollbar the right size, from the start. -->
+            <div
+              aria-hidden="true"
+              style:height="{storedOpen === 'patches'
+                ? undrawnHeight('patches', tree.patches.headings, drawnPatches.headings.length)
+                : undrawnHeight('plugins', tree.plugins.headings, drawnPlugins.headings.length)}px"
+            ></div>
+          {/if}
+          {#if searching}
+            <!-- A search reads one tab at a time; this is the way across when
+                 another one found something too. -->
+            {#each otherTrees.filter((t) => t.count > 0) as other (other.key)}
+              <p class="pt-3 text-xs text-muted">
+                {other.count}
+                {noun(other.key, other.count)}
+                {other.count === 1 ? 'matches' : 'match'} too —
                 <button
                   type="button"
-                  class="flex flex-none cursor-pointer items-center gap-1.5 rounded-md border border-[color:var(--chrome-control-border)] px-2.5 py-1 font-semibold text-ink hover:border-accent/60 disabled:cursor-default disabled:opacity-60"
-                  disabled={scanning}
-                  onclick={onScan}
+                  class="cursor-pointer font-semibold text-accent underline-offset-2 hover:underline"
+                  onclick={() => selectBar(other.key)}>show {TAB_LABELS[other.key]}</button
                 >
-                  <ArrowClockwiseIcon size={13} weight="bold" aria-hidden="true" />
-                  {scanning ? 'Scanning…' : scanLabel}
-                </button>
-              </div>
-            {:else}
-              {@render emptyBar(
-                tree.plugins,
-                'Every plugin is hidden. Bring them back under Settings → Hidden plugins.',
-              )}
-            {/if}
-          {/each}
-        {/if}
-        {#if openBarKey && (openBarKey === 'patches' ? drawnPatches : drawnPlugins).more}
-          <!-- Stands in for the sections still to be drawn, so the list is its
-               full length, and the scrollbar the right size, from the start. -->
+              </p>
+            {/each}
+          {/if}
+        </div>
+
+        <!-- Favourites' order: floated over the list's top-right corner rather
+             than given room of its own, so the tiles keep the full width and
+             run underneath it (see FavoritesOrderSwitch). Outside the
+             scroller, so it stays put while the list scrolls. It lets a drag
+             through, so a tile can be dropped under it. -->
+        {#if storedOpen === 'favorites' && tree.favorites.items.length > 0}
           <div
-            aria-hidden="true"
-            style:height="{storedOpen === 'patches'
-              ? undrawnHeight('patches', tree.patches.headings, drawnPatches.headings.length)
-              : undrawnHeight('plugins', tree.plugins.headings, drawnPlugins.headings.length)}px"
-          ></div>
-        {/if}
-        {#if searching}
-          <!-- A search reads one tab at a time; this is the way across when
-               another one found something too. -->
-          {#each otherTrees.filter((t) => t.count > 0) as other (other.key)}
-            <p class="pt-3 text-xs text-muted">
-              {other.count}
-              {noun(other.key, other.count)}
-              {other.count === 1 ? 'matches' : 'match'} too —
-              <button
-                type="button"
-                class="cursor-pointer font-semibold text-accent underline-offset-2 hover:underline"
-                onclick={() => selectBar(other.key)}>show {TAB_LABELS[other.key]}</button
-              >
-            </p>
-          {/each}
+            class={[
+              'absolute top-2 right-5 z-10',
+              favSort.dragKey !== null && 'pointer-events-none',
+            ]}
+          >
+            <FavoritesOrderSwitch value={favoritesSort} onSelect={onSetFavoritesSort} />
+          </div>
         {/if}
       </div>
     {/key}
@@ -1553,25 +1542,17 @@
     position: relative;
     display: flex;
   }
-  .fav-slot.drop-before::before,
-  .fav-slot.drop-after::after {
+  /* The gap a tile in hand will land in: its own size, drawn as a well. */
+  .fav-slot.is-gap > :global(*) {
+    opacity: 0;
+  }
+  .fav-slot.is-gap::after {
     content: '';
     position: absolute;
-    top: 0.25rem;
-    bottom: 0.25rem;
-    width: 3px;
-    border-radius: 2px;
-    background: var(--color-accent);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 60%, transparent);
+    inset: 0;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 12%, transparent);
     pointer-events: none;
-  }
-  .fav-slot.drop-before::before {
-    left: -0.4rem;
-  }
-  .fav-slot.drop-after::after {
-    right: -0.4rem;
-  }
-  .fav-slot.is-dragged {
-    opacity: 0.45;
   }
 </style>

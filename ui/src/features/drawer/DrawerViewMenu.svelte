@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SlidersHorizontalIcon, TagIcon } from 'phosphor-svelte';
-  import type { DrawerPluginSize, FavoritesSort } from '../../lib/engine/types';
+  import type { DrawerPluginSize } from '../../lib/engine/types';
   import Popover from '../../lib/components/Popover.svelte';
   import MenuCheckbox from '../../lib/components/MenuCheckbox.svelte';
   import RowButton from '../../lib/components/RowButton.svelte';
@@ -36,11 +36,9 @@
     onEditTags?: () => void;
     /** Whether the drawer shows its row of tag chips. */
     tagRow: { value: boolean; onChange: (value: boolean) => void };
-    /** The Favourites tab's order, offered while that tab is open. */
-    favoritesOrder?: { value: FavoritesSort; onSelect: (sort: FavoritesSort) => void };
   }
 
-  let { size, onSelectSize, formatToggle, onEditTags, tagRow, favoritesOrder }: Props = $props();
+  let { size, onSelectSize, formatToggle, onEditTags, tagRow }: Props = $props();
 
   let open = $state(false);
 
@@ -82,22 +80,6 @@
         ]}
       />
     </div>
-    {#if favoritesOrder}
-      <div class="flex items-center justify-between gap-3 px-1">
-        <span class="text-xs text-muted">Order</span>
-        <SegmentedControl
-          label="Favourites order"
-          value={favoritesOrder.value}
-          onSelect={favoritesOrder.onSelect}
-          tipPlacement="bottom"
-          options={[
-            { value: 'name', label: 'A–Z', tip: 'By name' },
-            { value: 'starred', label: 'Recent', tip: 'Most recently starred first' },
-            { value: 'custom', label: 'Custom', tip: 'Your own order: drag tiles into place' },
-          ]}
-        />
-      </div>
-    {/if}
     {#if formatToggle}
       <div class="flex items-center justify-between gap-3 px-1">
         <span class="text-xs text-muted">Plugins</span>
